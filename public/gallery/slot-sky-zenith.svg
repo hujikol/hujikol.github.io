@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
+  <rect width="600" height="800" fill="#1d4aa8"/>
+  <rect x="26" y="26" width="548" height="748" fill="none" stroke="#fcfbf8" stroke-width="2" stroke-dasharray="10 8"/>
+  <circle cx="300" cy="240" r="88" fill="#fcfbf8" fill-opacity="0.14"/>
+  <text x="300" y="395" text-anchor="middle" font-family="ui-monospace, monospace" font-size="20" font-weight="600" fill="#fcfbf8">PHOTO SLOT 03 / 3:4</text>
+  <text x="300" y="438" text-anchor="middle" font-family="Georgia, serif" font-size="28" fill="#fcfbf8">Vertical Sky Frame</text>
+  <text x="300" y="476" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" fill="#e2ebfb">Replace slot-sky-zenith.svg</text>
+</svg>

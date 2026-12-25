@@ -1,21 +1,28 @@
 # hujikol.github.io
 
-Work-in-progress portfolio website for **Nicholas Nanda**, an IT Business Analyst.
+Next.js App Router portfolio for **Nicholas Nanda** (IT Business Analyst), built on branch `quiet-kingfisher`.
 
-Built with **pure HTML and CSS**—no frameworks, build step, or JavaScript dependencies.
+Features a live two-pass **Three.js** 4x4 Bayer ordered-dither sky background (drifting cumulus clouds, passing birds, a distant contrail plane, and periodic shooting meteors), lightweight **Motion** route transitions, accessible native `<dialog>` gallery lightbox, and a validated static-site contact draft builder.
 
-## Structure
+## Routes
 
-- [`index.html`](index.html) — Minimal black-and-white one-line WIP page.
-- [`styles.css`](styles.css) — Monochrome styling (supports light/dark color schemes) over a crisp pixelated dither background.
-- [`sky-dither.png`](sky-dither.png) — Colored cloud-and-sky background with a 4×4 Bayer ordered dither effect.
+- `/` : Main Dashboard (practice scope, portfolio directory, live sky feed)
+- `/projects` : All Projects (filterable, searchable, expandable IT BA case-study slots)
+- `/gallery` : Photo Galleries (asymmetric layout with native `<dialog>` lightbox)
+- `/contact` : Let's Work Together (direct email copy + validated `mailto:` draft builder)
+- `/404` : Custom not-found page (`app/not-found.tsx`, exported as `out/404.html`)
 
-## Preview Locally
+## Replacing Template Slots
 
-Open `index.html` directly in your browser, or run a simple static server:
+- Case-study slots live in [`lib/portfolio-data.ts`](lib/portfolio-data.ts) (`PROJECT_SLOTS`).
+- Gallery entries live in [`lib/portfolio-data.ts`](lib/portfolio-data.ts) (`GALLERY_ITEMS`); Frame 01 uses [`public/sky-dither.png`](public/sky-dither.png) and Frames 02 to 06 are labeled placeholder SVGs inside `public/gallery/`.
+
+## Commands
 
 ```bash
-python3 -m http.server 8000
+npm install
+npm run dev        # local dev server on http://localhost:3000
+npm run typecheck  # TypeScript check
+npm test           # Node test runner (filters, contact validation, em-dash check)
+npm run build      # static export into out/
 ```
-
-Then visit `http://localhost:8000`.

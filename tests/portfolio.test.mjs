@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import {
+  buildContactBody,
+  buildContactSubject,
+  buildMailtoHref,
+  validateContactForm,
+} from "../lib/contact.ts";
+import { filterGallery, filterProjects } from "../lib/filters.ts";
+import { GALLERY_ITEMS, PROJECT_SLOTS } from "../lib/portfolio-data.ts";
+
+test("filterProjects narrows by category and case-insensitive query", () => {
+  assert.equal(filterProjects(PROJECT_SLOTS, "All", "").length, PROJECT_SLOTS.length);
+
+  const discovery = filterProjects(PROJECT_SLOTS, "Process & Discovery", "");
+  assert.equal(discovery.length, 2);
+  assert.ok(discovery.every((p) => p.category === "Process & Discovery"));
+
+  const apiMatch = filterProjects(PROJECT_SLOTS, "All", "api contract");
+  assert.equal(apiMatch.length, 1);
+  assert.equal(apiMatch[0].id, "BA-02");
+
+  const empty = filterProjects(PROJECT_SLOTS, "UAT & Delivery", "nonexistent-xyz");
+  assert.equal(empty.length, 0);
+});
+
+test("filterGallery returns matching category frames", () => {
+  assert.equal(filterGallery(GALLERY_ITEMS, "All").length, GALLERY_ITEMS.length);
+
+  const sky = filterGallery(GALLERY_ITEMS, "Sky Studies");
+  assert.equal(sky.length, 3);
+  assert.ok(sky.every((item) => item.category === "Sky Studies"));
+});
+
+test("validateContactForm catches invalid inputs and passes valid brief", () => {
+  const invalid = validateContactForm({
+    name: "A",
+    email: "not-an-email",
+    topic: "Full-time role",
+    message: "Too short",
+  });
+  assert.ok(invalid.name);
+  assert.ok(invalid.email);
+  assert.ok(invalid.message);
+
+  const valid = validateContactForm({
+    name: "Rina Pratama",
+    email: "rina@example.com",
+    topic: "Project consulting",
+    message: "We need help documenting requirements for our billing revamp.",
+  });
+  assert.deepEqual(valid, {});
+});
+
+test("buildMailtoHref encodes subject and body for safe mailto launch", () => {
+  const values = {
+    name: "Budi & Co",
+    email: "budi@example.com",
+    topic: "General inquiry",
+    message: "Checking availability for Q1 workflow review?",
+  };
+  const href = buildMailtoHref(values);
+  assert.ok(href.startsWith("mailto:nikolasnanda@gmail.com?subject="));
+  assert.ok(href.includes(encodeURIComponent(buildContactSubject(values))));
+  assert.ok(href.includes(encodeURIComponent(buildContactBody(values))));
+});
+
+test("source files contain no em dashes (Anti-Slop R-02)", () => {
+  const dirs = ["app", "components", "lib"];
+  const emDash = "\u2014";
+  const offenders = [];
+
+  for (const dir of dirs) {
+    for (const entry of fs.readdirSync(dir)) {
+      const fullPath = path.join(dir, entry);
+      if (fs.statSync(fullPath).isFile()) {
+        const content = fs.readFileSync(fullPath, "utf8");
+        if (content.includes(emDash)) {
+          offenders.push(fullPath);
+        }
+      }
+      if (fs.statSync(fullPath).isDirectory()) {
+        for (const sub of fs.readdirSync(fullPath)) {
+          const subPath = path.join(fullPath, sub);
+          if (fs.statSync(subPath).isFile()) {
+            const content = fs.readFileSync(subPath, "utf8");
+            if (content.includes(emDash)) {
+              offenders.push(subPath);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(offenders, [], `Found em dash in: ${offenders.join(", ")}`);
+});

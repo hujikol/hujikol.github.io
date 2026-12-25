@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <rect width="800" height="600" fill="#e7effb"/>
+  <rect x="28" y="28" width="744" height="544" fill="none" stroke="#1548b8" stroke-width="2" stroke-dasharray="10 8"/>
+  <path d="M28 455 Q190 365 340 430 T640 390 Q710 385 772 420 L772 572 L28 572 Z" fill="#cfdcef"/>
+  <text x="400" y="275" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="600" fill="#1548b8">PHOTO SLOT 02 / 4:3</text>
+  <text x="400" y="315" text-anchor="middle" font-family="Georgia, serif" font-size="28" fill="#141821">Cloud Study Frame</text>
+  <text x="400" y="352" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" fill="#495266">Replace public/gallery/slot-sky-horizon.svg</text>
+</svg>

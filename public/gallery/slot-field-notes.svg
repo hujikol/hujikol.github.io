@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <rect width="800" height="600" fill="#f1efe8"/>
+  <rect x="28" y="28" width="744" height="544" fill="none" stroke="#141821" stroke-width="2" stroke-dasharray="10 8"/>
+  <rect x="96" y="108" width="160" height="82" fill="#fcfbf8" stroke="#141821" stroke-width="2"/>
+  <rect x="320" y="108" width="160" height="82" fill="#fcfbf8" stroke="#1548b8" stroke-width="2"/>
+  <rect x="544" y="108" width="160" height="82" fill="#fcfbf8" stroke="#141821" stroke-width="2"/>
+  <line x1="256" y1="149" x2="320" y2="149" stroke="#141821" stroke-width="2"/>
+  <line x1="480" y1="149" x2="544" y2="149" stroke="#141821" stroke-width="2"/>
+  <text x="400" y="325" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="600" fill="#1548b8">PHOTO SLOT 04 / 4:3</text>
+  <text x="400" y="365" text-anchor="middle" font-family="Georgia, serif" font-size="28" fill="#141821">Workshop Notes</text>
+  <text x="400" y="402" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" fill="#495266">Replace public/gallery/slot-field-notes.svg</text>
+</svg>
