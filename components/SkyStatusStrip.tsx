@@ -57,8 +57,8 @@ export function SkyStatusStrip() {
 
       <p className="sky-strip-note">
         {auroraActive
-          ? "Stratospheric aurora active on this visit. Scroll down to descend into sculpted cumulus clouds rising behind the footer."
-          : "Scroll down to descend from the stratosphere into sculpted cumulus clouds rising behind the footer."}
+          ? "Stratospheric aurora active along the horizon on this visit. Scroll from outer space down into sculpted cumulus clouds rising behind the footer."
+          : "Scroll from dark outer space through the dithered stratosphere rim down into sculpted cumulus clouds rising behind the footer."}
       </p>
 
       <button

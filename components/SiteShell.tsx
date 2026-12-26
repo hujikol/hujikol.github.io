@@ -204,7 +204,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                 className="footer-ascend-btn"
                 onClick={scrollToTop}
               >
-                Back to Stratosphere
+                Back to Outer Space
               </button>
             </div>
 

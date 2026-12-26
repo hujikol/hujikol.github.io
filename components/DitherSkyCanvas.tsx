@@ -39,12 +39,6 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     return fract(p.x * p.y);
   }
 
-  float hash31(vec3 p) {
-    p = fract(p * vec3(443.897, 441.423, 437.195));
-    p += dot(p, p.yzx + 19.19);
-    return fract((p.x + p.y) * p.z);
-  }
-
   float noise(vec2 p) {
     vec2 i = floor(p);
     vec2 f = fract(p);
@@ -54,27 +48,6 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     float c = hash21(i + vec2(0.0, 1.0));
     float d = hash21(i + vec2(1.0, 1.0));
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-  }
-
-  float noise3(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    vec3 u = f * f * (3.0 - 2.0 * f);
-    float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
-    float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-    float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-    float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-    float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-    float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-    float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-    float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-    float nx00 = mix(n000, n100, u.x);
-    float nx10 = mix(n010, n110, u.x);
-    float nx01 = mix(n001, n101, u.x);
-    float nx11 = mix(n011, n111, u.x);
-    float nxy0 = mix(nx00, nx10, u.y);
-    float nxy1 = mix(nx01, nx11, u.y);
-    return mix(nxy0, nxy1, u.z);
   }
 
   float fbm(vec2 p) {
@@ -88,363 +61,391 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     return value;
   }
 
-  // 3D billowing cumulus turbulence (3 octaves for primary march).
-  float billow3(vec3 p) {
-    float value = 0.0;
-    float amp = 0.54;
-    for (int i = 0; i < 3; i++) {
-      float n = noise3(p);
-      float puff = mix(n, 1.0 - abs(n * 2.0 - 1.0), 0.55);
-      value += amp * puff;
-      p = p * 2.07 + vec3(13.4, 7.1, 19.3);
-      amp *= 0.48;
-    }
-    return value;
+  // Painted cauliflower contour density for a single sculpted cumulus cluster.
+  float cumulusCluster(vec2 p, vec2 center, float size, float seed, float time) {
+    vec2 q = (p - center) / max(size, 0.001);
+    if (abs(q.x) > 2.2 || abs(q.y) > 1.7) return 0.0;
+
+    float d = 0.0;
+    vec2 l0 = q - vec2(-0.52, -0.08);
+    vec2 l1 = q - vec2(0.0, 0.24 + (hash21(vec2(seed, 1.1)) - 0.5) * 0.22);
+    vec2 l2 = q - vec2(0.48, -0.05 + (hash21(vec2(seed, 2.3)) - 0.5) * 0.2);
+    vec2 l3 = q - vec2(-0.22 + (hash21(vec2(seed, 3.7)) - 0.5) * 0.2, 0.05);
+    vec2 l4 = q - vec2(0.24, 0.14);
+
+    float b0 = 0.88 - length(l0 * vec2(0.88, 1.35));
+    float b1 = 0.96 - length(l1 * vec2(0.85, 1.18));
+    float b2 = 0.86 - length(l2 * vec2(0.85, 1.32));
+    float b3 = 0.92 - length(l3 * vec2(0.75, 1.15));
+    float b4 = 0.84 - length(l4 * vec2(0.92, 1.25));
+    d = max(max(max(b0, b1), max(b2, b3)), b4);
+
+    float baseCut = smoothstep(-0.34, -0.10, q.y);
+    d *= mix(0.28, 1.0, baseCut);
+
+    float tex = fbm(q * vec2(3.6, 3.9) + vec2(seed * 7.3 + time * 0.014, seed * 3.1));
+    float micro = fbm(q * vec2(8.5, 8.8) + vec2(seed * 13.7, -time * 0.01));
+    return d + (tex - 0.48) * 0.58 + (micro - 0.5) * 0.20;
   }
 
-  // 2-octave fast variant for volumetric sun shadow rays.
-  float billow3Fast(vec3 p) {
-    float value = 0.0;
-    float amp = 0.54;
-    for (int i = 0; i < 2; i++) {
-      float n = noise3(p);
-      float puff = mix(n, 1.0 - abs(n * 2.0 - 1.0), 0.55);
-      value += amp * puff;
-      p = p * 2.07 + vec3(13.4, 7.1, 19.3);
-      amp *= 0.48;
-    }
-    return value;
+  // Shades density using directional sun-offset sampling for crisp anime contours.
+  vec4 shadeAnimeCloud(float density, float litDensity, float verticalBias, vec3 sunColor, vec3 midColor, vec3 shadowColor, vec3 deepColor) {
+    float alpha = smoothstep(0.45, 0.515, density);
+    if (alpha <= 0.001) return vec4(0.0);
+
+    float relief = clamp((density - litDensity) * 4.4 + 0.5, 0.0, 1.0);
+    float rimLight = smoothstep(0.42, 0.72, relief + verticalBias * 0.36);
+    float deepCrevice = 1.0 - smoothstep(0.18, 0.46, relief + verticalBias * 0.22);
+    float edgeHighlight = smoothstep(0.46, 0.58, density) * (1.0 - smoothstep(0.58, 0.74, density)) * smoothstep(0.35, 0.85, verticalBias + 0.4);
+
+    vec3 col = mix(shadowColor, midColor, smoothstep(0.22, 0.54, rimLight));
+    col = mix(col, sunColor, smoothstep(0.54, 0.80, rimLight));
+    col = mix(col, deepColor, deepCrevice * 0.62);
+    col = mix(col, sunColor, edgeHighlight * 0.42);
+    return vec4(col, alpha);
   }
 
-  float hgPhase(float cosTheta, float g) {
-    float g2 = g * g;
-    return (1.0 - g2) / (12.56637 * pow(max(1.0 + g2 - 2.0 * g * cosTheta, 0.001), 1.5));
-  }
-
-  float smin(float a, float b, float k) {
-    float h = clamp(0.5 + 0.5 * (b - a) / max(k, 0.001), 0.0, 1.0);
-    return mix(b, a, h) - k * h * (1.0 - h);
-  }
-
-  float smax(float a, float b, float k) {
-    return -smin(-a, -b, k);
-  }
-
-  float cloudLobe3(vec3 p, vec3 c, vec3 r) {
-    return 1.0 - length((p - c) / r);
-  }
-
-  float bayer4x4(vec2 coord) {
-    int x = int(mod(coord.x, 4.0));
-    int y = int(mod(coord.y, 4.0));
-    int idx = x + y * 4;
-    if (idx == 0) return 0.0 / 16.0;
-    if (idx == 1) return 8.0 / 16.0;
-    if (idx == 2) return 2.0 / 16.0;
-    if (idx == 3) return 10.0 / 16.0;
-    if (idx == 4) return 12.0 / 16.0;
-    if (idx == 5) return 4.0 / 16.0;
-    if (idx == 6) return 14.0 / 16.0;
-    if (idx == 7) return 6.0 / 16.0;
-    if (idx == 8) return 3.0 / 16.0;
-    if (idx == 9) return 11.0 / 16.0;
-    if (idx == 10) return 1.0 / 16.0;
-    if (idx == 11) return 9.0 / 16.0;
-    if (idx == 12) return 15.0 / 16.0;
-    if (idx == 13) return 7.0 / 16.0;
-    if (idx == 14) return 13.0 / 16.0;
-    return 5.0 / 16.0;
-  }
-
-  // World-anchored 3D multi-height cloud field rising naturally as camera descends.
-  float sampleSkyCloudDensity(vec3 p, float time, float cloudSea, float aurora, float detailPass) {
-    vec3 wind = vec3(time * 0.075, -time * 0.015, time * 0.012);
-    float shelfWave = 0.5 + 0.5 * sin(p.y * 2.1 + noise3(p * 0.32 + vec3(wind.x * 0.25, 0.0, 0.0)) * 2.4);
-    float macro = noise3((p + vec3(wind.x, 0.0, wind.z)) * vec3(0.55, 0.92, 0.52)) * (0.62 + 0.38 * shelfWave) - mix(0.55, 0.41, cloudSea);
-    if (macro <= -0.14) return 0.0;
-
-    float maxY = mix(0.28, -0.45, aurora);
-    float topFade = mix(1.0 - smoothstep(maxY - 0.45, maxY + 0.25, p.y), 1.0, cloudSea);
-    if (topFade <= 0.005) return 0.0;
-
-    vec3 q = (p + wind) * vec3(1.45, 1.65, 1.45);
-    float b = detailPass > 0.5 ? billow3(q) : billow3Fast(q);
-    float d = smoothstep(0.0, 0.42, macro + (b - 0.45) * 0.52);
-    return d * topFade * mix(1.15, 1.35, cloudSea);
-  }
-
-  vec4 marchSkyClouds(
-    vec3 ro,
-    vec3 rd,
+  // World-space 2D tiled cloud spawning anchored strictly to vertical altitude.
+  vec4 anchoredCloudLayer(
+    vec2 worldP,
     float time,
-    float cloudSea,
-    float aurora,
-    float jitter,
-    vec3 sunCol,
-    vec3 midCol,
-    vec3 shadowCol,
-    vec3 deepCol,
-    vec3 horizonCol
+    float cellW,
+    float cellH,
+    float baseSize,
+    float minWorldY,
+    float maxWorldY,
+    float spawnThreshold,
+    float seedBase,
+    float densityScale,
+    vec3 sunColor,
+    vec3 midColor,
+    vec3 shadowColor,
+    vec3 deepColor
   ) {
-    vec3 sunDir = normalize(vec3(0.42, 0.74, 0.52));
-    float cosTheta = dot(rd, sunDir);
-    float phase = mix(hgPhase(cosTheta, -0.22), hgPhase(cosTheta, 0.72), 0.70);
+    float baseCellX = floor(worldP.x / cellW);
+    float baseCellY = floor(worldP.y / cellH);
+    vec2 sunDir = normalize(vec2(0.45, 0.88));
+    vec4 accum = vec4(0.0);
 
-    float dt = 0.30;
-    float t = 1.4 + jitter * dt;
-    vec3 accumLight = vec3(0.0);
-    float trans = 1.0;
+    for (int ky = -1; ky <= 1; ky++) {
+      for (int kx = -1; kx <= 1; kx++) {
+        float ci = baseCellX + float(kx);
+        float cj = baseCellY + float(ky);
+        float exists = hash21(vec2(ci * 1.17 + seedBase, cj * 2.31 + seedBase * 1.93));
+        if (exists < spawnThreshold) continue;
 
-    for (int i = 0; i < 16; i++) {
-      vec3 p = ro + rd * t;
-      float d = sampleSkyCloudDensity(p, time, cloudSea, aurora, 1.0);
-      if (d > 0.015) {
-        float sunOd = 0.0;
-        sunOd += sampleSkyCloudDensity(p + sunDir * 0.14, time, cloudSea, aurora, 0.0) * 0.24;
-        sunOd += sampleSkyCloudDensity(p + sunDir * 0.34, time, cloudSea, aurora, 0.0) * 0.32;
-        sunOd += sampleSkyCloudDensity(p + sunDir * 0.65, time, cloudSea, aurora, 0.0) * 0.42;
+        float seed = ci * 17.3 + cj * 43.7 + seedBase * 31.1;
+        float cx = (ci + 0.18 + 0.64 * hash21(vec2(seed, 0.5))) * cellW;
+        float cy = (cj + 0.18 + 0.64 * hash21(vec2(seed, 1.7))) * cellH;
+        if (cy > maxWorldY + 0.05 || cy < minWorldY) continue;
 
-        float beer = max(exp(-sunOd * 1.45), exp(-sunOd * 0.38) * 0.65);
-        float powder = 1.0 - 0.52 * exp(-d * 3.4);
-        float lit = clamp(beer * powder * (0.68 + phase * 1.25), 0.0, 1.0);
-        float hGrad = clamp((p.y - ro.y) * 0.35 + 0.55, 0.0, 1.0);
+        float topFade = 1.0 - smoothstep(maxWorldY - 0.16, maxWorldY + 0.04, cy);
+        if (topFade <= 0.01) continue;
 
-        vec3 baseCol = mix(deepCol, shadowCol, smoothstep(0.08, 0.56, hGrad));
-        vec3 stepCol = mix(baseCol, midCol, smoothstep(0.18, 0.54, lit));
-        stepCol = mix(stepCol, sunCol, smoothstep(0.50, 0.90, lit));
-        stepCol = mix(stepCol, horizonCol, smoothstep(3.6, 6.2, t) * 0.38);
-
-        float stepTrans = exp(-d * dt * 2.35);
-        accumLight += trans * stepCol * (1.0 - stepTrans);
-        trans *= stepTrans;
-        if (trans < 0.03) break;
+        float sz = baseSize * (0.68 + 0.62 * hash21(vec2(seed, 3.3)));
+        float d = cumulusCluster(worldP, vec2(cx, cy), sz, seed, time);
+        if (d > 0.44) {
+          float dLit = cumulusCluster(worldP + sunDir * (sz * 0.16), vec2(cx, cy), sz, seed, time);
+          float vBias = clamp((worldP.y - cy) / max(sz * 0.65, 0.001) + 0.15, -0.5, 1.0);
+          vec4 c = shadeAnimeCloud(d, dLit, vBias, sunColor, midColor, shadowColor, deepColor);
+          c.a *= densityScale * topFade;
+          accum.rgb = mix(accum.rgb, c.rgb, c.a);
+          accum.a = max(accum.a, c.a);
+        }
       }
-      t += dt;
     }
-    return vec4(accumLight, 1.0 - trans);
+    return accum;
   }
 
-  // Flowing vertical polar aurora curtain anchored in stratospheric world space.
-  vec3 auroraCurtain(vec2 p, float baseHeight, float amp, float freq, float phase, float decay, float time) {
-    float wave = sin(p.x * freq + phase + time * 0.14) * amp
-      + (fbm(vec2(p.x * 1.15 + phase * 0.3 - time * 0.03, baseHeight * 4.0)) - 0.5) * 0.22;
-    float ridgeY = baseHeight + wave;
-    float dy = p.y - ridgeY;
-    if (dy < -0.05 || dy > 0.62) return vec3(0.0);
+  // Sweeping asymmetric bottom horizon echoing a planetary stratosphere limb.
+  float limbHeight(float x, float time) {
+    float dxL = (x - 0.14) * 3.1;
+    float leftCrest = 0.165 * exp(-(dxL * dxL));
+    float dxS = (x - 0.30) * 4.5;
+    float leftShoulder = 0.055 * exp(-(dxS * dxS));
+    float earthArc = 0.115 + 0.038 * sin(clamp(x, 0.0, 1.0) * 3.14159);
+    float dxR = (x - 0.86) * 3.6;
+    float rightSwell = 0.042 * exp(-(dxR * dxR));
+    float ridgeNoise = (fbm(vec2(x * 3.6 + time * 0.022, 1.7 + sin(time * 0.03) * 0.15)) - 0.45) * 0.115
+      + (fbm(vec2(x * 8.4 - time * 0.03, 4.1)) - 0.5) * 0.042;
+    return earthArc + leftCrest + leftShoulder + rightSwell + ridgeNoise;
+  }
 
-    float lowerEdge = smoothstep(-0.04, 0.018, dy);
-    float upperFade = exp(-max(dy, 0.0) * decay);
-    float rays = 0.52 + 0.48 * sin(p.x * 13.0 + fbm(vec2(p.x * 2.8 + time * 0.05, dy * 1.1 + phase)) * 7.2 + time * 0.45);
-    float shimmer = 0.68 + 0.32 * noise(vec2(p.x * 18.0 - time * 0.06 + phase * 3.0, p.y * 1.8));
+  // Crisp multi-layer outer-space starfield with subtle twinkle.
+  vec3 starfieldLayer(vec2 sUv, float time, float heroDamp) {
+    vec3 stars = vec3(0.0);
+    vec2 g1 = sUv * 64.0;
+    vec2 c1 = floor(g1);
+    vec2 f1 = fract(g1);
+    float s1 = hash21(c1);
+    if (s1 > 0.86) {
+      vec2 pos1 = vec2(0.18 + 0.64 * hash21(c1 + 3.1), 0.18 + 0.64 * hash21(c1 + 7.7));
+      float d1 = length(f1 - pos1);
+      float tw1 = 0.70 + 0.30 * sin(time * (1.2 + s1 * 2.0) + s1 * 62.8);
+      float core1 = smoothstep(0.18, 0.03, d1) * tw1;
+      float t1 = hash21(c1 + 17.3);
+      vec3 col1 = mix(vec3(0.76, 0.87, 1.0), vec3(1.0, 0.96, 0.84), smoothstep(0.55, 0.95, t1));
+      stars += col1 * core1 * 0.72;
+    }
+
+    vec2 g2 = sUv * 22.0;
+    vec2 c2 = floor(g2);
+    vec2 f2 = fract(g2);
+    float s2 = hash21(c2 + 41.7);
+    if (s2 > 0.93) {
+      vec2 pos2 = vec2(0.20 + 0.60 * hash21(c2 + 12.5), 0.20 + 0.60 * hash21(c2 + 23.9));
+      float d2 = length(f2 - pos2);
+      float tw2 = 0.76 + 0.24 * sin(time * (0.9 + s2 * 1.4) + s2 * 45.2);
+      float core2 = (smoothstep(0.10, 0.015, d2) + smoothstep(0.20, 0.03, d2) * 0.16) * tw2;
+      float t2 = hash21(c2 + 53.1);
+      vec3 col2 = mix(vec3(0.84, 0.93, 1.0), vec3(1.0, 0.95, 0.80), smoothstep(0.65, 1.0, t2));
+      stars += col2 * core2 * 0.92 * heroDamp;
+    }
+    return stars;
+  }
+
+  // Flowing vertical polar aurora curtain launched directly from the stratosphere limb.
+  vec3 auroraCurtain(vec2 p, float baseH, float amp, float freq, float phase, float decay, float time) {
+    float wave = sin(p.x * freq + phase + time * 0.16) * amp
+      + (fbm(vec2(p.x * 2.1 + phase * 0.4 - time * 0.04, baseH * 5.0)) - 0.5) * 0.065;
+    float dy = p.y - (baseH + wave);
+    if (dy < -0.04 || dy > 0.68) return vec3(0.0);
+
+    float lowerEdge = smoothstep(-0.032, 0.018, dy);
+    float upperFade = exp(-max(dy, 0.0) * decay) * (1.0 - smoothstep(0.30, 0.58, dy));
+    float rays = 0.48 + 0.52 * sin(p.x * 16.0 + fbm(vec2(p.x * 3.4 + time * 0.06, dy * 1.4 + phase)) * 6.8 + time * 0.48);
+    float shimmer = 0.68 + 0.32 * noise(vec2(p.x * 20.0 - time * 0.07 + phase * 3.0, p.y * 2.2));
     float band = lowerEdge * upperFade * rays * shimmer;
 
-    vec3 emerald = vec3(0.18, 0.92, 0.64);
-    vec3 cyan = vec3(0.14, 0.76, 0.88);
-    vec3 violet = vec3(0.55, 0.34, 0.92);
-    vec3 grad = mix(emerald, cyan, smoothstep(0.02, 0.18, dy));
-    grad = mix(grad, violet, smoothstep(0.15, 0.42, dy));
+    vec3 emerald = vec3(0.20, 0.94, 0.68);
+    vec3 cyan = vec3(0.14, 0.78, 0.92);
+    vec3 violet = vec3(0.48, 0.32, 0.92);
+    vec3 grad = mix(emerald, cyan, smoothstep(0.02, 0.14, dy));
+    grad = mix(grad, violet, smoothstep(0.12, 0.30, dy));
     return grad * band;
   }
 
-  vec3 auroraLayer(vec2 p, float time) {
-    vec3 c0 = auroraCurtain(p, 0.42, 0.065, 2.2, 0.0, 4.6, time);
-    vec3 c1 = auroraCurtain(p, 0.58, 0.055, 2.8, 2.1, 4.2, time * 1.08);
-    vec3 c2 = auroraCurtain(p, 0.72, 0.048, 3.3, 4.4, 5.4, time * 0.92);
-    return clamp(c0 * 0.72 + c1 * 0.88 + c2 * 0.68, 0.0, 0.95);
+  vec3 auroraLimbLayer(float uvX, float limbY, float limbH, float time) {
+    float dxA = (uvX - 0.16) * 2.9;
+    float leftBoost = 1.0 + 0.78 * exp(-(dxA * dxA));
+    vec2 p = vec2(uvX, limbY);
+    vec3 c0 = auroraCurtain(p, limbH - 0.018, 0.024, 5.8, 0.2, 8.8 / leftBoost, time);
+    vec3 c1 = auroraCurtain(p, limbH + 0.016, 0.028, 7.6, 2.1, 7.2 / leftBoost, time * 1.08);
+    vec3 c2 = auroraCurtain(p, limbH + 0.044, 0.022, 9.4, 4.3, 9.6 / leftBoost, time * 0.92);
+    return clamp(c0 * 0.85 + c1 * 0.92 + c2 * 0.58, 0.0, 1.0);
   }
 
-  // Asymmetric dynamic 3D cumulus massif flanking an off-center sunlit valley.
-  float sampleFooterCloudDensity(vec3 p, float time, float detailPass) {
-    float swayFar = sin(time * 0.055) * 0.09;
-    float swayMid = sin(time * 0.075 + 1.2) * 0.12;
-    float swayNear = sin(time * 0.095 + 2.5) * 0.16;
+  // Asymmetric dynamic sculpted anime cumulus range behind the footer (not mirrored).
+  float footerCumulusRange(vec2 footUv, float aspect, float time) {
+    float swayR = sin(time * 0.08) * 0.04 - time * 0.008;
+    float swayL = sin(time * 0.065 + 1.4) * 0.03 + time * 0.006;
+    vec2 p = vec2(footUv.x * aspect, footUv.y);
 
     // Dominant towering sunlit right massif.
-    float rBase = cloudLobe3(p, vec3(1.52 + swayMid, -0.14, 2.75), vec3(1.22, 0.80, 0.95));
-    float rTurret = cloudLobe3(p, vec3(1.16 + swayMid * 1.15, 0.34, 2.58), vec3(0.72, 0.60, 0.68));
-    float rCrown = cloudLobe3(p, vec3(0.84 + swayNear * 0.6, 0.56, 2.66), vec3(0.46, 0.40, 0.46));
-    float rShoulder = cloudLobe3(p, vec3(1.94 + swayNear, -0.28, 1.95), vec3(0.92, 0.62, 0.65));
-    float rightMassif = smax(smax(rBase, rTurret, 0.22), smax(rCrown, rShoulder, 0.22), 0.22);
+    float r0 = cumulusCluster(p, vec2(0.88 * aspect + swayR, 0.34), 0.44, 9.4, time);
+    float r1 = cumulusCluster(p, vec2(0.73 * aspect + swayR * 0.8, 0.20), 0.33, 17.8, time);
+    float r2 = cumulusCluster(p, vec2(0.60 * aspect + swayR * 0.55, 0.07), 0.23, 27.3, time);
+    float r3 = cumulusCluster(p, vec2(1.00 * aspect + swayR * 1.05, 0.45), 0.42, 31.7, time);
+    float rightMassif = max(max(r0, r1), max(r2, r3));
 
-    // Distinct lower stepped left bank with receding mid-left spire (not mirrored).
-    float lShelf = cloudLobe3(p, vec3(-1.52 + swayNear * 0.85, -0.28, 2.05), vec3(1.12, 0.54, 0.72));
-    float lShoulder = cloudLobe3(p, vec3(-1.00 + swayMid * 0.9, 0.05, 2.58), vec3(0.66, 0.46, 0.60));
-    float lSpire = cloudLobe3(p, vec3(-0.60 + swayFar, 0.22, 3.62), vec3(0.84, 0.54, 0.74));
-    float leftBank = smax(smax(lShelf, lShoulder, 0.22), lSpire, 0.22);
+    // Distinct lower stepped left bank with receding mid-left spire.
+    float l0 = cumulusCluster(p, vec2(0.05 * aspect + swayL * 0.7, 0.17), 0.35, 4.2, time);
+    float l1 = cumulusCluster(p, vec2(0.20 * aspect + swayL * 0.5, 0.10), 0.25, 11.1, time);
+    float lSpire = cumulusCluster(p, vec2(0.29 * aspect + swayL, 0.24), 0.20, 21.5, time);
+    float leftBank = max(max(l0, l1), lSpire);
 
-    // Low undulating horizon shelf with off-center valley dip around x = -0.08.
-    float vx = (p.x + 0.08) * 1.35;
-    float valleyDip = 0.16 * exp(-(vx * vx));
-    float baseShelf = (-0.32 - valleyDip - p.y + sin(p.x * 0.85 + time * 0.08) * 0.06) * 1.55;
+    // Off-center sculpted low horizon shelf dipping into a sunlit valley at x = 0.44.
+    float vx = (footUv.x - 0.44) * 3.1;
+    float ridgeH = 0.14 + 0.15 * smoothstep(0.48, 0.96, footUv.x)
+      + 0.07 * (1.0 - smoothstep(0.0, 0.36, footUv.x))
+      - 0.08 * exp(-(vx * vx));
+    float tex = fbm(p * vec2(4.6, 5.2) + vec2(-time * 0.014, 2.2));
+    float fine = fbm(p * vec2(10.8, 11.4) + vec2(time * 0.011, 5.4));
+    float baseShelf = (ridgeH - footUv.y) * 2.4 + 0.46 + (tex - 0.48) * 0.58 + (fine - 0.5) * 0.22;
 
-    // Drifting low foreground cloud wisp cruising across the sunlit valley.
-    float wispX = mod(time * 0.12 + 1.4, 5.4) - 2.7;
-    float wisp = cloudLobe3(p, vec3(wispX, -0.36 + sin(time * 0.15) * 0.04, 1.82), vec3(0.66, 0.22, 0.34));
+    // Drifting low valley cloud wisp gliding left-to-right across the warm valley gap.
+    float wispX = mod(time * 0.032 + 0.35, aspect + 0.9) - 0.45;
+    float wisp = cumulusCluster(p, vec2(wispX, 0.05 + sin(time * 0.22) * 0.02), 0.16, 39.2, time);
 
-    float macro = smax(smax(rightMassif, leftBank, 0.22), smax(baseShelf, wisp, 0.18), 0.22);
-    if (macro <= -0.32) return 0.0;
-
-    // Continuous wind advection plus upward thermal boiling for living motion.
-    vec3 q = p * vec3(1.15, 1.28, 1.15) + vec3(-time * 0.055, -time * 0.042, time * 0.015);
-    float b = detailPass > 0.5 ? billow3(q) : billow3Fast(q);
-    float micro = detailPass > 0.5 ? noise3(q * 2.5 + vec3(3.1, -time * 0.05, 7.4)) : 0.5;
-    return smoothstep(0.0, 0.66, macro + (b - 0.46) * 0.76 + (micro - 0.5) * 0.22) * 1.45;
-  }
-
-  vec4 marchFooterClouds(vec3 ro, vec3 rd, float time, float jitter, vec3 horizonCol, float sunGlow) {
-    vec3 sunDir = normalize(vec3(-0.08 + sin(time * 0.08) * 0.06, 0.32, 0.94));
-    float cosTheta = dot(rd, sunDir);
-    float phase = mix(hgPhase(cosTheta, -0.20), hgPhase(cosTheta, 0.76), 0.72);
-
-    vec3 sunCol = vec3(1.0, 0.96, 0.84);
-    vec3 midCol = vec3(0.92, 0.91, 0.90);
-    vec3 shadowCol = vec3(0.42, 0.58, 0.84);
-    vec3 deepCol = vec3(0.20, 0.36, 0.68);
-
-    float dt = 4.0 / 18.0;
-    float t = 1.0 + jitter * dt;
-    vec3 accumLight = vec3(0.0);
-    float trans = 1.0;
-
-    for (int i = 0; i < 18; i++) {
-      vec3 p = ro + rd * t;
-      float d = sampleFooterCloudDensity(p, time, 1.0);
-      if (d > 0.012) {
-        float sunOd = 0.0;
-        sunOd += sampleFooterCloudDensity(p + sunDir * 0.12, time, 0.0) * 0.20;
-        sunOd += sampleFooterCloudDensity(p + sunDir * 0.30, time, 0.0) * 0.30;
-        sunOd += sampleFooterCloudDensity(p + sunDir * 0.60, time, 0.0) * 0.42;
-
-        float beer = max(exp(-sunOd * 1.5), exp(-sunOd * 0.34) * 0.68);
-        float powder = 1.0 - 0.54 * exp(-d * 3.1);
-        float lit = clamp(beer * powder * (0.62 + phase * 1.35 + sunGlow * 0.18), 0.0, 1.0);
-        float hGrad = clamp((p.y + 0.42) * 0.95, 0.0, 1.0);
-
-        vec3 baseCol = mix(deepCol, shadowCol, smoothstep(0.08, 0.62, hGrad));
-        vec3 stepCol = mix(baseCol, midCol, smoothstep(0.18, 0.54, lit));
-        stepCol = mix(stepCol, sunCol, smoothstep(0.46, 0.88, lit));
-        stepCol = mix(stepCol, horizonCol, smoothstep(3.2, 5.0, t) * 0.42);
-
-        float stepTrans = exp(-d * dt * 2.95);
-        accumLight += trans * stepCol * (1.0 - stepTrans);
-        trans *= stepTrans;
-        if (trans < 0.025) break;
-      }
-      t += dt;
-    }
-    return vec4(accumLight, 1.0 - trans);
+    return max(max(rightMassif, leftBank), max(baseShelf, wisp));
   }
 
   void main() {
     vec2 uv = vUv;
     vec2 parallax = uPointer * 0.01;
     float sc = clamp(uScroll, 0.0, 1.0);
-    float jitter = bayer4x4(gl_FragCoord.xy) - 0.5;
+    float entry = smoothstep(0.12, 0.58, sc);
+    float tropo = smoothstep(0.42, 0.98, sc);
 
-    // Deeper, calmer stratosphere zenith (sc = 0) descending into bright summer troposphere (sc = 1).
-    vec3 stdZenith = mix(vec3(0.010, 0.036, 0.140), vec3(0.042, 0.20, 0.57), sc);
-    vec3 stdMid = mix(vec3(0.022, 0.095, 0.305), vec3(0.105, 0.38, 0.78), sc);
-    vec3 stdHorizon = mix(vec3(0.052, 0.195, 0.510), vec3(0.39, 0.68, 0.90), sc);
+    // Outer space (sc = 0) descends into stratosphere (entry) then bright summer troposphere (tropo).
+    vec3 spaceZenith = vec3(0.004, 0.006, 0.018);
+    vec3 spaceMid = vec3(0.007, 0.012, 0.032);
+    vec3 spaceLow = vec3(0.012, 0.022, 0.062);
 
-    vec3 aurZenith = mix(vec3(0.008, 0.028, 0.11), vec3(0.042, 0.20, 0.57), sc);
-    vec3 aurMid = mix(vec3(0.016, 0.068, 0.23), vec3(0.105, 0.38, 0.78), sc);
-    vec3 aurHorizon = mix(vec3(0.036, 0.145, 0.38), vec3(0.39, 0.68, 0.90), sc);
+    vec3 stratoZenith = mix(vec3(0.016, 0.065, 0.22), vec3(0.008, 0.028, 0.11), uAurora);
+    vec3 stratoMid = mix(vec3(0.042, 0.17, 0.46), vec3(0.016, 0.068, 0.23), uAurora);
+    vec3 stratoLow = mix(vec3(0.10, 0.34, 0.72), vec3(0.036, 0.145, 0.38), uAurora);
+
+    vec3 tropoZenith = vec3(0.042, 0.20, 0.57);
+    vec3 tropoMid = vec3(0.105, 0.38, 0.78);
+    vec3 tropoLow = vec3(0.39, 0.68, 0.90);
+
+    vec3 baseZenith = mix(mix(spaceZenith, stratoZenith, entry), tropoZenith, tropo);
+    vec3 baseMid = mix(mix(spaceMid, stratoMid, entry), tropoMid, tropo);
+    vec3 baseHorizon = mix(mix(spaceLow, stratoLow, entry), tropoLow, tropo);
 
     float wanderWarm = clamp(uWanderPan.y * 0.45 + 0.5, 0.0, 1.0);
     vec3 seaZenith = mix(vec3(0.032, 0.165, 0.50), vec3(0.055, 0.245, 0.65), wanderWarm);
     vec3 seaMid = mix(vec3(0.09, 0.34, 0.74), vec3(0.15, 0.46, 0.85), wanderWarm);
     vec3 seaHorizon = mix(vec3(0.28, 0.58, 0.87), vec3(0.46, 0.74, 0.94), wanderWarm);
 
-    vec3 zenithTop = mix(mix(stdZenith, aurZenith, uAurora), seaZenith, uCloudSea);
-    vec3 midTop = mix(mix(stdMid, aurMid, uAurora), seaMid, uCloudSea);
-    vec3 horizonTop = mix(mix(stdHorizon, aurHorizon, uAurora), seaHorizon, uCloudSea);
+    vec3 zenithTop = mix(baseZenith, seaZenith, uCloudSea);
+    vec3 midTop = mix(baseMid, seaMid, uCloudSea);
+    vec3 horizonTop = mix(baseHorizon, seaHorizon, uCloudSea);
 
     vec3 sky = mix(horizonTop, midTop, smoothstep(0.02, 0.48, uv.y));
     sky = mix(sky, zenithTop, smoothstep(0.42, 0.98, uv.y));
 
-    // Scattered stratospheric pinprick stars near top edge, fading as we descend.
-    float starVis = (1.0 - smoothstep(0.05, 0.48, sc)) * smoothstep(0.58, 0.98, uv.y) * (1.0 - uCloudSea);
-    if (starVis > 0.01) {
-      vec2 sp = floor(gl_FragCoord.xy);
-      float h1 = fract(sin(dot(sp, vec2(12.9898, 78.233))) * 43758.5453123);
-      float h2 = fract(sin(dot(sp, vec2(39.3468, 11.135))) * 24634.6345321);
-      float twinkle = 0.65 + 0.35 * sin(uTime * 1.4 + h2 * 62.8);
-      float star = step(0.9978, h1) * step(0.75, h2) * twinkle * starVis;
-      float starBoost = mix(1.0, 1.45, uAurora);
-      sky += vec3(0.92, 0.96, 1.0) * star * 0.62 * starBoost;
+    // Sweeping bottom stratosphere limb geometry anchored to scroll descent.
+    float limbActive = (1.0 - smoothstep(0.34, 0.68, sc)) * (1.0 - uCloudSea);
+    float limbY = uv.y - uScrollPages * 0.52;
+    float limbH = limbHeight(uv.x + parallax.x * 0.25, uTime);
+    float limbDy = limbY - limbH;
+
+    // Crisp multi-layer starfield strictly in dark outer space above the atmosphere.
+    float starVis = (1.0 - smoothstep(0.10, 0.48, sc)) * (1.0 - uCloudSea);
+    if (starVis > 0.005) {
+      vec2 sUv = vec2(uv.x * uAspect + parallax.x * 0.15, uv.y - uScrollPages * 0.10);
+      float heroTextZone = smoothstep(0.20, 0.34, uv.x) * (1.0 - smoothstep(0.66, 0.80, uv.x))
+        * smoothstep(0.42, 0.52, uv.y) * (1.0 - smoothstep(0.76, 0.88, uv.y));
+      float heroDamp = mix(1.0, 0.45, heroTextZone);
+      float starLimbMask = mix(1.0, smoothstep(-0.02, 0.14, limbDy), limbActive);
+      sky += starfieldLayer(sUv, uTime, heroDamp) * starVis * starLimbMask;
     }
 
-    // Subtle upper sky brush grain, softened in stratosphere for clean text contrast.
+    // Velvety obsidian space transitioning into painterly atmosphere grain.
     float brush = fbm(vec2(uv.x * uAspect * 5.2 + uv.y * 1.8 + uTime * 0.004, uv.y * 3.1));
-    sky += (brush - 0.5) * mix(0.024, 0.042, sc) * smoothstep(0.12, 0.95, uv.y);
+    sky += (brush - 0.5) * mix(0.006, 0.044, entry) * smoothstep(0.12, 0.95, uv.y);
 
-    // Off-center warm sunlit horizon bloom framed inside the footer valley gap.
+    // Off-center warm sunlit horizon bloom emerging inside the troposphere and footer valley.
     float footerReveal = smoothstep(0.48, 0.98, sc) * (1.0 - uCloudSea);
-    vec2 sunPos = vec2(0.45 + sin(uTime * 0.06) * 0.03 + parallax.x * 0.35, mix(-0.18, 0.04, footerReveal));
+    vec2 sunPos = vec2(0.44 + sin(uTime * 0.06) * 0.03 + parallax.x * 0.35, mix(-0.18, 0.04, footerReveal));
     vec2 sunDelta = (uv - sunPos) * vec2(uAspect * 0.58, 1.42);
     float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 3.8, footerReveal));
-    sky = mix(sky, vec3(1.0, 0.93, 0.73), sunGlow * mix(mix(0.24, 0.85, footerReveal), 0.36, uCloudSea));
+    float sunMix = mix(mix(0.24, 0.85, footerReveal) * entry, 0.36, uCloudSea);
+    sky = mix(sky, vec3(1.0, 0.93, 0.73), sunGlow * sunMix);
 
-    // Subdued high cirrus streaks weighted away from the top-left hero text lane.
+    // High cirrus streaks appear once descending into the stratosphere.
     float cirrusWorldY = uv.y - (uScrollPages + uWanderPan.y) * 0.24;
-    float cirrusVis = (1.0 - uAurora) * mix(1.0, 0.45, uCloudSea);
+    float cirrusVis = mix(entry, 1.0, uCloudSea) * (1.0 - uAurora) * mix(1.0, 0.45, uCloudSea);
     if (cirrusVis > 0.01) {
       float sideQuiet = smoothstep(0.24, 0.82, uv.x);
       vec2 cUvL = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x + uWanderPan.x * 0.22, cirrusWorldY);
       float streakMaskL = smoothstep(0.56, 0.92, cirrusWorldY) * sideQuiet * (1.0 - smoothstep(0.58, 0.94, uv.x));
       float cirrusL = fbm(vec2(cUvL.x * 3.8 + cUvL.y * 5.5, cUvL.y * 12.2 - cUvL.x * 4.6));
-      float cAlphaL = smoothstep(0.60, 0.82, cirrusL) * streakMaskL * 0.24;
+      float cAlphaL = smoothstep(0.60, 0.82, cirrusL) * streakMaskL * 0.28;
 
       vec2 cUvR = vec2(uv.x * uAspect - uTime * 0.007 + parallax.x + uWanderPan.x * 0.22, cirrusWorldY);
       float streakMaskR = smoothstep(0.52, 0.90, cirrusWorldY) * smoothstep(0.42, 0.94, uv.x);
       float cirrusR = fbm(vec2(cUvR.x * 3.8 - cUvR.y * 5.5, cUvR.y * 12.2 + cUvR.x * 4.6));
-      float cAlphaR = smoothstep(0.60, 0.82, cirrusR) * streakMaskR * 0.26;
+      float cAlphaR = smoothstep(0.60, 0.82, cirrusR) * streakMaskR * 0.30;
 
-      sky = mix(sky, vec3(0.62, 0.76, 0.96), clamp(cAlphaL + cAlphaR, 0.0, 0.26) * cirrusVis);
+      sky = mix(sky, vec3(0.76, 0.86, 0.98), clamp(cAlphaL + cAlphaR, 0.0, 0.32) * cirrusVis);
     }
 
-    // Quiet reading lane over left hero copy at top of stratosphere.
-    float heroQuiet = (1.0 - smoothstep(0.0, 0.32, sc))
-      * (1.0 - uCloudSea)
-      * (1.0 - smoothstep(0.42, 0.80, uv.x))
-      * smoothstep(0.18, 0.52, uv.y);
-
-    // Polar aurora easter egg curtains replacing stratosphere clouds before Bayer dither.
-    float auroraVis = uAurora * (1.0 - smoothstep(0.16, 0.62, sc)) * (1.0 - uCloudSea);
-    if (auroraVis > 0.005) {
-      vec2 aCoord = vec2(uv.x * uAspect + parallax.x * 0.35, uv.y - uScrollPages * 0.26);
-      sky += auroraLayer(aCoord, uTime) * auroraVis * 0.78 * (1.0 - heroQuiet * 0.35);
-      sky = clamp(sky, 0.0, 1.0);
-    }
-
-    // Volumetric sky cloud palette tuned for depth and contrast.
-    float stratoTint = (1.0 - smoothstep(0.0, 0.45, sc)) * (1.0 - uCloudSea);
-    vec3 cloudSun = mix(vec3(1.0, 0.97, 0.86), vec3(0.84, 0.90, 0.98), stratoTint * 0.45);
-    vec3 cloudMid = mix(vec3(0.92, 0.92, 0.91), vec3(0.74, 0.83, 0.95), stratoTint * 0.45);
-    vec3 cloudShadow = vec3(0.44, 0.60, 0.85);
-    vec3 cloudDeep = vec3(0.22, 0.38, 0.70);
-
+    // Sweeping bottom dithered stratosphere rim with randomized polar aurora plumes.
     vec3 color = sky;
+    if (limbActive > 0.005) {
+      float body = 1.0 - smoothstep(-0.02, 0.08, limbDy);
+      float rimNoise = 0.68 + 0.32 * fbm(vec2(uv.x * 7.5 + uTime * 0.03, limbY * 6.0));
+      float airglow = exp(-max(limbDy, 0.0) * 9.5) * rimNoise;
 
-    // World-anchored 3D volumetric sky clouds (scroll descends ro.y smoothly with zero lag).
-    vec3 skyRo = vec3(uWanderPan.x * 2.3 + parallax.x * 0.7, -(uScrollPages + uWanderPan.y) * 1.55, 0.0);
-    vec3 skyRd = normalize(vec3((uv.x * 2.0 - 1.0) * uAspect * 0.72, (uv.y * 2.0 - 1.0) * 0.72, 1.35));
-    vec4 skyVol = marchSkyClouds(
-      skyRo, skyRd, uTime, uCloudSea, uAurora, jitter,
-      cloudSun, cloudMid, cloudShadow, cloudDeep, horizonTop
-    );
-    float quietScale = 1.0 - heroQuiet * 0.82;
-    color = color * (1.0 - skyVol.a * quietScale) + skyVol.rgb * quietScale;
+      float depthT = clamp(limbY / max(limbH, 0.08), 0.0, 1.0);
+      vec3 stdBodyCol = mix(vec3(0.05, 0.22, 0.64), vec3(0.14, 0.54, 0.92), smoothstep(0.15, 0.88, depthT));
+      vec3 stdRimCol = vec3(0.42, 0.84, 1.0);
+      vec3 stdLimb = mix(stdBodyCol, stdRimCol, smoothstep(-0.05, 0.015, limbDy));
+      float stdAlpha = clamp(body * 0.96 + airglow * 0.72, 0.0, 1.0);
 
-    // Dynamic asymmetric volumetric cumulus horizon range rising behind the footer.
-    if (footerReveal > 0.005 && uv.y < 0.78) {
-      float riseOffset = (1.0 - footerReveal) * 0.88;
-      vec3 fRo = vec3(parallax.x * 0.85, -riseOffset + parallax.y * 0.22, 0.0);
-      vec3 fRd = normalize(vec3((uv.x * 2.0 - 1.0) * uAspect * 0.78, (uv.y - 0.24) * 1.15, 1.38));
-      vec4 footVol = marchFooterClouds(fRo, fRd, uTime, jitter, horizonTop, sunGlow);
-      float footMask = smoothstep(0.0, 0.28, footerReveal);
-      vec3 valleyLight = mix(footVol.rgb, footVol.rgb + vec3(1.0, 0.92, 0.72) * sunGlow * 0.22 * footVol.a, 1.0 - smoothstep(0.0, 0.24, uv.y));
-      color = color * (1.0 - footVol.a * footMask) + valleyLight * footMask;
+      vec3 aurBodyCol = mix(vec3(0.03, 0.16, 0.34), vec3(0.08, 0.42, 0.52), smoothstep(0.12, 0.92, depthT));
+      vec3 aurCurtains = auroraLimbLayer(uv.x + parallax.x * 0.25, limbY, limbH, uTime);
+      vec3 aurCombined = aurBodyCol * body + aurCurtains * 0.96 + vec3(0.20, 0.92, 0.68) * airglow * 0.22;
+      float aurAlpha = clamp(body * 0.94 + airglow * 0.26 + max(aurCurtains.g, max(aurCurtains.b, aurCurtains.r)) * 0.95, 0.0, 1.0);
+
+      vec3 limbRgb = mix(stdLimb * stdAlpha, clamp(aurCombined, 0.0, 1.0), uAurora);
+      float limbA = mix(stdAlpha, aurAlpha, uAurora) * limbActive;
+      color = color * (1.0 - limbA) + limbRgb * limbActive;
+    }
+
+    // High-contrast anime cumulus palette matching sculpted sunlit rims and indigo shadows.
+    float stratoTint = (1.0 - smoothstep(0.0, 0.45, sc)) * (1.0 - uCloudSea);
+    vec3 cloudSun = mix(vec3(1.0, 0.97, 0.85), vec3(0.84, 0.90, 0.98), stratoTint * 0.45);
+    vec3 cloudMid = mix(vec3(0.92, 0.92, 0.90), vec3(0.76, 0.84, 0.96), stratoTint * 0.45);
+    vec3 cloudShadow = vec3(0.45, 0.62, 0.87);
+    vec3 cloudDeep = vec3(0.22, 0.39, 0.72);
+
+    // Three world-anchored sculpted anime cloud layers revealed on scroll descent (always full in Gallery).
+    float cloudEntry = mix(smoothstep(0.12, 0.36, sc), 1.0, uCloudSea);
+    if (cloudEntry > 0.005) {
+      vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30 + uWanderPan.x * 0.28, uv.y - (uScrollPages + uWanderPan.y) * 0.28);
+      vec4 farLayer = anchoredCloudLayer(
+        worldFar, uTime,
+        0.88, 0.40,
+        mix(0.115, 0.145, uCloudSea),
+        mix(-4.5, -8.0, uCloudSea),
+        mix(mix(0.62, -0.04, uAurora), 8.0, uCloudSea),
+        mix(0.46, 0.20, uCloudSea),
+        1.7,
+        mix(0.88, 0.92, uCloudSea) * cloudEntry,
+        cloudSun, cloudMid, cloudShadow, cloudDeep
+      );
+      color = mix(color, farLayer.rgb, farLayer.a);
+
+      vec2 worldMid = vec2(uv.x * uAspect + uTime * 0.014 + parallax.x * 0.56 + uWanderPan.x * 0.56, uv.y - (uScrollPages + uWanderPan.y) * 0.56);
+      vec4 midLayer = anchoredCloudLayer(
+        worldMid, uTime,
+        1.08, 0.46,
+        mix(0.155, 0.195, uCloudSea),
+        mix(-4.5, -8.0, uCloudSea),
+        mix(mix(0.32, -0.12, uAurora), 8.0, uCloudSea),
+        mix(0.50, 0.26, uCloudSea),
+        5.9,
+        mix(0.94, 0.96, uCloudSea) * cloudEntry,
+        cloudSun, cloudMid, cloudShadow, cloudDeep
+      );
+      color = mix(color, midLayer.rgb, midLayer.a);
+
+      vec2 worldNear = vec2(uv.x * uAspect + uTime * 0.020 + parallax.x * 0.84 + uWanderPan.x * 0.84, uv.y - (uScrollPages + uWanderPan.y) * 0.84);
+      vec4 nearLayer = anchoredCloudLayer(
+        worldNear, uTime,
+        1.32, 0.56,
+        mix(0.195, 0.230, uCloudSea),
+        mix(-4.5, -8.0, uCloudSea),
+        mix(mix(0.08, -0.20, uAurora), 8.0, uCloudSea),
+        mix(0.56, 0.35, uCloudSea),
+        11.4,
+        0.97 * cloudEntry,
+        cloudSun, cloudMid, cloudShadow, cloudDeep
+      );
+      color = mix(color, nearLayer.rgb, nearLayer.a);
+    }
+
+    // Asymmetric dynamic sculpted anime cumulus horizon range rising behind the footer.
+    if (footerReveal > 0.005) {
+      float riseOffset = (1.0 - footerReveal) * 0.48;
+      vec2 footUv = vec2(uv.x + parallax.x * 0.6, uv.y + riseOffset);
+      float dBank = footerCumulusRange(footUv, uAspect, uTime);
+      float dBankLit = footerCumulusRange(footUv + vec2((0.44 - footUv.x) * 0.055, 0.032), uAspect, uTime);
+      vec4 footCloud = shadeAnimeCloud(
+        dBank,
+        dBankLit,
+        clamp(footUv.y * 1.8 - 0.05 + sunGlow * 0.35, -0.4, 1.0),
+        vec3(1.0, 0.97, 0.85),
+        vec3(0.94, 0.93, 0.90),
+        vec3(0.46, 0.63, 0.88),
+        vec3(0.21, 0.38, 0.72)
+      );
+      vec3 valleyGlow = mix(footCloud.rgb, vec3(1.0, 0.94, 0.76), (1.0 - smoothstep(0.0, 0.16, footUv.y)) * sunGlow * 0.72);
+      color = mix(color, valleyGlow, footCloud.a * smoothstep(0.0, 0.25, footerReveal));
     }
 
     gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
@@ -484,9 +485,9 @@ const BAYER_FRAGMENT_SHADER = /* glsl */ `
     vec2 pixel = floor(vUv * uResolution);
     float threshold = bayer4x4(pixel) - 0.5;
     float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-    float levels = 8.0;
+    float levels = 7.0;
     float stepSize = 1.0 / (levels - 1.0);
-    float spread = stepSize * mix(0.46, 0.72, smoothstep(0.06, 0.34, luma));
+    float spread = stepSize * mix(0.0, 0.84, smoothstep(0.015, 0.08, luma));
     vec3 dithered = clamp(tex.rgb + threshold * spread, 0.0, 1.0);
     vec3 quantized = floor(dithered * (levels - 1.0) + 0.5) / (levels - 1.0);
     gl_FragColor = vec4(quantized, 1.0);
@@ -559,21 +560,30 @@ function computeScrollMetrics(): { ratio: number; pages: number } {
 }
 
 function computeLayerName(scroll: number, auroraOn: boolean): string {
-  if (auroraOn && scroll < 0.38) return "Polar Stratosphere";
-  if (scroll < 0.35) return "Stratosphere";
+  if (scroll < 0.18) return auroraOn ? "Orbital Aurora" : "Outer Space";
+  if (scroll < 0.44) return auroraOn ? "Polar Stratosphere" : "Stratosphere";
   if (scroll < 0.78) return "Troposphere";
   return "Cumulus Horizon";
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
 }
 
 function computePlanePosition(
   t: number,
   aspect: number,
-  scrollPages: number,
+  scrollRatio: number,
+  wanderActive: boolean,
+  panY: number,
 ): { x: number; y: number; visible: boolean } {
   const progress = ((t + 8.0) % PLANE_CYCLE_SECONDS) / PLANE_CYCLE_SECONDS;
   const span = aspect + 0.9;
   const x = -span + progress * (span * 2.0);
-  const y = 0.38 + progress * 0.18 + scrollPages * 0.34 * 2.0;
+  const y = wanderActive
+    ? 0.38 + progress * 0.18 + panY * 0.68
+    : 0.32 + progress * 0.14 + (scrollRatio - 0.42) * 1.15;
   return { x, y, visible: progress > 0.02 && progress < 0.94 };
 }
 
@@ -700,16 +710,18 @@ export function DitherSkyCanvas() {
     const rightWingGeo = createWingGeometry(1);
     const birdMat = new THREE.MeshBasicMaterial({
       color: 0x223868,
+      transparent: true,
+      opacity: 0,
       side: THREE.DoubleSide,
       depthTest: false,
     });
     disposables.push(leftWingGeo, rightWingGeo, birdMat);
 
     const birdConfigs = [
-      { baseY: 0.12, speed: 0.072, offset: 0.15, flapFreq: 6.2, flapPhase: 0.0, ampY: 0.018, scale: 0.52 },
-      { baseY: 0.04, speed: 0.066, offset: 0.21, flapFreq: 5.8, flapPhase: 1.4, ampY: 0.016, scale: 0.44 },
-      { baseY: -0.72, speed: 0.078, offset: 0.28, flapFreq: 6.6, flapPhase: 2.7, ampY: 0.015, scale: 0.38 },
-      { baseY: -0.84, speed: 0.06, offset: 0.74, flapFreq: 5.1, flapPhase: 0.9, ampY: 0.014, scale: 0.34 },
+      { baseY: 0.34, speed: 0.072, offset: 0.15, flapFreq: 6.2, flapPhase: 0.0, ampY: 0.018, scale: 0.52 },
+      { baseY: 0.22, speed: 0.066, offset: 0.21, flapFreq: 5.8, flapPhase: 1.4, ampY: 0.016, scale: 0.44 },
+      { baseY: -0.02, speed: 0.078, offset: 0.28, flapFreq: 6.6, flapPhase: 2.7, ampY: 0.015, scale: 0.38 },
+      { baseY: -0.18, speed: 0.06, offset: 0.74, flapFreq: 5.1, flapPhase: 0.9, ampY: 0.014, scale: 0.34 },
     ];
 
     const birds: BirdSpec[] = birdConfigs.map((cfg) => {
@@ -725,6 +737,8 @@ export function DitherSkyCanvas() {
     const planeGeo = createPlaneGeometry();
     const planeMat = new THREE.MeshBasicMaterial({
       color: 0xf7f9ff,
+      transparent: true,
+      opacity: 1,
       side: THREE.DoubleSide,
       depthTest: false,
     });
@@ -816,7 +830,7 @@ export function DitherSkyCanvas() {
         return;
       }
       const now = performance.now();
-      const alt = Number((34.0 - scrollVal * 32.0).toFixed(1));
+      const alt = Number((85.0 - scrollVal * 83.0).toFixed(1));
       if (!force && now - lastAtmoMs < 180 && Math.abs(alt - lastAtmoAlt) < 0.4) {
         return;
       }
@@ -839,16 +853,22 @@ export function DitherSkyCanvas() {
       pointerCurrent.lerp(pointerTarget, 0.04);
       skyUniforms.uPointer.value.copy(pointerCurrent);
 
-      // Birds sit at distinct troposphere altitudes and track 2D wander camera.
-      const birdParallax = (scrollPagesCurrent + panY) * 0.52 * 2.0;
+      // Birds appear strictly around the cumulus horizon (never in outer space, upper sky, or gallery).
+      const birdVis = wander.active ? 0 : smoothstep(0.65, 0.78, scrollCurrent);
+      const horizonT = Math.max(0, Math.min(1, (scrollCurrent - 0.65) / 0.35));
+      const horizonRise = (1.0 - horizonT) * -0.95;
+      birdMat.opacity = birdVis;
+      const showBirds = birdVis > 0.01;
       let birdInView = false;
       for (const bird of birds) {
+        bird.group.visible = showBirds;
+        if (!showBirds) continue;
         const span = currentAspect + 0.35;
         const wrapRange = span * 2.0;
         const progress = (t * bird.speed * 0.45 + bird.offset) % 1;
         const rawX = -span + progress * wrapRange - panX * 0.52 * 2.0;
         const x = -span + ((((rawX + span) % wrapRange) + wrapRange) % wrapRange);
-        const y = bird.baseY + birdParallax + Math.sin(t * 0.65 + bird.flapPhase) * bird.ampY;
+        const y = bird.baseY + horizonRise + Math.sin(t * 0.65 + bird.flapPhase) * bird.ampY;
         const flap = Math.sin(t * bird.flapFreq + bird.flapPhase) * 0.58;
         bird.group.position.set(x, y, 0);
         bird.leftWing.rotation.z = -flap;
@@ -858,18 +878,26 @@ export function DitherSkyCanvas() {
         }
       }
 
-      const plane = computePlanePosition(t, currentAspect, scrollPagesCurrent + panY);
+      // Plane cruises strictly above the cumulus horizon and below outer space (or across the gallery sky).
+      const plane = computePlanePosition(t, currentAspect, scrollCurrent, wander.active, panY);
       const planeX = plane.x - panX * 0.34 * 2.0;
-      planeMesh.visible = plane.visible;
-      trailLine.visible = plane.visible;
-      if (plane.visible) {
-        planeMesh.position.set(planeX, plane.y, 0);
+      const planeY = plane.y;
+      const planeBand = wander.active
+        ? 1.0
+        : smoothstep(0.16, 0.28, scrollCurrent) * (1.0 - smoothstep(0.64, 0.76, scrollCurrent));
+      const showPlane = plane.visible && planeBand > 0.01;
+      planeMesh.visible = showPlane;
+      trailLine.visible = showPlane;
+      planeMat.opacity = planeBand;
+      trailMat.opacity = 0.5 * planeBand;
+      if (showPlane) {
+        planeMesh.position.set(planeX, planeY, 0);
         const posAttr = trailGeo.getAttribute("position") as THREE.BufferAttribute;
         const colAttr = trailGeo.getAttribute("color") as THREE.BufferAttribute;
         for (let i = 0; i < TRAIL_POINTS; i++) {
           const back = (i / (TRAIL_POINTS - 1)) * 0.46;
           const fade = 1.0 - i / (TRAIL_POINTS - 1);
-          posAttr.setXYZ(i, planeX - 0.015 - back, plane.y - back * 0.055, -0.05);
+          posAttr.setXYZ(i, planeX - 0.015 - back, planeY - back * 0.055, -0.05);
           colAttr.setXYZ(
             i,
             0.22 + 0.76 * fade,
@@ -895,18 +923,24 @@ export function DitherSkyCanvas() {
         lastCueUpdate = t;
         const nextCue =
           scrollCurrent >= 0.78
-            ? "Cumulus horizon"
+            ? birdInView && birdVis > 0.25
+              ? "Birds passing"
+              : "Cumulus horizon"
             : meteor.active
               ? "Meteor streak"
-              : auroraOn && scrollCurrent < 0.42
-                ? "Stratospheric aurora"
-                : plane.visible && Math.abs(planeX) < currentAspect * 0.9
-                  ? "Distant plane"
-                  : birdInView
-                    ? "Birds passing"
-                    : scrollCurrent < 0.35
-                      ? "Stratospheric cirrus"
-                      : "Drifting cumulus";
+              : scrollCurrent < 0.18
+                ? auroraOn
+                  ? "Stratospheric aurora limb"
+                  : "Starfield & stratosphere limb"
+                : auroraOn && scrollCurrent < 0.44
+                  ? "Stratospheric aurora"
+                  : showPlane && planeBand > 0.25 && Math.abs(planeX) < currentAspect * 0.9 && Math.abs(planeY) < 0.95
+                    ? "Distant plane"
+                    : birdInView && birdVis > 0.25
+                      ? "Birds passing"
+                      : scrollCurrent < 0.44
+                        ? "Stratospheric cirrus"
+                        : "Drifting cumulus";
         if (nextCue !== lastCue) {
           lastCue = nextCue;
           setCue(nextCue);

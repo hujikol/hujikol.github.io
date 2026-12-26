@@ -42,9 +42,9 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [paused, setPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
-  const [cue, setCue] = useState("Stratospheric cirrus");
-  const [altitudeKm, setAltitudeKm] = useState(34.0);
-  const [layerName, setLayerName] = useState("Stratosphere");
+  const [cue, setCue] = useState("Starfield & stratosphere limb");
+  const [altitudeKm, setAltitudeKm] = useState(85.0);
+  const [layerName, setLayerName] = useState("Outer Space");
   const [auroraActive, setAuroraActive] = useState(false);
   const wanderStateRef = useRef<SkyWanderBridge>({
     active: false,
