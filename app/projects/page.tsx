@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 
 export default function ProjectsPage() {
   return (
-    <section className="paper-sheet">
-      <div className="page-header-sheet">
+    <section className="route-section">
+      <div className="page-header-open">
         <p className="eyebrow">All Projects / Index</p>
         <h1>Case-study slots</h1>
         <p className="lead">

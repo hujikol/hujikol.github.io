@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 
 export default function ContactPage() {
   return (
-    <div>
-      <section className="paper-sheet page-header-sheet">
+    <div className="route-section">
+      <section className="page-header-open">
         <p className="eyebrow">Contact / Collaboration</p>
         <h1>Let&apos;s work together</h1>
         <p className="lead">

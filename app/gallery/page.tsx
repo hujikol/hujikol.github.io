@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 
 export default function GalleryPage() {
   return (
-    <div className="gallery-page">
-      <section className="paper-sheet page-header-sheet">
+    <div className="route-section">
+      <section className="page-header-open">
         <p className="eyebrow">Photo Galleries / Visual Archive</p>
         <h1>Sky studies &amp; visual slots</h1>
         <p className="lead">

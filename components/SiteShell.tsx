@@ -22,7 +22,7 @@ function normalizePath(path: string): string {
 
 export function SiteShell({ children }: { children: ReactNode }) {
   const pathname = normalizePath(usePathname() || "/");
-  const { paused, reducedMotion, togglePaused } = useSky();
+  const { paused, reducedMotion, altitudeKm, layerName, togglePaused } = useSky();
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -42,20 +42,30 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
   const motionPaused = paused || reducedMotion;
 
+  const scrollToTop = () => {
+    window.scrollTo({
+      top: 0,
+      behavior: reducedMotion ? "instant" : "smooth",
+    });
+  };
+
   return (
-    <div className="site-layer">
+    <div className={motionPaused ? "site-layer motion-paused" : "site-layer"}>
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
 
       <header className="site-header">
         <div className="header-inner">
-          <div className="brand-group">
-            <Link className="brand-link" href="/">
-              {SITE_PROFILE.name}
-            </Link>
-            <span className="brand-role">{SITE_PROFILE.role}</span>
-          </div>
+          <Link
+            className="beacon-link"
+            href="/"
+            aria-label="Home, return to Dashboard"
+          >
+            <span className="beacon-wave beacon-wave-1" aria-hidden="true" />
+            <span className="beacon-wave beacon-wave-2" aria-hidden="true" />
+            <span className="beacon-dot" aria-hidden="true" />
+          </Link>
 
           <nav className="desktop-nav" aria-label="Primary">
             {NAV_ITEMS.map((item) => {
@@ -89,8 +99,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
               onClick={togglePaused}
             >
               <svg
-                width="14"
-                height="14"
+                width="12"
+                height="12"
                 viewBox="0 0 14 14"
                 fill="currentColor"
                 aria-hidden="true"
@@ -174,22 +184,57 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
       <footer className="site-footer">
         <div className="footer-inner">
-          <p className="footer-copy">
-            &copy; 2026 {SITE_PROFILE.name} / {SITE_PROFILE.location}
-          </p>
-          <div className="footer-links">
-            <a href={`mailto:${SITE_PROFILE.email}`}>Email</a>
-            <a href={SITE_PROFILE.github} target="_blank" rel="noopener noreferrer">
-              GitHub
-            </a>
-            <a
-              href={SITE_PROFILE.instagram}
-              target="_blank"
-              rel="noopener noreferrer"
+          <div className="footer-top-bar">
+            <p className="footer-telemetry">
+              ALT {altitudeKm.toFixed(1)} KM / {layerName.toUpperCase()}
+            </p>
+            <button
+              type="button"
+              className="footer-ascend-btn"
+              onClick={scrollToTop}
             >
-              Instagram
-            </a>
-            <span className="footer-branch">Branch: {SITE_PROFILE.branch}</span>
+              Back to Stratosphere
+            </button>
+          </div>
+
+          <div className="footer-stage">
+            <h2 className="footer-headline">
+              Ready when the brief is <em>messy.</em>
+            </h2>
+            <div className="footer-cta-group">
+              <Link className="footer-cta" href="/contact">
+                Let&apos;s work together
+              </Link>
+              <a
+                className="footer-mail-link"
+                href={`mailto:${SITE_PROFILE.email}`}
+              >
+                {SITE_PROFILE.email}
+              </a>
+            </div>
+          </div>
+
+          <div className="footer-colophon">
+            <div className="footer-signature">
+              <span className="footer-name">{SITE_PROFILE.name}</span>
+              <span className="footer-meta">
+                {SITE_PROFILE.role} / {SITE_PROFILE.location} / &copy; 2026
+              </span>
+            </div>
+            <div className="footer-links">
+              <a href={`mailto:${SITE_PROFILE.email}`}>Email</a>
+              <a href={SITE_PROFILE.github} target="_blank" rel="noopener noreferrer">
+                GitHub
+              </a>
+              <a
+                href={SITE_PROFILE.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Instagram
+              </a>
+              <span className="footer-branch">{SITE_PROFILE.branch}</span>
+            </div>
           </div>
         </div>
       </footer>

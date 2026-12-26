@@ -3,7 +3,7 @@ import Link from "next/link";
 export default function NotFound() {
   return (
     <div className="not-found-wrap">
-      <section className="not-found-sheet" aria-labelledby="not-found-heading">
+      <section className="not-found-open" aria-labelledby="not-found-heading">
         <p className="not-found-code" aria-hidden="true">
           404
         </p>

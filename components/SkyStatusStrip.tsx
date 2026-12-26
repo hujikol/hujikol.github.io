@@ -3,7 +3,15 @@
 import { useSky } from "./SkyContext";
 
 export function SkyStatusStrip() {
-  const { paused, reducedMotion, webglFailed, cue, togglePaused } = useSky();
+  const {
+    paused,
+    reducedMotion,
+    webglFailed,
+    cue,
+    altitudeKm,
+    layerName,
+    togglePaused,
+  } = useSky();
   const isPaused = paused || reducedMotion;
 
   const statusText = webglFailed
@@ -18,23 +26,39 @@ export function SkyStatusStrip() {
     <section className="sky-strip" aria-labelledby="sky-strip-heading">
       <div className="sky-strip-head">
         <h2 id="sky-strip-heading" className="rail-heading">
-          Sky Feed
+          Sky Telemetry
         </h2>
         <span className="sky-status-tag">
           <span
-            className={isPaused || webglFailed ? "status-dot status-dot-idle" : "status-dot"}
+            className={
+              isPaused || webglFailed ? "status-dot status-dot-idle" : "status-dot"
+            }
             aria-hidden="true"
           />
           {statusText}
         </span>
       </div>
-      <p className="sky-cue-line">
-        Current layer: <strong>{webglFailed ? "Bayer 4x4 static sky" : cue}</strong>
-      </p>
+
+      <dl className="telemetry-grid">
+        <div>
+          <dt>Altitude</dt>
+          <dd>{altitudeKm.toFixed(1)} km</dd>
+        </div>
+        <div>
+          <dt>Zone</dt>
+          <dd>{webglFailed ? "Static sky" : layerName}</dd>
+        </div>
+        <div>
+          <dt>Current layer</dt>
+          <dd>{webglFailed ? "Bayer 4x4 static" : cue}</dd>
+        </div>
+      </dl>
+
       <p className="sky-strip-note">
-        Clouds, birds, a distant contrail plane, and a shooting meteor pass through
-        the same 4x4 Bayer dither shader.
+        Scroll down to descend from the stratosphere into sculpted cumulus clouds
+        rising behind the footer.
       </p>
+
       <button
         type="button"
         className="btn-inline"

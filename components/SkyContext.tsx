@@ -15,9 +15,12 @@ export interface SkyState {
   reducedMotion: boolean;
   webglFailed: boolean;
   cue: string;
+  altitudeKm: number;
+  layerName: string;
   togglePaused: () => void;
   setCue: (cue: string) => void;
   setWebglFailed: (failed: boolean) => void;
+  setAtmosphere: (altitudeKm: number, layerName: string) => void;
 }
 
 const SkyContext = createContext<SkyState | null>(null);
@@ -26,7 +29,9 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [paused, setPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
-  const [cue, setCue] = useState("Cumulus drift");
+  const [cue, setCue] = useState("Stratospheric cirrus");
+  const [altitudeKm, setAltitudeKm] = useState(34.0);
+  const [layerName, setLayerName] = useState("Stratosphere");
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -42,17 +47,34 @@ export function SkyProvider({ children }: { children: ReactNode }) {
     setPaused((current) => !current);
   }, []);
 
+  const setAtmosphere = useCallback((nextAlt: number, nextLayer: string) => {
+    setAltitudeKm((prev) => (prev === nextAlt ? prev : nextAlt));
+    setLayerName((prev) => (prev === nextLayer ? prev : nextLayer));
+  }, []);
+
   const value = useMemo<SkyState>(
     () => ({
       paused,
       reducedMotion,
       webglFailed,
       cue,
+      altitudeKm,
+      layerName,
       togglePaused,
       setCue,
       setWebglFailed,
+      setAtmosphere,
     }),
-    [paused, reducedMotion, webglFailed, cue, togglePaused],
+    [
+      paused,
+      reducedMotion,
+      webglFailed,
+      cue,
+      altitudeKm,
+      layerName,
+      togglePaused,
+      setAtmosphere,
+    ],
   );
 
   return <SkyContext.Provider value={value}>{children}</SkyContext.Provider>;
