@@ -2,7 +2,7 @@
   --sky-deep: #051646;
   --sky-base: #1240a8;
   --ink-on-sky: #f8faff;
-  --ink-muted-sky: #d9e6ff;
+  --ink-muted-sky: #e6efff;
   --accent-sun: #fff1c9;
   --accent-sun-hover: #ffffff;
   --accent-ink-dark: #071d57;
@@ -12,7 +12,7 @@
   --control-fill-hover: rgba(4, 18, 56, 0.62);
   --danger-sky: #ffd1d6;
   --danger-bg: rgba(88, 12, 24, 0.72);
-  --text-shadow-sky: 0 1px 3px rgba(2, 10, 34, 0.92), 0 2px 14px rgba(2, 10, 34, 0.74), 0 0 28px rgba(2, 10, 34, 0.42);
+  --text-shadow-sky: 0 1px 2px rgba(2, 8, 28, 0.96), 0 2px 12px rgba(2, 8, 28, 0.84), 0 4px 26px rgba(2, 8, 28, 0.54);
   --radius-sm: 2px;
   --max-width: 74rem;
   color-scheme: dark;
@@ -143,8 +143,8 @@ summary:focus-visible {
   padding-block: 1.05rem 1.35rem;
   background: linear-gradient(
     to bottom,
-    rgba(3, 14, 46, 0.80) 0%,
-    rgba(3, 14, 46, 0.48) 62%,
+    rgba(2, 9, 32, 0.88) 0%,
+    rgba(2, 9, 32, 0.56) 58%,
     transparent 100%
   );
   pointer-events: none;
@@ -267,7 +267,7 @@ summary:focus-visible {
   padding: 0.45rem 0.15rem;
   font-size: 0.875rem;
   font-weight: 500;
-  color: var(--ink-muted-sky);
+  color: rgba(235, 243, 255, 0.9);
   text-decoration: none;
   white-space: nowrap;
   text-shadow: var(--text-shadow-sky);
@@ -519,6 +519,8 @@ h3 {
 }
 
 .hero-stage {
+  position: relative;
+  isolation: isolate;
   min-block-size: clamp(32rem, 80dvh, 48rem);
   display: flex;
   flex-direction: column;
@@ -526,6 +528,20 @@ h3 {
   align-items: flex-start;
   padding-block: clamp(2rem, 6dvh, 4rem) clamp(3rem, 8dvh, 5rem);
   max-inline-size: 54rem;
+}
+
+.hero-stage::before {
+  content: "";
+  position: absolute;
+  inset: -6rem -12vw -4rem -14vw;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 68% 64% at 28% 48%,
+    rgba(2, 9, 32, 0.54) 0%,
+    rgba(2, 9, 32, 0.24) 56%,
+    transparent 100%
+  );
 }
 
 .hero-display {
@@ -549,6 +565,7 @@ h3 {
   margin: clamp(2.75rem, 7dvh, 4.5rem) 0 0;
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 0.72rem;
+  font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-muted-sky);
@@ -759,9 +776,25 @@ h3 {
 }
 
 .page-header-open {
+  position: relative;
+  isolation: isolate;
   padding-block: clamp(1.5rem, 5dvh, 3.25rem) 1.5rem;
   border-block-end: 1px solid var(--hairline);
   max-inline-size: 56rem;
+}
+
+.page-header-open::before {
+  content: "";
+  position: absolute;
+  inset: -4rem -10vw -1rem -12vw;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 66% 68% at 26% 52%,
+    rgba(2, 9, 32, 0.44) 0%,
+    rgba(2, 9, 32, 0.18) 58%,
+    transparent 100%
+  );
 }
 
 .honest-note {
