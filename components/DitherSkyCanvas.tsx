@@ -4,11 +4,11 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useSky } from "./SkyContext";
 
-const BASE_DITHER_WIDTH = 480;
+const BASE_DITHER_WIDTH = 560;
 const INITIAL_SCENE_TIME = 4.2;
-const PLANE_CYCLE_SECONDS = 38;
+const PLANE_CYCLE_SECONDS = 54;
 const METEOR_PERIOD_SECONDS = 10;
-const METEOR_DURATION_SECONDS = 1.15;
+const METEOR_DURATION_SECONDS = 0.85;
 const METEOR_PHASE_OFFSET = 7.0;
 const TRAIL_POINTS = 28;
 
@@ -47,7 +47,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   float fbm(vec2 p) {
     float value = 0.0;
     float amp = 0.5;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
       value += amp * noise(p);
       p = p * 2.04 + vec2(1.7, 9.2);
       amp *= 0.5;
@@ -57,67 +57,67 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
 
   void main() {
     vec2 uv = vUv;
-    vec2 parallax = uPointer * 0.015;
+    vec2 parallax = uPointer * 0.01;
 
     // Deep cobalt zenith blending through royal azure into warm horizon light.
     vec3 zenith = vec3(0.07, 0.25, 0.68);
     vec3 midSky = vec3(0.16, 0.48, 0.85);
     vec3 horizon = vec3(0.64, 0.83, 0.96);
-    vec3 sky = mix(horizon, midSky, smoothstep(0.04, 0.48, uv.y));
-    sky = mix(sky, zenith, smoothstep(0.42, 0.98, uv.y));
+    vec3 sky = mix(horizon, midSky, smoothstep(0.02, 0.42, uv.y));
+    sky = mix(sky, zenith, smoothstep(0.36, 0.98, uv.y));
 
     // Sunlit glow sitting near the bottom center horizon.
-    vec2 sunPos = vec2(0.5 + parallax.x * 0.5, 0.01);
-    vec2 sunDelta = (uv - sunPos) * vec2(uAspect * 0.62, 1.35);
-    float sunGlow = exp(-dot(sunDelta, sunDelta) * 5.2);
-    sky = mix(sky, vec3(0.99, 0.92, 0.72), sunGlow * 0.75);
+    vec2 sunPos = vec2(0.5 + parallax.x * 0.4, 0.01);
+    vec2 sunDelta = (uv - sunPos) * vec2(uAspect * 0.62, 1.5);
+    float sunGlow = exp(-dot(sunDelta, sunDelta) * 5.8);
+    sky = mix(sky, vec3(0.99, 0.92, 0.72), sunGlow * 0.72);
 
     // Subtle painterly vertical brush grain in upper sky.
-    float brush = fbm(vec2(uv.x * uAspect * 3.8 + uTime * 0.008, uv.y * 1.9));
-    sky += (brush - 0.5) * 0.045 * smoothstep(0.2, 0.95, uv.y);
+    float brush = fbm(vec2(uv.x * uAspect * 5.2 + uTime * 0.005, uv.y * 2.6));
+    sky += (brush - 0.5) * 0.04 * smoothstep(0.2, 0.95, uv.y);
 
-    // Diagonal wispy cirrus streaks sweeping from upper corners.
-    vec2 cUvL = vec2(uv.x * uAspect + uTime * 0.014 + parallax.x, uv.y);
-    float streakMaskL = smoothstep(0.52, 0.88, uv.y) * (1.0 - smoothstep(0.08, 0.95, uv.x));
-    float cirrusL = fbm(vec2(cUvL.x * 2.4 + cUvL.y * 3.6, cUvL.y * 8.5 - cUvL.x * 3.4));
-    float cirrusAlphaL = smoothstep(0.57, 0.78, cirrusL) * streakMaskL * 0.55;
+    // Fine distant diagonal cirrus streaks high in the upper corners.
+    vec2 cUvL = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x, uv.y);
+    float streakMaskL = smoothstep(0.62, 0.92, uv.y) * (1.0 - smoothstep(0.06, 0.78, uv.x));
+    float cirrusL = fbm(vec2(cUvL.x * 4.2 + cUvL.y * 5.8, cUvL.y * 13.0 - cUvL.x * 5.0));
+    float cirrusAlphaL = smoothstep(0.59, 0.79, cirrusL) * streakMaskL * 0.38;
 
-    vec2 cUvR = vec2(uv.x * uAspect - uTime * 0.011 + parallax.x, uv.y);
-    float streakMaskR = smoothstep(0.48, 0.86, uv.y) * smoothstep(0.18, 0.95, uv.x);
-    float cirrusR = fbm(vec2(cUvR.x * 2.2 - cUvR.y * 3.5, cUvR.y * 8.0 + cUvR.x * 3.1));
-    float cirrusAlphaR = smoothstep(0.58, 0.79, cirrusR) * streakMaskR * 0.5;
+    vec2 cUvR = vec2(uv.x * uAspect - uTime * 0.007 + parallax.x, uv.y);
+    float streakMaskR = smoothstep(0.60, 0.92, uv.y) * smoothstep(0.24, 0.96, uv.x);
+    float cirrusR = fbm(vec2(cUvR.x * 4.2 - cUvR.y * 5.8, cUvR.y * 13.0 + cUvR.x * 5.0));
+    float cirrusAlphaR = smoothstep(0.60, 0.80, cirrusR) * streakMaskR * 0.38;
 
-    float cirrusAlpha = clamp(cirrusAlphaL + cirrusAlphaR, 0.0, 0.65);
+    float cirrusAlpha = clamp(cirrusAlphaL + cirrusAlphaR, 0.0, 0.45);
     sky = mix(sky, vec3(0.86, 0.93, 0.99), cirrusAlpha);
 
-    // Drifting billowing cumulus cloud banks framing the lower edges.
-    float driftSlow = uTime * 0.022;
-    vec2 pL = vec2((uv.x + 0.02) * uAspect + driftSlow + parallax.x * 1.5, uv.y + parallax.y * 0.4);
-    float billowL = fbm(pL * vec2(2.1, 2.8) + vec2(0.0, 1.3));
+    // Distant smaller billowing cumulus cloud banks along the lower horizon.
+    float driftSlow = uTime * 0.011;
+    vec2 pL = vec2((uv.x + 0.02) * uAspect + driftSlow + parallax.x * 1.2, uv.y + parallax.y * 0.3);
+    float billowL = fbm(pL * vec2(4.4, 5.8) + vec2(0.0, 1.3));
     float envelopeL =
-      (1.0 - smoothstep(0.04, 0.56, uv.x)) * 0.44 +
-      (1.0 - smoothstep(0.0, 0.16, uv.x)) * 0.14 +
-      0.06;
-    float edgeL = envelopeL + (billowL - 0.46) * 0.42;
-    float maskL = 1.0 - smoothstep(edgeL - 0.03, edgeL + 0.02, uv.y);
+      (1.0 - smoothstep(0.02, 0.44, uv.x)) * 0.24 +
+      (1.0 - smoothstep(0.0, 0.14, uv.x)) * 0.08 +
+      0.03;
+    float edgeL = envelopeL + (billowL - 0.46) * 0.21;
+    float maskL = 1.0 - smoothstep(edgeL - 0.018, edgeL + 0.014, uv.y);
 
-    vec2 pR = vec2((uv.x - 1.0) * uAspect + driftSlow * 0.85 + parallax.x * 1.5, uv.y + parallax.y * 0.4);
-    float billowR = fbm(pR * vec2(2.0, 2.6) + vec2(7.1, 2.4));
+    vec2 pR = vec2((uv.x - 1.0) * uAspect + driftSlow * 0.85 + parallax.x * 1.2, uv.y + parallax.y * 0.3);
+    float billowR = fbm(pR * vec2(4.4, 5.8) + vec2(7.1, 2.4));
     float envelopeR =
-      smoothstep(0.42, 0.95, uv.x) * 0.46 +
-      smoothstep(0.82, 1.0, uv.x) * 0.15 +
-      0.05;
-    float edgeR = envelopeR + (billowR - 0.46) * 0.42;
-    float maskR = 1.0 - smoothstep(edgeR - 0.03, edgeR + 0.02, uv.y);
+      smoothstep(0.54, 0.98, uv.x) * 0.26 +
+      smoothstep(0.84, 1.0, uv.x) * 0.08 +
+      0.03;
+    float edgeR = envelopeR + (billowR - 0.46) * 0.21;
+    float maskR = 1.0 - smoothstep(edgeR - 0.018, edgeR + 0.014, uv.y);
 
-    float lowEdge = 0.18 + (billowL - 0.5) * 0.14;
-    float lowBand = 1.0 - smoothstep(0.02, max(lowEdge, 0.05), uv.y);
+    float lowEdge = 0.095 + (billowL - 0.5) * 0.07;
+    float lowBand = 1.0 - smoothstep(0.015, max(lowEdge, 0.03), uv.y);
     float cloudMask = clamp(max(max(maskL, maskR), lowBand), 0.0, 1.0);
 
-    float litL = smoothstep(0.02, 0.24, uv.y + (billowL - 0.5) * 0.26);
-    float litR = smoothstep(0.02, 0.24, uv.y + (billowR - 0.5) * 0.26);
+    float litL = smoothstep(0.01, 0.15, uv.y + (billowL - 0.5) * 0.16);
+    float litR = smoothstep(0.01, 0.15, uv.y + (billowR - 0.5) * 0.16);
     float cloudLit = mix(litL, litR, smoothstep(0.3, 0.7, uv.x));
-    float highlightRim = smoothstep(0.35, 0.92, cloudLit + sunGlow * 0.25);
+    float highlightRim = smoothstep(0.32, 0.90, cloudLit + sunGlow * 0.22);
 
     vec3 cloudShadow = vec3(0.45, 0.61, 0.84);
     vec3 cloudMid = vec3(0.83, 0.88, 0.95);
@@ -126,7 +126,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     cloudColor = mix(cloudColor, cloudSun, smoothstep(0.48, 0.9, highlightRim));
 
     // Distant horizon haze blends the bottom seam.
-    cloudColor = mix(cloudColor, vec3(0.99, 0.93, 0.79), (1.0 - smoothstep(0.0, 0.14, uv.y)) * sunGlow * 0.65);
+    cloudColor = mix(cloudColor, vec3(0.99, 0.93, 0.79), (1.0 - smoothstep(0.0, 0.09, uv.y)) * sunGlow * 0.65);
 
     vec3 color = mix(sky, cloudColor, cloudMask);
     gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
@@ -219,8 +219,8 @@ function createMeteorGeometry(): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   // Tapered streak oriented along +X (head at origin, tail trailing to -X).
   const vertices = new Float32Array([
-    0.0, 0.009, 0, 0.014, 0.0, 0, 0.0, -0.009, 0,
-    -0.36, 0.0, 0, 0.0, 0.007, 0, 0.0, -0.007, 0,
+    0.0, 0.0042, 0, 0.008, 0.0, 0, 0.0, -0.0042, 0,
+    -0.20, 0.0, 0, 0.0, 0.0032, 0, 0.0, -0.0032, 0,
   ]);
   const colors = new Float32Array([
     1.0, 0.99, 0.92, 1.0, 1.0, 0.98, 1.0, 0.97, 0.85,
@@ -235,7 +235,7 @@ function computePlanePosition(t: number, aspect: number): { x: number; y: number
   const progress = ((t + 8.0) % PLANE_CYCLE_SECONDS) / PLANE_CYCLE_SECONDS;
   const span = aspect + 0.9;
   const x = -span + progress * (span * 2.0);
-  const y = 0.44 + progress * 0.28;
+  const y = 0.56 + progress * 0.20;
   return { x, y, visible: progress > 0.02 && progress < 0.94 };
 }
 
@@ -247,8 +247,8 @@ function computeMeteorState(t: number, aspect: number) {
   const p = cycle / METEOR_DURATION_SECONDS;
   const startX = aspect * 0.55;
   const endX = -aspect * 0.68;
-  const startY = 0.92;
-  const endY = 0.24;
+  const startY = 0.94;
+  const endY = 0.52;
   return {
     active: true,
     progress: p,
@@ -335,17 +335,17 @@ export function DitherSkyCanvas() {
     const leftWingGeo = createWingGeometry(-1);
     const rightWingGeo = createWingGeometry(1);
     const birdMat = new THREE.MeshBasicMaterial({
-      color: 0x17274d,
+      color: 0x223868,
       side: THREE.DoubleSide,
       depthTest: false,
     });
     disposables.push(leftWingGeo, rightWingGeo, birdMat);
 
     const birdConfigs = [
-      { baseY: 0.24, speed: 0.11, offset: 0.15, flapFreq: 6.2, flapPhase: 0.0, ampY: 0.032, scale: 1.1 },
-      { baseY: 0.30, speed: 0.105, offset: 0.21, flapFreq: 5.8, flapPhase: 1.4, ampY: 0.028, scale: 0.9 },
-      { baseY: 0.20, speed: 0.118, offset: 0.28, flapFreq: 6.6, flapPhase: 2.7, ampY: 0.025, scale: 0.78 },
-      { baseY: 0.36, speed: 0.088, offset: 0.74, flapFreq: 5.1, flapPhase: 0.9, ampY: 0.022, scale: 0.65 },
+      { baseY: 0.34, speed: 0.072, offset: 0.15, flapFreq: 6.2, flapPhase: 0.0, ampY: 0.018, scale: 0.52 },
+      { baseY: 0.39, speed: 0.066, offset: 0.21, flapFreq: 5.8, flapPhase: 1.4, ampY: 0.016, scale: 0.44 },
+      { baseY: 0.30, speed: 0.078, offset: 0.28, flapFreq: 6.6, flapPhase: 2.7, ampY: 0.015, scale: 0.38 },
+      { baseY: 0.46, speed: 0.06, offset: 0.74, flapFreq: 5.1, flapPhase: 0.9, ampY: 0.014, scale: 0.34 },
     ];
 
     const birds: BirdSpec[] = birdConfigs.map((cfg) => {
@@ -365,8 +365,8 @@ export function DitherSkyCanvas() {
       depthTest: false,
     });
     const planeMesh = new THREE.Mesh(planeGeo, planeMat);
-    planeMesh.rotation.z = 0.08;
-    planeMesh.scale.setScalar(1.1);
+    planeMesh.rotation.z = 0.06;
+    planeMesh.scale.setScalar(0.5);
     scene.add(planeMesh);
     disposables.push(planeGeo, planeMat);
 
@@ -378,7 +378,7 @@ export function DitherSkyCanvas() {
     const trailMat = new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.5,
       depthTest: false,
     });
     const trailLine = new THREE.Line(trailGeo, trailMat);
@@ -394,7 +394,7 @@ export function DitherSkyCanvas() {
       depthTest: false,
     });
     const meteorMesh = new THREE.Mesh(meteorGeo, meteorMat);
-    meteorMesh.rotation.z = Math.atan2(0.24 - 0.92, -1.23);
+    meteorMesh.rotation.z = Math.atan2(0.52 - 0.94, -aspect0 * 1.23);
     meteorMesh.visible = false;
     scene.add(meteorMesh);
     disposables.push(meteorGeo, meteorMat);
@@ -473,9 +473,9 @@ export function DitherSkyCanvas() {
         const posAttr = trailGeo.getAttribute("position") as THREE.BufferAttribute;
         const colAttr = trailGeo.getAttribute("color") as THREE.BufferAttribute;
         for (let i = 0; i < TRAIL_POINTS; i++) {
-          const back = (i / (TRAIL_POINTS - 1)) * 0.72;
+          const back = (i / (TRAIL_POINTS - 1)) * 0.46;
           const fade = 1.0 - i / (TRAIL_POINTS - 1);
-          posAttr.setXYZ(i, plane.x - 0.03 - back, plane.y - back * 0.08, -0.05);
+          posAttr.setXYZ(i, plane.x - 0.015 - back, plane.y - back * 0.055, -0.05);
           colAttr.setXYZ(
             i,
             0.22 + 0.76 * fade,
@@ -493,7 +493,7 @@ export function DitherSkyCanvas() {
         meteorMesh.position.set(meteor.x, meteor.y, 0.05);
         meteorMat.opacity = Math.sin(meteor.progress * Math.PI);
         const dx = -currentAspect * 1.23;
-        const dy = 0.24 - 0.92;
+        const dy = 0.52 - 0.94;
         meteorMesh.rotation.z = Math.atan2(dy, dx);
       }
 
