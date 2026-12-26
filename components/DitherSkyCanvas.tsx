@@ -29,6 +29,8 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform float uScroll;
   uniform float uScrollPages;
   uniform float uAurora;
+  uniform vec2 uWanderPan;
+  uniform float uCloudSea;
   uniform vec2 uPointer;
 
   float hash21(vec2 p) {
@@ -240,15 +242,20 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 aurMid = mix(vec3(0.016, 0.068, 0.23), vec3(0.11, 0.39, 0.79), sc);
     vec3 aurHorizon = mix(vec3(0.036, 0.145, 0.38), vec3(0.41, 0.70, 0.91), sc);
 
-    vec3 zenithTop = mix(stdZenith, aurZenith, uAurora);
-    vec3 midTop = mix(stdMid, aurMid, uAurora);
-    vec3 horizonTop = mix(stdHorizon, aurHorizon, uAurora);
+    float wanderWarm = clamp(uWanderPan.y * 0.45 + 0.5, 0.0, 1.0);
+    vec3 seaZenith = mix(vec3(0.032, 0.165, 0.50), vec3(0.055, 0.245, 0.65), wanderWarm);
+    vec3 seaMid = mix(vec3(0.09, 0.34, 0.74), vec3(0.15, 0.46, 0.85), wanderWarm);
+    vec3 seaHorizon = mix(vec3(0.28, 0.58, 0.87), vec3(0.46, 0.74, 0.94), wanderWarm);
+
+    vec3 zenithTop = mix(mix(stdZenith, aurZenith, uAurora), seaZenith, uCloudSea);
+    vec3 midTop = mix(mix(stdMid, aurMid, uAurora), seaMid, uCloudSea);
+    vec3 horizonTop = mix(mix(stdHorizon, aurHorizon, uAurora), seaHorizon, uCloudSea);
 
     vec3 sky = mix(horizonTop, midTop, smoothstep(0.02, 0.48, uv.y));
     sky = mix(sky, zenithTop, smoothstep(0.42, 0.98, uv.y));
 
     // Scattered stratospheric pinprick stars near top edge, fading as we descend.
-    float starVis = (1.0 - smoothstep(0.05, 0.48, sc)) * smoothstep(0.58, 0.98, uv.y);
+    float starVis = (1.0 - smoothstep(0.05, 0.48, sc)) * smoothstep(0.58, 0.98, uv.y) * (1.0 - uCloudSea);
     if (starVis > 0.01) {
       vec2 sp = floor(gl_FragCoord.xy);
       float h1 = fract(sin(dot(sp, vec2(12.9898, 78.233))) * 43758.5453123);
@@ -264,22 +271,22 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     sky += (brush - 0.5) * 0.048 * smoothstep(0.12, 0.95, uv.y);
 
     // Warm sunlit horizon bloom growing stronger near the bottom of the scroll.
-    float footerReveal = smoothstep(0.48, 0.98, sc);
+    float footerReveal = smoothstep(0.48, 0.98, sc) * (1.0 - uCloudSea);
     vec2 sunPos = vec2(0.5 + parallax.x * 0.35, mix(-0.18, 0.03, footerReveal));
     vec2 sunDelta = (uv - sunPos) * vec2(uAspect * 0.58, 1.42);
     float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 4.0, footerReveal));
-    sky = mix(sky, vec3(1.0, 0.93, 0.73), sunGlow * mix(0.28, 0.85, footerReveal));
+    sky = mix(sky, vec3(1.0, 0.93, 0.73), sunGlow * mix(mix(0.28, 0.85, footerReveal), 0.38, uCloudSea));
 
     // High icy cirrus streaks anchored to world altitude (rising upward on scroll).
-    float cirrusWorldY = uv.y - uScrollPages * 0.24;
-    float cirrusVis = 1.0 - uAurora;
+    float cirrusWorldY = uv.y - (uScrollPages + uWanderPan.y) * 0.24;
+    float cirrusVis = (1.0 - uAurora) * mix(1.0, 0.45, uCloudSea);
     if (cirrusVis > 0.01) {
-      vec2 cUvL = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x, cirrusWorldY);
+      vec2 cUvL = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x + uWanderPan.x * 0.22, cirrusWorldY);
       float streakMaskL = smoothstep(0.54, 0.92, cirrusWorldY) * (1.0 - smoothstep(0.05, 0.76, uv.x));
       float cirrusL = fbm(vec2(cUvL.x * 3.8 + cUvL.y * 5.5, cUvL.y * 12.2 - cUvL.x * 4.6));
       float cAlphaL = smoothstep(0.58, 0.78, cirrusL) * streakMaskL * 0.48;
 
-      vec2 cUvR = vec2(uv.x * uAspect - uTime * 0.007 + parallax.x, cirrusWorldY);
+      vec2 cUvR = vec2(uv.x * uAspect - uTime * 0.007 + parallax.x + uWanderPan.x * 0.22, cirrusWorldY);
       float streakMaskR = smoothstep(0.52, 0.90, cirrusWorldY) * smoothstep(0.22, 0.96, uv.x);
       float cirrusR = fbm(vec2(cUvR.x * 3.8 - cUvR.y * 5.5, cUvR.y * 12.2 + cUvR.x * 4.6));
       float cAlphaR = smoothstep(0.59, 0.79, cirrusR) * streakMaskR * 0.46;
@@ -288,7 +295,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     }
 
     // Polar aurora easter egg curtains replacing stratosphere clouds before Bayer dither.
-    float auroraVis = uAurora * (1.0 - smoothstep(0.16, 0.62, sc));
+    float auroraVis = uAurora * (1.0 - smoothstep(0.16, 0.62, sc)) * (1.0 - uCloudSea);
     if (auroraVis > 0.005) {
       vec2 aCoord = vec2(uv.x * uAspect + parallax.x * 0.35, uv.y - uScrollPages * 0.26);
       sky += auroraLayer(aCoord, uTime) * auroraVis * 0.78;
@@ -297,36 +304,55 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
 
     // High-contrast anime cloud palette matching anime_sky_clouds_1798032683137.jpg.
     float stratoTint = 1.0 - smoothstep(0.0, 0.45, sc);
-    vec3 cloudSun = mix(vec3(1.0, 0.97, 0.85), vec3(0.84, 0.90, 0.98), stratoTint * 0.45);
-    vec3 cloudMid = mix(vec3(0.92, 0.92, 0.90), vec3(0.76, 0.84, 0.96), stratoTint * 0.45);
+    float effectiveStrato = stratoTint * (1.0 - uCloudSea);
+    vec3 cloudSun = mix(vec3(1.0, 0.97, 0.85), vec3(0.84, 0.90, 0.98), effectiveStrato * 0.45);
+    vec3 cloudMid = mix(vec3(0.92, 0.92, 0.90), vec3(0.76, 0.84, 0.96), effectiveStrato * 0.45);
     vec3 cloudShadow = vec3(0.49, 0.65, 0.88);
     vec3 cloudDeep = vec3(0.27, 0.45, 0.76);
 
     vec3 color = sky;
 
-    // Layer 1: far high-altitude puffs anchored in world space (moving upward on scroll down).
-    vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30, uv.y - uScrollPages * 0.30);
+    // Layer 1: far high-altitude puffs anchored in world space (moving with 2D wander + scroll).
+    vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30 + uWanderPan.x * 0.28, uv.y - (uScrollPages + uWanderPan.y) * 0.28);
     vec4 farLayer = anchoredCloudLayer(
       worldFar, uTime,
-      0.88, 0.40, 0.115, -4.5, mix(0.88, -0.06, uAurora), 0.46, 1.7, 0.88,
+      0.88, 0.40,
+      mix(0.115, 0.145, uCloudSea),
+      mix(-4.5, -8.0, uCloudSea),
+      mix(mix(0.88, -0.06, uAurora), 8.0, uCloudSea),
+      mix(0.46, 0.20, uCloudSea),
+      1.7,
+      mix(0.88, 0.92, uCloudSea),
       cloudSun, cloudMid, cloudShadow, cloudDeep
     );
     color = mix(color, farLayer.rgb, farLayer.a);
 
     // Layer 2: mid troposphere cumulus spanning multiple vertical heights.
-    vec2 worldMid = vec2(uv.x * uAspect + uTime * 0.014 + parallax.x * 0.56, uv.y - uScrollPages * 0.56);
+    vec2 worldMid = vec2(uv.x * uAspect + uTime * 0.014 + parallax.x * 0.56 + uWanderPan.x * 0.56, uv.y - (uScrollPages + uWanderPan.y) * 0.56);
     vec4 midLayer = anchoredCloudLayer(
       worldMid, uTime,
-      1.08, 0.46, 0.155, -4.5, mix(0.46, -0.14, uAurora), 0.50, 5.9, 0.94,
+      1.08, 0.46,
+      mix(0.155, 0.195, uCloudSea),
+      mix(-4.5, -8.0, uCloudSea),
+      mix(mix(0.46, -0.14, uAurora), 8.0, uCloudSea),
+      mix(0.50, 0.26, uCloudSea),
+      5.9,
+      mix(0.94, 0.96, uCloudSea),
       cloudSun, cloudMid, cloudShadow, cloudDeep
     );
     color = mix(color, midLayer.rgb, midLayer.a);
 
-    // Layer 3: near troposphere cumulus passing fastest as we descend.
-    vec2 worldNear = vec2(uv.x * uAspect + uTime * 0.020 + parallax.x * 0.84, uv.y - uScrollPages * 0.84);
+    // Layer 3: near troposphere cumulus passing fastest as we descend or wander.
+    vec2 worldNear = vec2(uv.x * uAspect + uTime * 0.020 + parallax.x * 0.84 + uWanderPan.x * 0.84, uv.y - (uScrollPages + uWanderPan.y) * 0.84);
     vec4 nearLayer = anchoredCloudLayer(
       worldNear, uTime,
-      1.32, 0.56, 0.195, -4.5, mix(0.16, -0.22, uAurora), 0.56, 11.4, 0.97,
+      1.32, 0.56,
+      mix(0.195, 0.230, uCloudSea),
+      mix(-4.5, -8.0, uCloudSea),
+      mix(mix(0.16, -0.22, uAurora), 8.0, uCloudSea),
+      mix(0.56, 0.35, uCloudSea),
+      11.4,
+      0.97,
       cloudSun, cloudMid, cloudShadow, cloudDeep
     );
     color = mix(color, nearLayer.rgb, nearLayer.a);
@@ -511,6 +537,7 @@ export function DitherSkyCanvas() {
   const {
     paused,
     reducedMotion,
+    wanderStateRef,
     setCue,
     setWebglFailed,
     setAtmosphere,
@@ -586,6 +613,8 @@ export function DitherSkyCanvas() {
       uScroll: { value: scrollCurrent },
       uScrollPages: { value: scrollPagesCurrent },
       uAurora: { value: auroraOn ? 1.0 : 0.0 },
+      uWanderPan: { value: new THREE.Vector2(0, 0) },
+      uCloudSea: { value: 0.0 },
       uPointer: { value: new THREE.Vector2(0, 0) },
     };
 
@@ -719,6 +748,9 @@ export function DitherSkyCanvas() {
     };
 
     const syncAtmosphere = (scrollVal: number, force = false) => {
+      if (wanderStateRef.current.active) {
+        return;
+      }
       const now = performance.now();
       const alt = Number((34.0 - scrollVal * 32.0).toFixed(1));
       if (!force && now - lastAtmoMs < 180 && Math.abs(alt - lastAtmoAlt) < 0.4) {
@@ -730,19 +762,28 @@ export function DitherSkyCanvas() {
     };
 
     const updateScene = (t: number) => {
+      const wander = wanderStateRef.current;
+      const vh = Math.max(window.innerHeight, 1);
+      const panX = wander.active ? wander.camX / vh : 0;
+      const panY = wander.active ? wander.camY / vh : 0;
+
       skyUniforms.uTime.value = t;
       skyUniforms.uScroll.value = scrollCurrent;
       skyUniforms.uScrollPages.value = scrollPagesCurrent;
+      skyUniforms.uWanderPan.value.set(panX, panY);
+      skyUniforms.uCloudSea.value = wander.active ? wander.cloudDensity : 0;
       pointerCurrent.lerp(pointerTarget, 0.04);
       skyUniforms.uPointer.value.copy(pointerCurrent);
 
-      // Birds sit at distinct troposphere altitudes and pass upward as we descend.
-      const birdParallax = scrollPagesCurrent * 0.52 * 2.0;
+      // Birds sit at distinct troposphere altitudes and track 2D wander camera.
+      const birdParallax = (scrollPagesCurrent + panY) * 0.52 * 2.0;
       let birdInView = false;
       for (const bird of birds) {
         const span = currentAspect + 0.35;
+        const wrapRange = span * 2.0;
         const progress = (t * bird.speed * 0.45 + bird.offset) % 1;
-        const x = -span + progress * (span * 2.0);
+        const rawX = -span + progress * wrapRange - panX * 0.52 * 2.0;
+        const x = -span + ((((rawX + span) % wrapRange) + wrapRange) % wrapRange);
         const y = bird.baseY + birdParallax + Math.sin(t * 0.65 + bird.flapPhase) * bird.ampY;
         const flap = Math.sin(t * bird.flapFreq + bird.flapPhase) * 0.58;
         bird.group.position.set(x, y, 0);
@@ -753,17 +794,18 @@ export function DitherSkyCanvas() {
         }
       }
 
-      const plane = computePlanePosition(t, currentAspect, scrollPagesCurrent);
+      const plane = computePlanePosition(t, currentAspect, scrollPagesCurrent + panY);
+      const planeX = plane.x - panX * 0.34 * 2.0;
       planeMesh.visible = plane.visible;
       trailLine.visible = plane.visible;
       if (plane.visible) {
-        planeMesh.position.set(plane.x, plane.y, 0);
+        planeMesh.position.set(planeX, plane.y, 0);
         const posAttr = trailGeo.getAttribute("position") as THREE.BufferAttribute;
         const colAttr = trailGeo.getAttribute("color") as THREE.BufferAttribute;
         for (let i = 0; i < TRAIL_POINTS; i++) {
           const back = (i / (TRAIL_POINTS - 1)) * 0.46;
           const fade = 1.0 - i / (TRAIL_POINTS - 1);
-          posAttr.setXYZ(i, plane.x - 0.015 - back, plane.y - back * 0.055, -0.05);
+          posAttr.setXYZ(i, planeX - 0.015 - back, plane.y - back * 0.055, -0.05);
           colAttr.setXYZ(
             i,
             0.22 + 0.76 * fade,
@@ -776,8 +818,8 @@ export function DitherSkyCanvas() {
       }
 
       const meteor = computeMeteorState(t, currentAspect, scrollPagesCurrent);
-      meteorMesh.visible = meteor.active;
-      if (meteor.active) {
+      meteorMesh.visible = !wander.active && meteor.active;
+      if (meteorMesh.visible) {
         meteorMesh.position.set(meteor.x, meteor.y, 0.05);
         meteorMat.opacity = Math.sin(meteor.progress * Math.PI);
         const dx = -currentAspect * 1.23;
@@ -785,7 +827,7 @@ export function DitherSkyCanvas() {
         meteorMesh.rotation.z = Math.atan2(dy, dx);
       }
 
-      if (Math.abs(t - lastCueUpdate) > 0.9) {
+      if (!wander.active && Math.abs(t - lastCueUpdate) > 0.9) {
         lastCueUpdate = t;
         const nextCue =
           scrollCurrent >= 0.78
@@ -794,7 +836,7 @@ export function DitherSkyCanvas() {
               ? "Meteor streak"
               : auroraOn && scrollCurrent < 0.42
                 ? "Stratospheric aurora"
-                : plane.visible && Math.abs(plane.x) < currentAspect * 0.9
+                : plane.visible && Math.abs(planeX) < currentAspect * 0.9
                   ? "Distant plane"
                   : birdInView
                     ? "Birds passing"
@@ -846,6 +888,11 @@ export function DitherSkyCanvas() {
     syncAtmosphere(scrollCurrent, true);
     renderFrame();
     syncLoop();
+
+    wanderStateRef.current.onManualMove = () => {
+      updateScene(sceneTime);
+      renderFrame();
+    };
 
     const syncScrollNow = (forceRender: boolean) => {
       const metrics = computeScrollMetrics();
@@ -913,6 +960,7 @@ export function DitherSkyCanvas() {
     window.addEventListener("sky-motion-sync", onPauseSync);
 
     return () => {
+      wanderStateRef.current.onManualMove = null;
       renderer.setAnimationLoop(null);
       ro.disconnect();
       bodyRo.disconnect();
@@ -932,7 +980,7 @@ export function DitherSkyCanvas() {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [setCue, setWebglFailed, setAtmosphere, setAuroraActive]);
+  }, [setCue, setWebglFailed, setAtmosphere, setAuroraActive, wanderStateRef]);
 
   useEffect(() => {
     window.dispatchEvent(new Event("sky-motion-sync"));

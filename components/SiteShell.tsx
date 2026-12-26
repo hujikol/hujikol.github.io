@@ -14,10 +14,11 @@ const NAV_ITEMS = [
 ] as const;
 
 function normalizePath(path: string): string {
-  if (path.length > 1 && path.endsWith("/")) {
-    return path.slice(0, -1);
+  const clean = path.endsWith(".html") ? path.slice(0, -5) : path;
+  if (clean.length > 1 && clean.endsWith("/")) {
+    return clean.slice(0, -1);
   }
-  return path;
+  return clean;
 }
 
 export function SiteShell({ children }: { children: ReactNode }) {
@@ -41,6 +42,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   }, [menuOpen]);
 
   const motionPaused = paused || reducedMotion;
+  const isWanderRoute = pathname === "/gallery";
 
   const scrollToTop = () => {
     window.scrollTo({
@@ -49,8 +51,16 @@ export function SiteShell({ children }: { children: ReactNode }) {
     });
   };
 
+  const layerClassName = [
+    "site-layer",
+    motionPaused ? "motion-paused" : "",
+    isWanderRoute ? "site-layer-wander" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <div className={motionPaused ? "site-layer motion-paused" : "site-layer"}>
+    <div className={layerClassName}>
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
@@ -182,62 +192,64 @@ export function SiteShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <footer className="site-footer">
-        <div className="footer-inner">
-          <div className="footer-top-bar">
-            <p className="footer-telemetry">
-              ALT {altitudeKm.toFixed(1)} KM / {layerName.toUpperCase()}
-            </p>
-            <button
-              type="button"
-              className="footer-ascend-btn"
-              onClick={scrollToTop}
-            >
-              Back to Stratosphere
-            </button>
-          </div>
-
-          <div className="footer-stage">
-            <h2 className="footer-headline">
-              Ready when the brief is <em>messy.</em>
-            </h2>
-            <div className="footer-cta-group">
-              <Link className="footer-cta" href="/contact">
-                Let&apos;s work together
-              </Link>
-              <a
-                className="footer-mail-link"
-                href={`mailto:${SITE_PROFILE.email}`}
+      {!isWanderRoute ? (
+        <footer className="site-footer">
+          <div className="footer-inner">
+            <div className="footer-top-bar">
+              <p className="footer-telemetry">
+                ALT {altitudeKm.toFixed(1)} KM / {layerName.toUpperCase()}
+              </p>
+              <button
+                type="button"
+                className="footer-ascend-btn"
+                onClick={scrollToTop}
               >
-                {SITE_PROFILE.email}
-              </a>
+                Back to Stratosphere
+              </button>
             </div>
-          </div>
 
-          <div className="footer-colophon">
-            <div className="footer-signature">
-              <span className="footer-name">{SITE_PROFILE.name}</span>
-              <span className="footer-meta">
-                {SITE_PROFILE.role} / {SITE_PROFILE.location} / &copy; 2026
-              </span>
+            <div className="footer-stage">
+              <h2 className="footer-headline">
+                Ready when the brief is <em>messy.</em>
+              </h2>
+              <div className="footer-cta-group">
+                <Link className="footer-cta" href="/contact">
+                  Let&apos;s work together
+                </Link>
+                <a
+                  className="footer-mail-link"
+                  href={`mailto:${SITE_PROFILE.email}`}
+                >
+                  {SITE_PROFILE.email}
+                </a>
+              </div>
             </div>
-            <div className="footer-links">
-              <a href={`mailto:${SITE_PROFILE.email}`}>Email</a>
-              <a href={SITE_PROFILE.github} target="_blank" rel="noopener noreferrer">
-                GitHub
-              </a>
-              <a
-                href={SITE_PROFILE.instagram}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Instagram
-              </a>
-              <span className="footer-branch">{SITE_PROFILE.branch}</span>
+
+            <div className="footer-colophon">
+              <div className="footer-signature">
+                <span className="footer-name">{SITE_PROFILE.name}</span>
+                <span className="footer-meta">
+                  {SITE_PROFILE.role} / {SITE_PROFILE.location} / &copy; 2026
+                </span>
+              </div>
+              <div className="footer-links">
+                <a href={`mailto:${SITE_PROFILE.email}`}>Email</a>
+                <a href={SITE_PROFILE.github} target="_blank" rel="noopener noreferrer">
+                  GitHub
+                </a>
+                <a
+                  href={SITE_PROFILE.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Instagram
+                </a>
+                <span className="footer-branch">{SITE_PROFILE.branch}</span>
+              </div>
             </div>
           </div>
-        </div>
-      </footer>
+        </footer>
+      ) : null}
     </div>
   );
 }

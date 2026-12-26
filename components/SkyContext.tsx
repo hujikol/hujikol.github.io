@@ -6,9 +6,19 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
+  type MutableRefObject,
   type ReactNode,
 } from "react";
+
+export interface SkyWanderBridge {
+  active: boolean;
+  camX: number;
+  camY: number;
+  cloudDensity: number;
+  onManualMove: (() => void) | null;
+}
 
 export interface SkyState {
   paused: boolean;
@@ -18,6 +28,7 @@ export interface SkyState {
   altitudeKm: number;
   layerName: string;
   auroraActive: boolean;
+  wanderStateRef: MutableRefObject<SkyWanderBridge>;
   togglePaused: () => void;
   setCue: (cue: string) => void;
   setWebglFailed: (failed: boolean) => void;
@@ -35,6 +46,13 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [altitudeKm, setAltitudeKm] = useState(34.0);
   const [layerName, setLayerName] = useState("Stratosphere");
   const [auroraActive, setAuroraActive] = useState(false);
+  const wanderStateRef = useRef<SkyWanderBridge>({
+    active: false,
+    camX: 0,
+    camY: 0,
+    cloudDensity: 0,
+    onManualMove: null,
+  });
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -64,6 +82,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       altitudeKm,
       layerName,
       auroraActive,
+      wanderStateRef,
       togglePaused,
       setCue,
       setWebglFailed,

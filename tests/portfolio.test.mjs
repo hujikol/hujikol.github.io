@@ -14,6 +14,14 @@ import {
   AURORA_EASTER_EGG_CHANCE,
   resolveAuroraMode,
 } from "../lib/sky-easter-egg.ts";
+import {
+  SKY_WORLD_BOUNDS,
+  clampSkyCamera,
+  computeCloudAltitudeKm,
+  findNearestPhotoIndex,
+  formatSkyCoordinates,
+  getPhotoCoordinate,
+} from "../lib/sky-wander.ts";
 
 test("filterProjects narrows by category and case-insensitive query", () => {
   assert.equal(filterProjects(PROJECT_SLOTS, "All", "").length, PROJECT_SLOTS.length);
@@ -110,4 +118,36 @@ test("resolveAuroraMode respects query overrides and random probability threshol
   assert.equal(resolveAuroraMode("", AURORA_EASTER_EGG_CHANCE - 0.01), true);
   assert.equal(resolveAuroraMode("", AURORA_EASTER_EGG_CHANCE + 0.01), false);
 });
+
+test("sky-wander helpers clamp bounds, locate nearest frame, and format coordinates", () => {
+  assert.deepEqual(clampSkyCamera(-5000, -5000), {
+    x: SKY_WORLD_BOUNDS.minX,
+    y: SKY_WORLD_BOUNDS.minY,
+  });
+  assert.deepEqual(clampSkyCamera(5000, 5000), {
+    x: SKY_WORLD_BOUNDS.maxX,
+    y: SKY_WORLD_BOUNDS.maxY,
+  });
+
+  assert.equal(findNearestPhotoIndex([], 0, 0), -1);
+  assert.equal(findNearestPhotoIndex(GALLERY_ITEMS, 0, 0), 0);
+  const slot02Index = GALLERY_ITEMS.findIndex((item) => item.id === "slot-02");
+  assert.equal(findNearestPhotoIndex(GALLERY_ITEMS, 680, -190), slot02Index);
+
+  assert.equal(formatSkyCoordinates(0, 0), "ORIGIN / 000");
+  assert.equal(formatSkyCoordinates(680, -190), "E 680 / N 190");
+  assert.equal(formatSkyCoordinates(-540, 410), "W 540 / S 410");
+
+  assert.ok(
+    computeCloudAltitudeKm(SKY_WORLD_BOUNDS.minY) >
+      computeCloudAltitudeKm(SKY_WORLD_BOUNDS.maxY),
+  );
+
+  const fallback = getPhotoCoordinate("unknown-slot", 7);
+  assert.ok(Number.isFinite(fallback.x));
+  assert.ok(Number.isFinite(fallback.y));
+  assert.ok(fallback.x >= SKY_WORLD_BOUNDS.minX && fallback.x <= SKY_WORLD_BOUNDS.maxX);
+  assert.ok(fallback.y >= SKY_WORLD_BOUNDS.minY && fallback.y <= SKY_WORLD_BOUNDS.maxY);
+});
+
 
