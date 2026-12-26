@@ -17,10 +17,12 @@ export interface SkyState {
   cue: string;
   altitudeKm: number;
   layerName: string;
+  auroraActive: boolean;
   togglePaused: () => void;
   setCue: (cue: string) => void;
   setWebglFailed: (failed: boolean) => void;
   setAtmosphere: (altitudeKm: number, layerName: string) => void;
+  setAuroraActive: (active: boolean) => void;
 }
 
 const SkyContext = createContext<SkyState | null>(null);
@@ -32,6 +34,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [cue, setCue] = useState("Stratospheric cirrus");
   const [altitudeKm, setAltitudeKm] = useState(34.0);
   const [layerName, setLayerName] = useState("Stratosphere");
+  const [auroraActive, setAuroraActive] = useState(false);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -60,10 +63,12 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       cue,
       altitudeKm,
       layerName,
+      auroraActive,
       togglePaused,
       setCue,
       setWebglFailed,
       setAtmosphere,
+      setAuroraActive,
     }),
     [
       paused,
@@ -72,6 +77,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       cue,
       altitudeKm,
       layerName,
+      auroraActive,
       togglePaused,
       setAtmosphere,
     ],

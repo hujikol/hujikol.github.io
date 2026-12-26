@@ -10,6 +10,10 @@ import {
 } from "../lib/contact.ts";
 import { filterGallery, filterProjects } from "../lib/filters.ts";
 import { GALLERY_ITEMS, PROJECT_SLOTS } from "../lib/portfolio-data.ts";
+import {
+  AURORA_EASTER_EGG_CHANCE,
+  resolveAuroraMode,
+} from "../lib/sky-easter-egg.ts";
 
 test("filterProjects narrows by category and case-insensitive query", () => {
   assert.equal(filterProjects(PROJECT_SLOTS, "All", "").length, PROJECT_SLOTS.length);
@@ -97,3 +101,13 @@ test("source files contain no em dashes (Anti-Slop R-02)", () => {
 
   assert.deepEqual(offenders, [], `Found em dash in: ${offenders.join(", ")}`);
 });
+
+test("resolveAuroraMode respects query overrides and random probability threshold", () => {
+  assert.equal(resolveAuroraMode("?aurora=1", 0.99), true);
+  assert.equal(resolveAuroraMode("?aurora=true", 0.99), true);
+  assert.equal(resolveAuroraMode("?aurora=0", 0.01), false);
+  assert.equal(resolveAuroraMode("?aurora=false", 0.01), false);
+  assert.equal(resolveAuroraMode("", AURORA_EASTER_EGG_CHANCE - 0.01), true);
+  assert.equal(resolveAuroraMode("", AURORA_EASTER_EGG_CHANCE + 0.01), false);
+});
+

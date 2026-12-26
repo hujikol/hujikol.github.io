@@ -10,6 +10,7 @@ export function SkyStatusStrip() {
     cue,
     altitudeKm,
     layerName,
+    auroraActive,
     togglePaused,
   } = useSky();
   const isPaused = paused || reducedMotion;
@@ -55,8 +56,9 @@ export function SkyStatusStrip() {
       </dl>
 
       <p className="sky-strip-note">
-        Scroll down to descend from the stratosphere into sculpted cumulus clouds
-        rising behind the footer.
+        {auroraActive
+          ? "Stratospheric aurora active on this visit. Scroll down to descend into sculpted cumulus clouds rising behind the footer."
+          : "Scroll down to descend from the stratosphere into sculpted cumulus clouds rising behind the footer."}
       </p>
 
       <button
