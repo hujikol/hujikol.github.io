@@ -31,6 +31,8 @@ export interface SkyState {
   auroraActive: boolean;
   routeRealm: SkyRouteRealm;
   transitionDir: -1 | 0 | 1;
+  panDistance: number;
+  panDurationMs: number;
   isTransitioning: boolean;
   wanderStateRef: MutableRefObject<SkyWanderBridge>;
   togglePaused: () => void;
@@ -42,6 +44,8 @@ export interface SkyState {
     realm: SkyRouteRealm,
     dir: -1 | 0 | 1,
     active: boolean,
+    panDistance?: number,
+    panDurationMs?: number,
   ) => void;
 }
 
@@ -57,6 +61,8 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [auroraActive, setAuroraActive] = useState(false);
   const [routeRealm, setRouteRealm] = useState<SkyRouteRealm>("dashboard");
   const [transitionDir, setTransitionDir] = useState<-1 | 0 | 1>(0);
+  const [panDistance, setPanDistance] = useState(0);
+  const [panDurationMs, setPanDurationMs] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const wanderStateRef = useRef<SkyWanderBridge>({
     active: false,
@@ -86,9 +92,17 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setTransitionState = useCallback(
-    (realm: SkyRouteRealm, dir: -1 | 0 | 1, active: boolean) => {
+    (
+      realm: SkyRouteRealm,
+      dir: -1 | 0 | 1,
+      active: boolean,
+      distance = 0,
+      durationMs = 0,
+    ) => {
       setRouteRealm((prev) => (prev === realm ? prev : realm));
       setTransitionDir((prev) => (prev === dir ? prev : dir));
+      setPanDistance((prev) => (prev === distance ? prev : distance));
+      setPanDurationMs((prev) => (prev === durationMs ? prev : durationMs));
       setIsTransitioning((prev) => (prev === active ? prev : active));
     },
     [],
@@ -105,6 +119,8 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       auroraActive,
       routeRealm,
       transitionDir,
+      panDistance,
+      panDurationMs,
       isTransitioning,
       wanderStateRef,
       togglePaused,
@@ -124,6 +140,8 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       auroraActive,
       routeRealm,
       transitionDir,
+      panDistance,
+      panDurationMs,
       isTransitioning,
       togglePaused,
       setAtmosphere,

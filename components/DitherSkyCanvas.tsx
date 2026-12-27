@@ -13,10 +13,13 @@ import {
 } from "@/lib/hero-wordmark";
 import { resolveAuroraMode } from "@/lib/sky-easter-egg";
 import {
-  computeWhooshEnvelope,
+  DEFAULT_DASHBOARD_PAGES,
+  computePanEnvelope,
+  getRealmCamPages,
+  getRealmCamPos,
   normalizeRoutePath,
+  resolveCameraPanPlan,
   resolveRouteRealm,
-  resolveTransitionVector,
   type SkyRouteRealm,
 } from "@/lib/sky-transitions";
 import { useSky } from "./SkyContext";
@@ -50,10 +53,10 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform float uAurora;
   uniform vec2 uWanderPan;
   uniform float uCloudSea;
-  uniform float uSpaceDeep;
-  uniform float uHorizonMode;
-  uniform float uWhoosh;
-  uniform float uWhooshDir;
+  uniform float uCamPos;
+  uniform float uCamPages;
+  uniform float uHorizonTarget;
+  uniform float uPaused;
   uniform vec2 uPointer;
 
   float hash21(vec2 p) {
@@ -294,10 +297,10 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   }
 
   // Deep outer space galaxy band, off-center spiral galaxy, layered nebulas, and 3-tier stars.
-  vec3 deepSpaceLayer(vec2 rawUv, float aspect, float scrollPages, vec2 parallax, float time) {
+  vec3 deepSpaceLayer(vec2 rawUv, float aspect, float deepPanY, vec2 parallax, float time) {
     vec2 uv = rawUv;
     vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
-    vec2 sp = p + parallax * 0.22 - vec2(0.0, scrollPages * 0.08);
+    vec2 sp = p + parallax * 0.22 - vec2(0.0, deepPanY);
 
     // Rich cosmic obsidian-indigo void.
     vec3 col = mix(vec3(0.008, 0.009, 0.032), vec3(0.003, 0.005, 0.016), smoothstep(0.0, 0.95, length(p * vec2(0.8, 1.15))));
@@ -352,7 +355,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     col *= mix(1.0, 0.72, cardQuiet);
 
     // 3-tier twinkling starfield + dense dust along the Milky Way band.
-    vec2 sCoord = vec2(uv.x * aspect + parallax.x * 0.32, uv.y - scrollPages * 0.16);
+    vec2 sCoord = vec2(uv.x * aspect + parallax.x * 0.32, uv.y - deepPanY * 0.36);
     col += starfieldLayer(sCoord * 1.05, time, 1.0) * 0.95;
 
     vec2 gDust = sCoord * 108.0;
@@ -387,25 +390,19 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    float wInt = clamp(uWhoosh, 0.0, 1.0);
-    float upW = wInt * max(uWhooshDir, 0.0);
-    float downW = wInt * max(-uWhooshDir, 0.0);
-    vec2 center = vec2(0.5, 0.52);
-    vec2 uv = vUv;
-    if (upW > 0.002) {
-      uv = center + (uv - center) * (1.0 - upW * 0.16);
-    }
-    if (downW > 0.002) {
-      uv = center + (uv - center) * (1.0 + downW * 0.055);
-    }
-    float whooshShiftY = uWhoosh * uWhooshDir * 1.45;
+    // Subtle continuous rest glide & breath inspired by primero.com hero motion.
+    float idleAlive = 1.0 - step(0.5, uPaused);
+    float idleScale = 1.0 - idleAlive * (0.012 * (0.5 + 0.5 * sin(uTime * 0.24)));
+    vec2 idleShift = idleAlive * vec2(sin(uTime * 0.14) * 0.005, cos(uTime * 0.11) * 0.003);
+    vec2 uv = (vUv - 0.5) * idleScale + 0.5 + idleShift;
 
     vec2 parallax = uPointer * 0.01;
-    float sc = clamp(uScroll, 0.0, 1.0);
+    float camPos = uCamPos;
+    float sc = clamp(camPos, 0.0, 1.0);
     float entry = smoothstep(0.12, 0.58, sc);
     float tropo = smoothstep(0.42, 0.98, sc);
-    float horizonMode = clamp(uHorizonMode, 0.0, 1.0);
-    float spaceMix = smoothstep(0.0, 1.0, clamp(uSpaceDeep, 0.0, 1.0));
+    float spaceMix = smoothstep(-0.02, -0.32, camPos);
+    float horizonMode = clamp(uHorizonTarget, 0.0, 1.0) * smoothstep(0.42, 0.98, sc);
 
     // Outer space (sc = 0) descends into stratosphere (entry) then bright summer troposphere (tropo).
     vec3 spaceZenith = vec3(0.004, 0.006, 0.018);
@@ -436,16 +433,17 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 sky = mix(horizonTop, midTop, smoothstep(0.02, 0.48, uv.y));
     sky = mix(sky, zenithTop, smoothstep(0.42, 0.98, uv.y));
 
-    // Sweeping bottom stratosphere limb geometry anchored to scroll descent.
-    float limbActive = (1.0 - smoothstep(0.34, 0.68, sc)) * (1.0 - uCloudSea) * (1.0 - spaceMix);
-    float limbY = uv.y - uScrollPages * 0.52 + whooshShiftY * 0.58;
+    // Sweeping bottom stratosphere limb pans smoothly down off screen when ascending to space,
+    // and up off screen when descending toward the cumulus horizon.
+    float limbActive = (1.0 - smoothstep(0.34, 0.68, sc)) * (1.0 - uCloudSea);
+    float limbY = uv.y - uCamPages * 0.52;
     float limbH = limbHeight(uv.x + parallax.x * 0.25, uTime);
     float limbDy = limbY - limbH;
 
     // Crisp multi-layer starfield strictly in dark outer space above the atmosphere.
-    float starVis = (1.0 - smoothstep(0.10, 0.48, sc)) * (1.0 - uCloudSea) * (1.0 - spaceMix);
+    float starVis = (1.0 - smoothstep(0.10, 0.48, sc)) * (1.0 - uCloudSea) * (1.0 - spaceMix * 0.65);
     if (starVis > 0.005) {
-      vec2 sUv = vec2(uv.x * uAspect + parallax.x * 0.15, uv.y - uScrollPages * 0.10 + whooshShiftY * 0.12);
+      vec2 sUv = vec2(uv.x * uAspect + parallax.x * 0.15, uv.y - uCamPages * 0.18);
       float heroTextZone = smoothstep(0.20, 0.34, uv.x) * (1.0 - smoothstep(0.66, 0.80, uv.x))
         * smoothstep(0.42, 0.52, uv.y) * (1.0 - smoothstep(0.76, 0.88, uv.y));
       float heroDamp = mix(1.0, 0.45, heroTextZone);
@@ -458,7 +456,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     sky += (brush - 0.5) * mix(0.006, 0.044, entry) * smoothstep(0.12, 0.95, uv.y);
 
     // Off-center warm sunlit horizon bloom emerging inside troposphere, footer valley, and gallery horizon.
-    float footerReveal = smoothstep(0.48, 0.98, sc) * (1.0 - uCloudSea);
+    float footerReveal = smoothstep(0.48, 0.98, sc);
     float horizonBankReveal = max(footerReveal, horizonMode) * (1.0 - spaceMix);
     vec2 sunPos = vec2(0.44 + sin(uTime * 0.06) * 0.03 + parallax.x * 0.35 - uWanderPan.x * 0.08, mix(-0.18, 0.06, horizonBankReveal));
     vec2 sunDelta = (uv - sunPos) * vec2(uAspect * 0.58, 1.42);
@@ -467,7 +465,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     sky = mix(sky, vec3(1.0, 0.93, 0.73), sunGlow * sunMix * (1.0 - spaceMix));
 
     // High cirrus streaks appear once descending into the stratosphere.
-    float cirrusWorldY = uv.y - (uScrollPages + uWanderPan.y) * 0.24 + whooshShiftY * 0.28;
+    float cirrusWorldY = uv.y - (uCamPages + uWanderPan.y) * 0.24;
     float cirrusVis = mix(entry, 1.0, uCloudSea) * (1.0 - uAurora) * mix(1.0, 0.45, uCloudSea) * (1.0 - spaceMix);
     if (cirrusVis > 0.01) {
       float sideQuiet = smoothstep(0.24, 0.82, uv.x);
@@ -514,10 +512,10 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 cloudShadow = vec3(0.45, 0.62, 0.87);
     vec3 cloudDeep = vec3(0.22, 0.39, 0.72);
 
-    // Three world-anchored sculpted anime cloud layers revealed on scroll descent (always full in Gallery).
+    // Three world-anchored sculpted anime cloud layers panning continuously with uCamPages.
     float cloudEntry = mix(smoothstep(0.12, 0.36, sc), 1.0, uCloudSea) * (1.0 - spaceMix);
     if (cloudEntry > 0.005) {
-      vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30 + uWanderPan.x * 0.28, uv.y - (uScrollPages + uWanderPan.y) * 0.28 + whooshShiftY * 0.36);
+      vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30 + uWanderPan.x * 0.28, uv.y - (uCamPages + uWanderPan.y) * 0.28);
       vec4 farLayer = anchoredCloudLayer(
         worldFar, uTime,
         0.88, 0.40,
@@ -531,7 +529,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       );
       color = mix(color, farLayer.rgb, farLayer.a);
 
-      vec2 worldMid = vec2(uv.x * uAspect + uTime * 0.014 + parallax.x * 0.56 + uWanderPan.x * 0.56, uv.y - (uScrollPages + uWanderPan.y) * 0.56 + whooshShiftY * 0.64);
+      vec2 worldMid = vec2(uv.x * uAspect + uTime * 0.014 + parallax.x * 0.56 + uWanderPan.x * 0.56, uv.y - (uCamPages + uWanderPan.y) * 0.56);
       vec4 midLayer = anchoredCloudLayer(
         worldMid, uTime,
         1.08, 0.46,
@@ -545,7 +543,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       );
       color = mix(color, midLayer.rgb, midLayer.a);
 
-      vec2 worldNear = vec2(uv.x * uAspect + uTime * 0.020 + parallax.x * 0.84 + uWanderPan.x * 0.84, uv.y - (uScrollPages + uWanderPan.y) * 0.84 + whooshShiftY * 0.92);
+      vec2 worldNear = vec2(uv.x * uAspect + uTime * 0.020 + parallax.x * 0.84 + uWanderPan.x * 0.84, uv.y - (uCamPages + uWanderPan.y) * 0.84);
       vec4 nearLayer = anchoredCloudLayer(
         worldNear, uTime,
         1.32, 0.56,
@@ -560,9 +558,9 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       color = mix(color, nearLayer.rgb, nearLayer.a);
     }
 
-    // Asymmetric dynamic sculpted anime cumulus horizon range behind the footer and gallery horizon.
+    // Asymmetric dynamic sculpted anime cumulus horizon range rising smoothly into view.
     if (horizonBankReveal > 0.005) {
-      float riseOffset = (1.0 - horizonBankReveal) * 0.52;
+      float riseOffset = (1.0 - horizonBankReveal) * 0.58;
       vec2 footUv = vec2(uv.x + parallax.x * 0.6 + uWanderPan.x * 0.22 * horizonMode, uv.y + riseOffset + uWanderPan.y * 0.09 * horizonMode);
       float dBank = footerCumulusRange(footUv, uAspect, uTime);
       float dBankLit = footerCumulusRange(footUv + vec2((0.44 - footUv.x) * 0.055, 0.032), uAspect, uTime);
@@ -579,27 +577,11 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       color = mix(color, valleyGlow, footCloud.a * smoothstep(0.0, 0.25, horizonBankReveal));
     }
 
-    // Deep space galaxy & cosmic nebulas blend when zooming up into /projects.
+    // Deep space galaxy & cosmic nebulas pan smoothly downward from above the hero limb into /projects.
     if (spaceMix > 0.005) {
-      vec3 deepSpace = deepSpaceLayer(uv, uAspect, uScrollPages, parallax, uTime);
+      float deepPanY = (camPos + 0.38) * 1.25;
+      vec3 deepSpace = deepSpaceLayer(uv, uAspect, deepPanY, parallax, uTime);
       color = mix(color, deepSpace, spaceMix);
-    }
-
-    // Directional camera whoosh speed streaks (radial starlight zoom up, atmospheric wind rush down).
-    if (wInt > 0.01) {
-      vec2 centered = (vUv - center) * vec2(uAspect, 1.0);
-      float ang = atan(centered.y, centered.x);
-      float rad = length(centered);
-      float radialBand = smoothstep(0.08, 0.42, rad);
-      float radialStreaks = pow(0.5 + 0.5 * sin(ang * 64.0 + hash21(vec2(floor(ang * 24.0), 3.1)) * 12.0), 9.0)
-        * smoothstep(0.35, 0.95, noise(vec2(ang * 18.0, rad * 7.0 - uTime * 8.0)));
-      vec3 zoomCol = mix(vec3(0.46, 0.82, 1.0), vec3(0.84, 0.68, 1.0), noise(vec2(ang * 9.0, 1.2)));
-      color += zoomCol * radialStreaks * radialBand * upW * 0.62;
-
-      float laneNoise = noise(vec2(vUv.x * 58.0, vUv.y * 5.0 + uTime * 11.0));
-      float downStreaks = pow(0.5 + 0.5 * sin(vUv.x * 118.0 + hash21(vec2(floor(vUv.x * 48.0), 7.7)) * 18.0), 10.0)
-        * smoothstep(0.42, 0.92, laneNoise);
-      color += vec3(0.88, 0.95, 1.0) * downStreaks * downW * 0.45;
     }
 
     gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
@@ -611,6 +593,8 @@ const BAYER_FRAGMENT_SHADER = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tDiffuse;
   uniform vec2 uResolution;
+  uniform float uPanVel;
+  uniform float uTime;
 
   float bayer4x4(vec2 coord) {
     int x = int(mod(coord.x, 4.0));
@@ -641,8 +625,11 @@ const BAYER_FRAGMENT_SHADER = /* glsl */ `
     float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
     float levels = 7.0;
     float stepSize = 1.0 / (levels - 1.0);
-    float spread = stepSize * mix(0.0, 0.84, smoothstep(0.015, 0.08, luma));
-    vec3 dithered = clamp(tex.rgb + threshold * spread, 0.0, 1.0);
+    // Subtle analog Bayer shimmer & stepped grain while panning camera (primero.com inspired).
+    float spread = stepSize * mix(0.0, 0.84 + uPanVel * 0.30, smoothstep(0.012, 0.08, luma));
+    float gStep = floor(uTime * 16.0);
+    float grain = (fract(sin(dot(pixel + vec2(gStep * 13.7, gStep * 29.3), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * uPanVel * 0.032;
+    vec3 dithered = clamp(tex.rgb + threshold * spread + grain, 0.0, 1.0);
     vec3 quantized = floor(dithered * (levels - 1.0) + 0.5) / (levels - 1.0);
     gl_FragColor = vec4(quantized, 1.0);
   }
@@ -973,22 +960,11 @@ function computeMeteorState(t: number, aspect: number, scrollPages: number) {
   };
 }
 
-function realmTargets(realm: SkyRouteRealm): {
-  space: number;
-  horizon: number;
-  cloudSea: number;
-  heroOpacity: number;
-} {
-  if (realm === "space") {
-    return { space: 1, horizon: 0, cloudSea: 0, heroOpacity: 0 };
-  }
-  if (realm === "horizon") {
-    return { space: 0, horizon: 1, cloudSea: 1, heroOpacity: 0 };
-  }
-  if (realm === "dashboard") {
-    return { space: 0, horizon: 0, cloudSea: 0, heroOpacity: 1 };
-  }
-  return { space: 0, horizon: 0, cloudSea: 0, heroOpacity: 0 };
+interface PendingOrigin {
+  camPos: number;
+  camPages: number;
+  dashboardSpanPages: number;
+  ts: number;
 }
 
 interface TransitionAnimState {
@@ -996,26 +972,32 @@ interface TransitionAnimState {
   startMs: number;
   durationMs: number;
   dir: -1 | 0 | 1;
+  panDistance: number;
   fromRealm: SkyRouteRealm;
   toRealm: SkyRouteRealm;
-  fromSpace: number;
-  fromHorizon: number;
-  fromCloudSea: number;
-  fromHeroOpacity: number;
-  spaceCurrent: number;
-  horizonCurrent: number;
-  cloudSeaCurrent: number;
+  fromCamPos: number;
+  toCamPos: number;
+  fromCamPages: number;
+  toCamPages: number;
+  fromHorizonTarget: number;
+  toHorizonTarget: number;
+  camPosCurrent: number;
+  camPagesCurrent: number;
+  horizonTargetCurrent: number;
   heroOpacityCurrent: number;
-  whooshCurrent: number;
-  whooshDirCurrent: number;
+  panVelCurrent: number;
+  dashboardSpanPages: number;
 }
 
 export function DitherSkyCanvas() {
   const pathname = normalizeRoutePath(usePathname() || "/");
   const initialRealm = resolveRouteRealm(pathname);
-  const initialTargets = realmTargets(initialRealm);
+  const initialCamPos = getRealmCamPos(initialRealm);
+  const initialCamPages = getRealmCamPages(initialRealm, DEFAULT_DASHBOARD_PAGES);
+  const initialHorizonTarget = initialRealm === "horizon" ? 1 : 0;
   const isDashboardRef = useRef(pathname === "/");
   const prevPathRef = useRef(pathname);
+  const pendingOriginRef = useRef<PendingOrigin | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const {
     paused,
@@ -1033,18 +1015,21 @@ export function DitherSkyCanvas() {
     startMs: 0,
     durationMs: 0,
     dir: 0,
+    panDistance: 0,
     fromRealm: initialRealm,
     toRealm: initialRealm,
-    fromSpace: initialTargets.space,
-    fromHorizon: initialTargets.horizon,
-    fromCloudSea: initialTargets.cloudSea,
-    fromHeroOpacity: initialTargets.heroOpacity,
-    spaceCurrent: initialTargets.space,
-    horizonCurrent: initialTargets.horizon,
-    cloudSeaCurrent: initialTargets.cloudSea,
-    heroOpacityCurrent: initialTargets.heroOpacity,
-    whooshCurrent: 0,
-    whooshDirCurrent: 0,
+    fromCamPos: initialCamPos,
+    toCamPos: initialCamPos,
+    fromCamPages: initialCamPages,
+    toCamPages: initialCamPages,
+    fromHorizonTarget: initialHorizonTarget,
+    toHorizonTarget: initialHorizonTarget,
+    camPosCurrent: initialCamPos,
+    camPagesCurrent: initialCamPages,
+    horizonTargetCurrent: initialHorizonTarget,
+    heroOpacityCurrent: initialRealm === "dashboard" ? 1 : 0,
+    panVelCurrent: 0,
+    dashboardSpanPages: DEFAULT_DASHBOARD_PAGES,
   });
 
   useEffect(() => {
@@ -1055,40 +1040,74 @@ export function DitherSkyCanvas() {
     const prevPath = prevPathRef.current;
     prevPathRef.current = pathname;
 
-    const vec = resolveTransitionVector(prevPath, pathname);
     const tState = transRef.current;
+    const pending = pendingOriginRef.current;
+    pendingOriginRef.current = null;
+    const usePending =
+      pending !== null && performance.now() - pending.ts < 2500;
+    const originCamPos = usePending ? pending.camPos : tState.camPosCurrent;
+    const originCamPages = usePending ? pending.camPages : tState.camPagesCurrent;
+    if (usePending && pending.dashboardSpanPages > 0) {
+      tState.dashboardSpanPages = pending.dashboardSpanPages;
+    }
+
+    const plan = resolveCameraPanPlan(
+      prevPath,
+      pathname,
+      prevPath === pathname ? undefined : originCamPos,
+    );
     if (prevPath === pathname) {
-      setTransitionState(vec.toRealm, 0, false);
+      setTransitionState(plan.toRealm, 0, false, 0, 0);
       return;
     }
 
+    const toHorizonTarget = plan.toRealm === "horizon" ? 1 : 0;
+    const toCamPages = getRealmCamPages(plan.toRealm, tState.dashboardSpanPages);
     const staticMode = motionRef.current.paused || motionRef.current.reducedMotion;
-    const targets = realmTargets(vec.toRealm);
-    if (staticMode || vec.direction === 0) {
+
+    if (staticMode || plan.direction === 0) {
       tState.active = false;
       tState.dir = 0;
-      tState.fromRealm = vec.toRealm;
-      tState.toRealm = vec.toRealm;
-      tState.spaceCurrent = targets.space;
-      tState.horizonCurrent = targets.horizon;
-      tState.cloudSeaCurrent = targets.cloudSea;
-      tState.heroOpacityCurrent = targets.heroOpacity;
-      tState.whooshCurrent = 0;
-      tState.whooshDirCurrent = 0;
-      setTransitionState(vec.toRealm, 0, false);
+      tState.panDistance = 0;
+      tState.durationMs = 0;
+      tState.fromRealm = plan.toRealm;
+      tState.toRealm = plan.toRealm;
+      tState.fromCamPos = plan.toCamPos;
+      tState.toCamPos = plan.toCamPos;
+      tState.fromCamPages = toCamPages;
+      tState.toCamPages = toCamPages;
+      tState.fromHorizonTarget = toHorizonTarget;
+      tState.toHorizonTarget = toHorizonTarget;
+      tState.camPosCurrent = plan.toCamPos;
+      tState.camPagesCurrent = toCamPages;
+      tState.horizonTargetCurrent = toHorizonTarget;
+      tState.heroOpacityCurrent = plan.toRealm === "dashboard" ? 1 : 0;
+      tState.panVelCurrent = 0;
+      setTransitionState(plan.toRealm, 0, false, 0, 0);
     } else {
       tState.active = true;
       tState.startMs = performance.now();
-      tState.durationMs = vec.durationMs;
-      tState.dir = vec.direction;
-      tState.fromRealm = vec.fromRealm;
-      tState.toRealm = vec.toRealm;
-      tState.fromSpace = tState.spaceCurrent;
-      tState.fromHorizon = tState.horizonCurrent;
-      tState.fromCloudSea = tState.cloudSeaCurrent;
-      tState.fromHeroOpacity = tState.heroOpacityCurrent;
-      tState.whooshDirCurrent = vec.direction;
-      setTransitionState(vec.toRealm, vec.direction, true);
+      tState.durationMs = plan.durationMs;
+      tState.dir = plan.direction;
+      tState.panDistance = plan.distance;
+      tState.fromRealm = plan.fromRealm;
+      tState.toRealm = plan.toRealm;
+      tState.fromCamPos = originCamPos;
+      tState.toCamPos = plan.toCamPos;
+      tState.fromCamPages = originCamPages;
+      tState.toCamPages = toCamPages;
+      tState.fromHorizonTarget = tState.horizonTargetCurrent;
+      tState.toHorizonTarget = toHorizonTarget;
+      tState.camPosCurrent = originCamPos;
+      tState.camPagesCurrent = originCamPages;
+      tState.panVelCurrent = 0;
+      setTransitionState(
+        plan.toRealm,
+        plan.direction,
+        true,
+        plan.distance,
+        plan.durationMs,
+      );
     }
     window.dispatchEvent(new Event("sky-motion-sync"));
   }, [pathname, setTransitionState]);
@@ -1121,8 +1140,11 @@ export function DitherSkyCanvas() {
     renderer.domElement.className = "sky-canvas";
     renderer.domElement.dataset.renderer = "webgl";
     renderer.domElement.dataset.skyRealm = transRef.current.toRealm;
-    renderer.domElement.dataset.whooshActive = "false";
-    renderer.domElement.dataset.whooshDir = "0";
+    renderer.domElement.dataset.panActive = "false";
+    renderer.domElement.dataset.panDir = "0";
+    renderer.domElement.dataset.panDistance = "0.00";
+    renderer.domElement.dataset.panDuration = "0";
+    renderer.domElement.dataset.camPos = transRef.current.camPosCurrent.toFixed(3);
     renderer.domElement.setAttribute("aria-hidden", "true");
     container.appendChild(renderer.domElement);
 
@@ -1166,11 +1188,11 @@ export function DitherSkyCanvas() {
       uScrollPages: { value: scrollPagesCurrent },
       uAurora: { value: auroraOn ? 1.0 : 0.0 },
       uWanderPan: { value: new THREE.Vector2(0, 0) },
-      uCloudSea: { value: transRef.current.cloudSeaCurrent },
-      uSpaceDeep: { value: transRef.current.spaceCurrent },
-      uHorizonMode: { value: transRef.current.horizonCurrent },
-      uWhoosh: { value: 0.0 },
-      uWhooshDir: { value: 0.0 },
+      uCloudSea: { value: transRef.current.toRealm === "horizon" ? 1.0 : 0.0 },
+      uCamPos: { value: transRef.current.camPosCurrent },
+      uCamPages: { value: transRef.current.camPagesCurrent },
+      uHorizonTarget: { value: transRef.current.horizonTargetCurrent },
+      uPaused: { value: 0.0 },
       uPointer: { value: new THREE.Vector2(0, 0) },
     };
 
@@ -1264,6 +1286,8 @@ export function DitherSkyCanvas() {
     const postUniforms = {
       tDiffuse: { value: renderTarget.texture },
       uResolution: { value: new THREE.Vector2(initTW, initTH) },
+      uPanVel: { value: 0 },
+      uTime: { value: INITIAL_SCENE_TIME },
     };
     const postGeo = new THREE.PlaneGeometry(2, 2);
     const postMat = new THREE.ShaderMaterial({
@@ -1374,7 +1398,15 @@ export function DitherSkyCanvas() {
 
     const updateHeroRect = () => {
       const scrollY = Math.max(window.scrollY, 0);
-      const rect = computeHeroBoxRect(viewportW, viewportH, scrollY);
+      const tState = transRef.current;
+      const baseRect = computeHeroBoxRect(viewportW, viewportH, scrollY);
+      const panOffsetPx = tState.active
+        ? -(tState.camPosCurrent - scrollCurrent) * viewportH * 0.92
+        : 0;
+      const rect = {
+        ...baseRect,
+        top: baseRect.top + panOffsetPx,
+      };
       const rectX = rect.left / Math.max(viewportW, 1);
       const rectY = 1 - (rect.top + rect.height) / Math.max(viewportH, 1);
       const rectW = rect.width / Math.max(viewportW, 1);
@@ -1520,67 +1552,115 @@ export function DitherSkyCanvas() {
       const isPaused = motionRef.current.paused || motionRef.current.reducedMotion;
 
       if (tState.active) {
-        const targets = realmTargets(tState.toRealm);
         if (isPaused || tState.durationMs <= 0) {
           tState.active = false;
-          tState.spaceCurrent = targets.space;
-          tState.horizonCurrent = targets.horizon;
-          tState.cloudSeaCurrent = targets.cloudSea;
-          tState.heroOpacityCurrent = targets.heroOpacity;
-          tState.whooshCurrent = 0;
-          tState.whooshDirCurrent = 0;
-          setTransitionState(tState.toRealm, 0, false);
+          tState.dir = 0;
+          tState.panDistance = 0;
+          tState.durationMs = 0;
+          tState.camPosCurrent = tState.toCamPos;
+          tState.camPagesCurrent = tState.toCamPages;
+          tState.horizonTargetCurrent = tState.toHorizonTarget;
+          tState.heroOpacityCurrent = tState.toRealm === "dashboard" ? 1 : 0;
+          tState.panVelCurrent = 0;
+          setTransitionState(tState.toRealm, 0, false, 0, 0);
         } else {
           const p = Math.min(1, (performance.now() - tState.startMs) / tState.durationMs);
-          const env = computeWhooshEnvelope(p);
-          tState.spaceCurrent =
-            tState.fromSpace + (targets.space - tState.fromSpace) * env.eased;
-          tState.horizonCurrent =
-            tState.fromHorizon + (targets.horizon - tState.fromHorizon) * env.eased;
-          tState.cloudSeaCurrent =
-            tState.fromCloudSea + (targets.cloudSea - tState.fromCloudSea) * env.eased;
-          tState.heroOpacityCurrent =
-            tState.fromHeroOpacity +
-            (targets.heroOpacity - tState.fromHeroOpacity) * env.eased;
-          tState.whooshCurrent = env.intensity;
-          tState.whooshDirCurrent = tState.dir;
+          const env = computePanEnvelope(p);
+          tState.camPosCurrent =
+            tState.fromCamPos + (tState.toCamPos - tState.fromCamPos) * env.eased;
+          tState.camPagesCurrent =
+            tState.fromCamPages + (tState.toCamPages - tState.fromCamPages) * env.eased;
+          tState.horizonTargetCurrent =
+            tState.fromHorizonTarget +
+            (tState.toHorizonTarget - tState.fromHorizonTarget) * env.eased;
+          tState.panVelCurrent =
+            env.velocity * Math.min(1, Math.max(0.32, tState.panDistance));
+          const heroRelevant =
+            tState.toRealm === "dashboard" ||
+            (tState.fromRealm === "dashboard" && Math.abs(tState.fromCamPos) < 0.42);
+          tState.heroOpacityCurrent = heroRelevant
+            ? 1 - smoothstep(0.06, 0.34, Math.abs(tState.camPosCurrent))
+            : 0;
           if (p >= 1) {
             tState.active = false;
-            tState.spaceCurrent = targets.space;
-            tState.horizonCurrent = targets.horizon;
-            tState.cloudSeaCurrent = targets.cloudSea;
-            tState.heroOpacityCurrent = targets.heroOpacity;
-            tState.whooshCurrent = 0;
-            tState.whooshDirCurrent = 0;
-            setTransitionState(tState.toRealm, 0, false);
+            tState.dir = 0;
+            tState.panDistance = 0;
+            tState.durationMs = 0;
+            tState.camPosCurrent = tState.toCamPos;
+            tState.camPagesCurrent = tState.toCamPages;
+            tState.horizonTargetCurrent = tState.toHorizonTarget;
+            tState.heroOpacityCurrent = tState.toRealm === "dashboard" ? 1 : 0;
+            tState.panVelCurrent = 0;
+            setTransitionState(tState.toRealm, 0, false, 0, 0);
           }
         }
+      } else {
+        if (tState.toRealm === "dashboard") {
+          const maxScroll = Math.max(document.documentElement.scrollHeight - vh, 0);
+          tState.dashboardSpanPages = Math.max(
+            1.8,
+            Math.min(4.2, maxScroll / vh || DEFAULT_DASHBOARD_PAGES),
+          );
+          tState.camPosCurrent = scrollCurrent;
+          tState.camPagesCurrent = scrollPagesCurrent;
+          tState.horizonTargetCurrent = 0;
+          tState.heroOpacityCurrent =
+            1 - smoothstep(0.75, 1.12, scrollPagesCurrent);
+        } else if (tState.toRealm === "space") {
+          tState.camPosCurrent = getRealmCamPos("space");
+          tState.camPagesCurrent = getRealmCamPages("space", tState.dashboardSpanPages);
+          tState.horizonTargetCurrent = 0;
+          tState.heroOpacityCurrent = 0;
+        } else if (tState.toRealm === "horizon") {
+          tState.camPosCurrent = getRealmCamPos("horizon");
+          tState.camPagesCurrent = getRealmCamPages("horizon", tState.dashboardSpanPages);
+          tState.horizonTargetCurrent = 1;
+          tState.heroOpacityCurrent = 0;
+        } else {
+          tState.camPosCurrent = getRealmCamPos("atmosphere") + scrollCurrent * 0.14;
+          tState.camPagesCurrent =
+            getRealmCamPages("atmosphere", tState.dashboardSpanPages) +
+            scrollPagesCurrent * 0.45;
+          tState.horizonTargetCurrent = 0;
+          tState.heroOpacityCurrent = 0;
+        }
+        tState.panVelCurrent = 0;
       }
 
-      const heroActive =
-        (isDashboardRef.current || tState.heroOpacityCurrent > 0.01) &&
-        !wander.active &&
-        scrollPagesCurrent < 1.15 &&
-        tState.heroOpacityCurrent > 0.01;
-
-      renderer.domElement.dataset.skyRealm = tState.toRealm;
-      renderer.domElement.dataset.whooshActive = tState.active ? "true" : "false";
-      renderer.domElement.dataset.whooshDir = String(tState.active ? tState.dir : 0);
-
-      skyUniforms.uTime.value = t;
-      skyUniforms.uScroll.value = scrollCurrent;
-      skyUniforms.uScrollPages.value = scrollPagesCurrent;
-      skyUniforms.uWanderPan.value.set(panX, panY);
-      skyUniforms.uCloudSea.value = Math.max(
-        tState.cloudSeaCurrent,
+      const camPos = tState.camPosCurrent;
+      const camClamped = Math.max(0, Math.min(1, camPos));
+      const spaceMix = smoothstep(-0.02, -0.32, camPos);
+      const cloudSeaMix = Math.max(
+        tState.horizonTargetCurrent * smoothstep(0.48, 0.98, camClamped),
         wander.active ? wander.cloudDensity : 0,
       );
-      skyUniforms.uSpaceDeep.value = tState.spaceCurrent;
-      skyUniforms.uHorizonMode.value = tState.horizonCurrent;
-      skyUniforms.uWhoosh.value = isPaused ? 0 : tState.whooshCurrent;
-      skyUniforms.uWhooshDir.value = tState.whooshDirCurrent;
+
+      const heroActive =
+        !wander.active &&
+        tState.heroOpacityCurrent > 0.01 &&
+        (tState.active || (isDashboardRef.current && scrollPagesCurrent < 1.15));
+
+      renderer.domElement.dataset.skyRealm = tState.toRealm;
+      renderer.domElement.dataset.panActive = tState.active ? "true" : "false";
+      renderer.domElement.dataset.panDir = String(tState.active ? tState.dir : 0);
+      renderer.domElement.dataset.panDistance = tState.panDistance.toFixed(2);
+      renderer.domElement.dataset.panDuration = String(tState.durationMs);
+      renderer.domElement.dataset.camPos = camPos.toFixed(3);
+
+      skyUniforms.uTime.value = t;
+      skyUniforms.uScroll.value = camClamped;
+      skyUniforms.uScrollPages.value = tState.camPagesCurrent;
+      skyUniforms.uWanderPan.value.set(panX, panY);
+      skyUniforms.uCloudSea.value = cloudSeaMix;
+      skyUniforms.uCamPos.value = camPos;
+      skyUniforms.uCamPages.value = tState.camPagesCurrent;
+      skyUniforms.uHorizonTarget.value = tState.horizonTargetCurrent;
+      skyUniforms.uPaused.value = isPaused ? 1 : 0;
       pointerCurrent.lerp(pointerTarget, 0.04);
       skyUniforms.uPointer.value.copy(pointerCurrent);
+
+      postUniforms.uPanVel.value = isPaused ? 0 : tState.panVelCurrent;
+      postUniforms.uTime.value = t;
 
       updateHeroRect();
       prevCursorUv.copy(cursorUvCurrent);
@@ -1602,20 +1682,20 @@ export function DitherSkyCanvas() {
       trailUniforms.uCursorUv.value.copy(cursorUvCurrent);
       trailUniforms.uPrevCursorUv.value.copy(prevCursorUv);
       trailUniforms.uHoverImagination.value =
-        heroActive && isDashboardRef.current ? hoverImagCurrent : 0;
+        heroActive && !tState.active && isDashboardRef.current ? hoverImagCurrent : 0;
       trailUniforms.uTime.value = t;
       trailUniforms.uPaused.value = isPaused ? 1 : 0;
 
       // Birds appear strictly around the cumulus horizon (Dashboard footer & Gallery horizon, never deep space).
-      const spaceSuppress = Math.max(0, 1 - tState.spaceCurrent * 1.4);
+      const spaceSuppress = Math.max(0, 1 - spaceMix * 1.4);
       const birdVis =
         Math.max(
-          smoothstep(0.65, 0.78, scrollCurrent) * (1 - tState.horizonCurrent),
-          smoothstep(0.25, 0.75, tState.horizonCurrent) * 0.85,
+          smoothstep(0.65, 0.78, camClamped) * (1 - tState.horizonTargetCurrent),
+          smoothstep(0.25, 0.75, tState.horizonTargetCurrent) * 0.85,
         ) * spaceSuppress;
       const horizonT = Math.max(
-        Math.max(0, Math.min(1, (scrollCurrent - 0.65) / 0.35)),
-        tState.horizonCurrent,
+        Math.max(0, Math.min(1, (camClamped - 0.65) / 0.35)),
+        tState.horizonTargetCurrent,
       );
       const horizonRise = (1.0 - horizonT) * -0.95;
       birdMat.opacity = birdVis;
@@ -1629,7 +1709,7 @@ export function DitherSkyCanvas() {
         const progress = (t * bird.speed * 0.45 + bird.offset) % 1;
         const rawX = -span + progress * wrapRange - panX * 0.52 * 2.0;
         const x = -span + ((((rawX + span) % wrapRange) + wrapRange) % wrapRange);
-        const baseY = tState.horizonCurrent > 0.35 ? bird.baseY - 0.28 : bird.baseY;
+        const baseY = tState.horizonTargetCurrent > 0.35 ? bird.baseY - 0.28 : bird.baseY;
         const y = baseY + horizonRise + Math.sin(t * 0.65 + bird.flapPhase) * bird.ampY;
         const flap = Math.sin(t * bird.flapFreq + bird.flapPhase) * 0.58;
         bird.group.position.set(x, y, 0);
@@ -1641,13 +1721,13 @@ export function DitherSkyCanvas() {
       }
 
       // Plane cruises strictly above the cumulus horizon and below deep outer space.
-      const plane = computePlanePosition(t, currentAspect, scrollCurrent, wander.active, panY);
+      const plane = computePlanePosition(t, currentAspect, camClamped, wander.active, panY);
       const planeX = plane.x - panX * 0.34 * 2.0;
       const planeY = plane.y;
       const planeBand =
         (wander.active
           ? 0.88
-          : smoothstep(0.16, 0.28, scrollCurrent) * (1.0 - smoothstep(0.64, 0.76, scrollCurrent))) *
+          : smoothstep(0.16, 0.28, camClamped) * (1.0 - smoothstep(0.64, 0.76, camClamped))) *
         spaceSuppress;
       const showPlane = plane.visible && planeBand > 0.01;
       planeMesh.visible = showPlane;
@@ -1677,15 +1757,15 @@ export function DitherSkyCanvas() {
       const meteor = computeMeteorState(
         t,
         currentAspect,
-        tState.spaceCurrent > 0.5 ? 0 : scrollPagesCurrent,
+        spaceMix > 0.5 ? 0 : tState.camPagesCurrent,
       );
       meteorMesh.visible =
-        meteor.active && tState.horizonCurrent < 0.3 && !wander.active;
+        meteor.active && tState.horizonTargetCurrent < 0.3 && !wander.active;
       if (meteorMesh.visible) {
         meteorMesh.position.set(meteor.x, meteor.y, 0.05);
         meteorMat.opacity =
           Math.sin(meteor.progress * Math.PI) *
-          (1 - tState.horizonCurrent);
+          (1 - tState.horizonTargetCurrent);
         const dx = -currentAspect * 1.23;
         const dy = 0.50 - 0.94;
         meteorMesh.rotation.z = Math.atan2(dy, dx);
@@ -1698,23 +1778,23 @@ export function DitherSkyCanvas() {
             ? meteor.active
               ? "Deep-space meteor"
               : "Galaxy & cosmic nebulas"
-            : scrollCurrent >= 0.78
+            : camClamped >= 0.78
               ? birdInView && birdVis > 0.25
                 ? "Birds passing"
                 : "Cumulus horizon"
               : meteor.active
                 ? "Meteor streak"
-                : scrollCurrent < 0.18
+                : camClamped < 0.18
                   ? auroraOn
                     ? "Stratospheric aurora limb"
                     : "Starfield & stratosphere limb"
-                  : auroraOn && scrollCurrent < 0.44
+                  : auroraOn && camClamped < 0.44
                     ? "Stratospheric aurora"
                     : showPlane && planeBand > 0.25 && Math.abs(planeX) < currentAspect * 0.9 && Math.abs(planeY) < 0.95
                       ? "Distant plane"
                       : birdInView && birdVis > 0.25
                         ? "Birds passing"
-                        : scrollCurrent < 0.44
+                        : camClamped < 0.44
                           ? "Stratospheric cirrus"
                           : "Drifting cumulus";
         if (nextCue !== lastCue) {
@@ -1866,6 +1946,25 @@ export function DitherSkyCanvas() {
       syncLoop();
     };
 
+    const onLinkClickCapture = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      const target = event.target as Element | null;
+      const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const rawHref = anchor.getAttribute("href") || "";
+      if (!rawHref.startsWith("/") || rawHref.startsWith("//")) return;
+      const tState = transRef.current;
+      pendingOriginRef.current = {
+        camPos: tState.camPosCurrent,
+        camPages: tState.camPagesCurrent,
+        dashboardSpanPages: tState.dashboardSpanPages,
+        ts: performance.now(),
+      };
+    };
+
+    document.addEventListener("click", onLinkClickCapture, { capture: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -1888,6 +1987,7 @@ export function DitherSkyCanvas() {
       renderer.setAnimationLoop(null);
       ro.disconnect();
       bodyRo.disconnect();
+      document.removeEventListener("click", onLinkClickCapture, { capture: true });
       window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pointermove", onPointerMove);

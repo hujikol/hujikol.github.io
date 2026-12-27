@@ -30,9 +30,12 @@ import {
   uvBoundsToClientRect,
 } from "../lib/hero-wordmark.ts";
 import {
-  computeWhooshEnvelope,
+  DEFAULT_DASHBOARD_PAGES,
+  computePanEnvelope,
+  getRealmCamPages,
+  getRealmCamPos,
+  resolveCameraPanPlan,
   resolveRouteRealm,
-  resolveTransitionVector,
 } from "../lib/sky-transitions.ts";
 
 test("filterProjects narrows by category and case-insensitive query", () => {
@@ -193,41 +196,55 @@ test("hero-wordmark helpers compute responsive rect, UV mapping, and hover proxi
   assert.equal(clientRect.height, 0.25 * desktop.height);
 });
 
-test("sky-transitions helpers resolve realms, camera whoosh directions, and envelope", () => {
+test("sky-transitions helpers compute scroll-aware dynamic camera pan plans and envelope", () => {
   assert.equal(resolveRouteRealm("/"), "dashboard");
   assert.equal(resolveRouteRealm("/projects/"), "space");
   assert.equal(resolveRouteRealm("/gallery.html"), "horizon");
   assert.equal(resolveRouteRealm("/contact"), "atmosphere");
   assert.equal(resolveRouteRealm("/unknown"), "atmosphere");
 
-  const toProjects = resolveTransitionVector("/", "/projects");
-  assert.equal(toProjects.fromRealm, "dashboard");
-  assert.equal(toProjects.toRealm, "space");
-  assert.equal(toProjects.direction, 1);
-  assert.ok(toProjects.durationMs > 0);
+  assert.equal(getRealmCamPos("space"), -0.38);
+  assert.equal(getRealmCamPos("dashboard"), 0.0);
+  assert.equal(getRealmCamPos("horizon"), 1.0);
+  assert.equal(getRealmCamPages("space"), -0.95);
+  assert.equal(getRealmCamPages("horizon", DEFAULT_DASHBOARD_PAGES), DEFAULT_DASHBOARD_PAGES);
 
-  const projectsToGallery = resolveTransitionVector("/projects", "/gallery");
+  // Starting from Hero (0.0): Projects is a short upward pan; Gallery is a longer downward pan.
+  const heroToProjects = resolveCameraPanPlan("/", "/projects", 0.0);
+  const heroToGallery = resolveCameraPanPlan("/", "/gallery", 0.0);
+  assert.equal(heroToProjects.direction, 1);
+  assert.equal(heroToGallery.direction, -1);
+  assert.ok(heroToProjects.distance < heroToGallery.distance);
+  assert.ok(heroToProjects.durationMs < heroToGallery.durationMs);
+
+  // Starting from Dashboard footer (1.0): Gallery needs no pan; Projects needs a full upward pan.
+  const footerToGallery = resolveCameraPanPlan("/", "/gallery", 1.0);
+  const footerToProjects = resolveCameraPanPlan("/", "/projects", 1.0);
+  assert.equal(footerToGallery.direction, 0);
+  assert.equal(footerToGallery.distance, 0);
+  assert.equal(footerToGallery.durationMs, 0);
+  assert.equal(footerToProjects.direction, 1);
+  assert.ok(footerToProjects.distance > heroToGallery.distance);
+  assert.ok(footerToProjects.durationMs > heroToGallery.durationMs);
+
+  // Projects <-> Gallery span the full column.
+  const projectsToGallery = resolveCameraPanPlan("/projects", "/gallery");
   assert.equal(projectsToGallery.direction, -1);
-  assert.equal(projectsToGallery.durationMs, 900);
+  assert.ok(Math.abs(projectsToGallery.distance - 1.38) < 1e-6);
 
-  const toGallery = resolveTransitionVector("/", "/gallery");
-  assert.equal(toGallery.direction, -1);
-
-  const galleryToDash = resolveTransitionVector("/gallery", "/");
-  assert.equal(galleryToDash.direction, 1);
-
-  const same = resolveTransitionVector("/projects/", "/projects");
+  const same = resolveCameraPanPlan("/projects/", "/projects");
   assert.equal(same.direction, 0);
   assert.equal(same.durationMs, 0);
 
-  const env0 = computeWhooshEnvelope(0);
-  const envMid = computeWhooshEnvelope(0.5);
-  const env1 = computeWhooshEnvelope(1);
+  const env0 = computePanEnvelope(0);
+  const envMid = computePanEnvelope(0.5);
+  const env1 = computePanEnvelope(1);
   assert.equal(env0.eased, 0);
-  assert.equal(env0.intensity, 0);
-  assert.ok(Math.abs(envMid.intensity - 1) < 1e-6);
+  assert.equal(env0.velocity, 0);
+  assert.equal(envMid.eased, 0.5);
+  assert.ok(Math.abs(envMid.velocity - 1) < 1e-6);
   assert.equal(env1.eased, 1);
-  assert.ok(env1.intensity < 1e-6);
+  assert.ok(env1.velocity < 1e-6);
 });
 
 
