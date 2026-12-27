@@ -38,90 +38,295 @@ export const PROJECT_CATEGORIES = [
 
 export type ProjectCategory = (typeof PROJECT_CATEGORIES)[number];
 
+export interface ProjectShowcaseFrame {
+  fig: string;
+  title: string;
+  quote: string;
+  context: string;
+  dimensions: string;
+  layout: "lead-left" | "stagger-right" | "center-solo";
+  boxTone: "sun" | "cobalt" | "ice";
+  diagramKind:
+    | "economy"
+    | "rules"
+    | "uat"
+    | "workflow"
+    | "handoff"
+    | "roadmap";
+  isPlaceholder: boolean;
+}
+
 export interface ProjectSlot {
   id: string;
   category: Exclude<ProjectCategory, "All">;
   title: string;
+  role: string;
   status: string;
+  sourceUrl?: string;
+  sourceNote?: string;
   summary: string;
   problemContext: string;
+  analysisApproach: string;
   deliverables: string[];
   outcome: string;
   timeframe: string;
+  showcaseFrames: ProjectShowcaseFrame[];
 }
 
 export const PROJECT_SLOTS: ProjectSlot[] = [
   {
     id: "BA-01",
-    category: "Process & Discovery",
-    title: "[Draft Slot] Core Workflow Discovery & Bottleneck Audit",
-    status: "Template slot",
+    category: "Requirements & Systems",
+    title: "Sunflower Land",
+    role: "IT Business Analyst",
+    status: "Source pending upload",
+    sourceUrl: "https://nicholasnanda.super.site/works/sunflower-land",
+    sourceNote:
+      "Original write-up and visuals could not be fetched automatically (Vercel browser verification gate on nicholasnanda.super.site). Replace bracketed fields once exported.",
     summary:
-      "Placeholder for a process mapping and bottleneck assessment engagement. Replace with your real project summary.",
+      "Structured systems analysis dossier for Sunflower Land. Covers functional requirements framing, state/rule mapping, and release acceptance criteria once verified source notes are attached.",
     problemContext:
-      "[Replace with your project details: which operational workflow had delays, rework, or unclear ownership?]",
+      "Product initiatives involving interconnected rules, player/user state transitions, and progression loops break down when requirements stay informal. [Add verified Sunflower Land brief: specify the core user problem, system boundary, and stakeholders documented in your Super.site case study.]",
+    analysisApproach:
+      "Decomposed business rules into explicit state transitions, edge-case tables, and traceable functional specifications linking user intent to technical behavior. [Add verified artifacts, team workflow, and prioritization criteria from the original Sunflower Land write-up.]",
     deliverables: [
-      "[As-is process flow diagram]",
-      "[Pain-point log & root cause notes]",
-      "[Prioritized improvement backlog]",
+      "Functional requirements & rule catalog [attach verified spec summary]",
+      "State-transition & edge-case matrix [replace with real scope notes]",
+      "Acceptance criteria & verification checklist [add verified test scope]",
     ],
     outcome:
-      "[Replace with verified outcome or delivery note. Do not publish unverified percentages.]",
+      "[Add verified delivery outcome or shipped milestone from nicholasnanda.super.site/works/sunflower-land. No unverified metrics are published here.]",
     timeframe: "[Quarter / Year]",
+    showcaseFrames: [
+      {
+        fig: "FIG. 01",
+        title: "System loop & state boundary plate",
+        quote:
+          "Clear business rules turn interconnected product mechanics into buildable, testable engineering contracts.",
+        context:
+          "Template showcase plate. Replace with Sunflower Land architecture screenshot, diagram, or gameplay flow capture from your original page.",
+        dimensions: "1200 x 800 PX",
+        layout: "lead-left",
+        boxTone: "sun",
+        diagramKind: "economy",
+        isPlaceholder: true,
+      },
+      {
+        fig: "FIG. 02",
+        title: "Functional specification & edge-case table",
+        quote:
+          "Every ambiguity caught inside a decision table is one fewer late defect during sprint delivery.",
+        context:
+          "Template showcase plate. Replace with an anonymized requirement table, validation rule sheet, or user-flow snapshot.",
+        dimensions: "960 x 960 PX",
+        layout: "stagger-right",
+        boxTone: "cobalt",
+        diagramKind: "rules",
+        isPlaceholder: true,
+      },
+      {
+        fig: "FIG. 03",
+        title: "Verification gate & release readiness",
+        quote:
+          "Acceptance criteria close the loop between product intent, QA verification, and confident sign-off.",
+        context:
+          "Template showcase plate. Replace with UAT checklist preview, release note snapshot, or post-launch review capture.",
+        dimensions: "1200 x 760 PX",
+        layout: "center-solo",
+        boxTone: "ice",
+        diagramKind: "uat",
+        isPlaceholder: true,
+      },
+    ],
   },
   {
     id: "BA-02",
-    category: "Requirements & Systems",
-    title: "[Draft Slot] Functional Specification & API Contract Handoff",
-    status: "Template slot",
+    category: "Process & Discovery",
+    title: "Serangkai Works",
+    role: "IT Business Analyst",
+    status: "Source pending upload",
+    sourceUrl: "https://nicholasnanda.super.site/serangkai-works",
+    sourceNote:
+      "Original write-up and visuals could not be fetched automatically (Vercel browser verification gate on nicholasnanda.super.site). Replace bracketed fields once exported.",
     summary:
-      "Placeholder for a system integration or feature specification written between business teams and engineering.",
+      "Discovery and process-alignment dossier for Serangkai Works. Frames end-to-end stakeholder handoffs, operational pain points, and structured delivery scoping pending source import.",
     problemContext:
-      "[Replace with your project details: what system capability or data exchange needed unambiguous rules?]",
+      "Cross-functional projects accumulate friction when intake requests, approvals, and execution handoffs live across disconnected channels. [Add verified Serangkai Works context: describe the client/organization workflow, core bottlenecks, and project objectives from your Super.site page.]",
+    analysisApproach:
+      "Facilitated structured discovery to separate root operational constraints from requested features, mapping as-is handoffs against a simplified to-be process before committing engineering capacity. [Add verified workshop outputs, roles involved, and solution scope.]",
     deliverables: [
-      "[Functional specification document]",
-      "[Field mapping & validation table]",
-      "[Acceptance criteria per user story]",
+      "As-is & to-be workflow blueprint [attach verified process diagram]",
+      "Stakeholder alignment & RACI handoff log [replace with project roles]",
+      "Prioritized delivery backlog & scope decisions [add verified milestones]",
     ],
     outcome:
-      "[Replace with verified launch status or handoff feedback from your team.]",
+      "[Add verified release note or stakeholder outcome from nicholasnanda.super.site/serangkai-works. No unverified percentages are published here.]",
     timeframe: "[Quarter / Year]",
+    showcaseFrames: [
+      {
+        fig: "FIG. 01",
+        title: "End-to-end workflow & handoff map",
+        quote:
+          "Mapping how work actually moves today exposes manual delays faster than any feature wishlist.",
+        context:
+          "Template showcase plate. Replace with Serangkai Works process map, service blueprint, or discovery screenshot.",
+        dimensions: "1200 x 800 PX",
+        layout: "lead-left",
+        boxTone: "cobalt",
+        diagramKind: "workflow",
+        isPlaceholder: true,
+      },
+      {
+        fig: "FIG. 02",
+        title: "Stakeholder alignment & decision trail",
+        quote:
+          "Documented trade-offs keep business expectations and engineering feasibility pointing in the same direction.",
+        context:
+          "Template showcase plate. Replace with workshop notes, RACI snapshot, or anonymized scoping artifact.",
+        dimensions: "960 x 960 PX",
+        layout: "stagger-right",
+        boxTone: "sun",
+        diagramKind: "handoff",
+        isPlaceholder: true,
+      },
+      {
+        fig: "FIG. 03",
+        title: "Sequenced backlog & delivery milestones",
+        quote:
+          "Phasing scope around operational risk protects critical launches without stalling long-term value.",
+        context:
+          "Template showcase plate. Replace with roadmap snapshot, sprint plan, or shipped UI capture.",
+        dimensions: "1200 x 760 PX",
+        layout: "center-solo",
+        boxTone: "ice",
+        diagramKind: "roadmap",
+        isPlaceholder: true,
+      },
+    ],
   },
   {
     id: "BA-03",
     category: "UAT & Delivery",
-    title: "[Draft Slot] Release Readiness, UAT Matrix & Rollout Playbook",
+    title: "[Draft Slot] Release Readiness & UAT Governance",
+    role: "IT Business Analyst",
     status: "Template slot",
     summary:
-      "Placeholder for a user acceptance testing cycle, defect triage workflow, and launch readiness checklist.",
+      "Reusable IT BA case-study slot for user acceptance testing governance, severity triage, and production rollout readiness across business and engineering squads.",
     problemContext:
-      "[Replace with your project details: which release or migration required structured business sign-off?]",
+      "Late-stage releases stall when test coverage relies on ad-hoc checks instead of traceable acceptance criteria linked to operational risk. [Replace with the specific migration, platform launch, or compliance cycle.]",
+    analysisApproach:
+      "Established scenario-based UAT matrices mapped directly to functional specs, introduced explicit defect severity gates, and coordinated go/no-go checkpoints with business owners and QA.",
     deliverables: [
-      "[UAT test script matrix]",
-      "[Severity triage & sign-off log]",
-      "[Go-live & rollback checklist]",
+      "Traceable UAT scenario & regression matrix [template]",
+      "Defect severity triage & sign-off register [template]",
+      "Go-live readiness & rollback runbook [template]",
     ],
     outcome:
-      "[Replace with verified release note or post-launch adoption summary.]",
+      "[Replace with verified launch readiness note, sign-off record, or post-release stabilization summary.]",
     timeframe: "[Quarter / Year]",
+    showcaseFrames: [
+      {
+        fig: "FIG. 01",
+        title: "UAT scenario traceability grid",
+        quote:
+          "UAT succeeds when every business stakeholder knows exactly what pass, fail, and deferred mean before day one.",
+        context:
+          "Template showcase plate. Replace with an anonymized test matrix or release dashboard screenshot.",
+        dimensions: "1200 x 800 PX",
+        layout: "lead-left",
+        boxTone: "sun",
+        diagramKind: "uat",
+        isPlaceholder: true,
+      },
+      {
+        fig: "FIG. 02",
+        title: "Severity triage & escalation flow",
+        quote:
+          "Disciplined triage separates launch blockers from fast-follow enhancements so teams ship cleanly.",
+        context:
+          "Template showcase plate. Replace with your triage workflow chart or sign-off checklist artifact.",
+        dimensions: "960 x 960 PX",
+        layout: "stagger-right",
+        boxTone: "cobalt",
+        diagramKind: "rules",
+        isPlaceholder: true,
+      },
+      {
+        fig: "FIG. 03",
+        title: "Go-live & rollback checkpoint",
+        quote:
+          "A rehearsed rollback path turns high-stakes cutovers into calm, auditable engineering operations.",
+        context:
+          "Template showcase plate. Replace with rollout timeline or post-release retrospective capture.",
+        dimensions: "1200 x 760 PX",
+        layout: "center-solo",
+        boxTone: "ice",
+        diagramKind: "workflow",
+        isPlaceholder: true,
+      },
+    ],
   },
   {
     id: "BA-04",
     category: "Process & Discovery",
-    title: "[Draft Slot] Stakeholder Alignment & Backlog Prioritization",
+    title: "[Draft Slot] Stakeholder Alignment & Roadmap Scoping",
+    role: "IT Business Analyst",
     status: "Template slot",
     summary:
-      "Placeholder for cross-team scoping, trade-off workshops, and roadmap sequencing across competing requests.",
+      "Reusable IT BA dossier for reconciling competing stakeholder requests, defining MVP boundaries, and sequencing multi-quarter delivery milestones.",
     problemContext:
-      "[Replace with your project details: how were conflicting stakeholder priorities resolved?]",
+      "When operational teams submit parallel requests without a shared intake lens, engineering velocity fragments across low-leverage changes. [Replace with your real program or product context.]",
+    analysisApproach:
+      "Structured intake reviews around business impact, dependency chains, and delivery effort, translating qualitative stakeholder goals into a sequenced decision log and quarterly milestone plan.",
     deliverables: [
-      "[Stakeholder register & RACI notes]",
-      "[Scope decision log]",
-      "[Sequenced delivery milestones]",
+      "Stakeholder map & governance cadence [template]",
+      "Scope trade-off & decision log [template]",
+      "Sequenced MVP & phase-two roadmap [template]",
     ],
     outcome:
-      "[Replace with verified alignment outcome or shipped milestone.]",
+      "[Replace with verified alignment milestone, stakeholder sign-off, or shipped phase summary.]",
     timeframe: "[Quarter / Year]",
+    showcaseFrames: [
+      {
+        fig: "FIG. 01",
+        title: "Stakeholder dependency constellation",
+        quote:
+          "A roadmap is only durable once every downstream dependency has a named owner and clear trigger.",
+        context:
+          "Template showcase plate. Replace with stakeholder map or workshop synthesis board.",
+        dimensions: "1200 x 800 PX",
+        layout: "lead-left",
+        boxTone: "cobalt",
+        diagramKind: "handoff",
+        isPlaceholder: true,
+      },
+      {
+        fig: "FIG. 02",
+        title: "Prioritization matrix & scope boundaries",
+        quote:
+          "Saying no with documented criteria preserves trust faster than promising everything into an unshippable backlog.",
+        context:
+          "Template showcase plate. Replace with effort/impact matrix or scope decision record.",
+        dimensions: "960 x 960 PX",
+        layout: "stagger-right",
+        boxTone: "sun",
+        diagramKind: "roadmap",
+        isPlaceholder: true,
+      },
+      {
+        fig: "FIG. 03",
+        title: "Quarterly milestone sequencing",
+        quote:
+          "Sequencing builds momentum by shipping small verifiable operational wins ahead of structural change.",
+        context:
+          "Template showcase plate. Replace with roadmap timeline or steering deck excerpt.",
+        dimensions: "1200 x 760 PX",
+        layout: "center-solo",
+        boxTone: "ice",
+        diagramKind: "economy",
+        isPlaceholder: true,
+      },
+    ],
   },
 ];
 

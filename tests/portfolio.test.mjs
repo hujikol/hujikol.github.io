@@ -45,9 +45,14 @@ test("filterProjects narrows by category and case-insensitive query", () => {
   assert.equal(discovery.length, 2);
   assert.ok(discovery.every((p) => p.category === "Process & Discovery"));
 
-  const apiMatch = filterProjects(PROJECT_SLOTS, "All", "api contract");
+  const apiMatch = filterProjects(PROJECT_SLOTS, "All", "serangkai");
   assert.equal(apiMatch.length, 1);
   assert.equal(apiMatch[0].id, "BA-02");
+
+  const sunflower = filterProjects(PROJECT_SLOTS, "Requirements & Systems", "sunflower");
+  assert.equal(sunflower.length, 1);
+  assert.equal(sunflower[0].id, "BA-01");
+  assert.ok(PROJECT_SLOTS.every((p) => p.showcaseFrames.length >= 3));
 
   const empty = filterProjects(PROJECT_SLOTS, "UAT & Delivery", "nonexistent-xyz");
   assert.equal(empty.length, 0);

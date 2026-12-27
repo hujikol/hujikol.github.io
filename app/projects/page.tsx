@@ -14,13 +14,14 @@ export default function ProjectsPage() {
         <p className="eyebrow">All Projects / Deep Space Archive</p>
         <h1>Case-study previews</h1>
         <p className="lead">
-          Structured briefs drifting over the galaxy and nebula field. Filter by
-          IT Business Analyst discipline, search by deliverable, and open any
-          floating preview to inspect the template.
+          Senior IT Business Analyst dossiers drifting over the galaxy and
+          nebula field. Filter by discipline, search by deliverable, and open
+          any preview to read the full scrollable brief and editorial showcase.
         </p>
         <p className="honest-note">
-          Template notice: These four records are explicitly labeled draft slots
-          awaiting real project narratives and verified outcomes.
+          Source notice: Sunflower Land (BA-01) and Serangkai Works (BA-02)
+          await verified copy and visuals from your Super.site links (gated by
+          Vercel verification); BA-03 and BA-04 are reusable template slots.
         </p>
       </div>
       <ProjectsBrowser />
