@@ -1,9 +1,28 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import {
+  buildHeroWordmarkAtlas,
+  clientToHeroLocalUv,
+  computeHeroBoxRect,
+  computeWordHoverProximity,
+  uvBoundsToClientRect,
+  type UvBounds,
+} from "@/lib/hero-wordmark";
 import { resolveAuroraMode } from "@/lib/sky-easter-egg";
+import {
+  computeWhooshEnvelope,
+  normalizeRoutePath,
+  resolveRouteRealm,
+  resolveTransitionVector,
+  type SkyRouteRealm,
+} from "@/lib/sky-transitions";
 import { useSky } from "./SkyContext";
+
+const TRAIL_W = 256;
+const TRAIL_H = 128;
 
 const BASE_DITHER_WIDTH = 560;
 const INITIAL_SCENE_TIME = 4.2;
@@ -31,6 +50,10 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform float uAurora;
   uniform vec2 uWanderPan;
   uniform float uCloudSea;
+  uniform float uSpaceDeep;
+  uniform float uHorizonMode;
+  uniform float uWhoosh;
+  uniform float uWhooshDir;
   uniform vec2 uPointer;
 
   float hash21(vec2 p) {
@@ -270,12 +293,119 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     return max(max(rightMassif, leftBank), max(baseShelf, wisp));
   }
 
+  // Deep outer space galaxy band, off-center spiral galaxy, layered nebulas, and 3-tier stars.
+  vec3 deepSpaceLayer(vec2 rawUv, float aspect, float scrollPages, vec2 parallax, float time) {
+    vec2 uv = rawUv;
+    vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
+    vec2 sp = p + parallax * 0.22 - vec2(0.0, scrollPages * 0.08);
+
+    // Rich cosmic obsidian-indigo void.
+    vec3 col = mix(vec3(0.008, 0.009, 0.032), vec3(0.003, 0.005, 0.016), smoothstep(0.0, 0.95, length(p * vec2(0.8, 1.15))));
+
+    // Diagonal Milky Way galactic band with dust lanes and warm core glow.
+    float ang = -0.46;
+    float ca = cos(ang);
+    float sa = sin(ang);
+    vec2 rot = vec2(sp.x * ca - sp.y * sa, sp.x * sa + sp.y * ca);
+    float bandEnv = exp(-(rot.y * rot.y) * 9.5);
+    float bandWarp = fbm(rot * vec2(2.6, 5.2) + vec2(time * 0.005, 3.1));
+    float dustLane = smoothstep(0.42, 0.72, fbm(rot * vec2(4.8, 9.2) - vec2(time * 0.004, 1.7)));
+    float mwCore = exp(-dot(rot - vec2(-0.18, 0.02), rot - vec2(-0.18, 0.02)) * 5.2);
+
+    vec3 mwOuter = vec3(0.07, 0.14, 0.36);
+    vec3 mwInner = vec3(0.24, 0.16, 0.44);
+    vec3 mwCoreCol = vec3(0.76, 0.64, 0.52);
+    float mwDensity = bandEnv * (0.36 + 0.64 * bandWarp) * mix(1.0, 0.42, dustLane * 0.75);
+    col += mix(mwOuter, mwInner, smoothstep(0.35, 0.75, bandWarp)) * mwDensity * 0.55;
+    col += mwCoreCol * mwCore * bandEnv * 0.24;
+
+    // Domain-warped cosmic nebulas capped for crisp foreground card legibility.
+    vec2 nebUv = sp * 1.65 + vec2(time * 0.006, -time * 0.004);
+    float w1 = fbm(nebUv * 1.45 + vec2(2.4, 5.1));
+    float w2 = fbm(nebUv * 1.75 - vec2(w1 * 1.2, 1.9));
+    vec2 q = nebUv + vec2(w1 - 0.5, w2 - 0.5) * 0.78;
+
+    float nebMag = smoothstep(0.42, 0.80, fbm(q * 1.6 + vec2(1.2, 4.3)))
+      * exp(-dot(sp - vec2(-0.34, 0.14), sp - vec2(-0.34, 0.14)) * 2.1);
+    float nebTeal = smoothstep(0.44, 0.82, fbm(q * 1.9 - vec2(3.7, 0.8)))
+      * exp(-dot(sp - vec2(0.38, -0.18), sp - vec2(0.38, -0.18)) * 2.3);
+    float nebCobalt = smoothstep(0.36, 0.78, fbm(q * 1.35 + vec2(6.1, -2.5)));
+
+    col += vec3(0.36, 0.11, 0.46) * nebMag * 0.48;
+    col += vec3(0.06, 0.30, 0.38) * nebTeal * 0.44;
+    col += vec3(0.06, 0.16, 0.42) * nebCobalt * bandEnv * 0.40;
+
+    // Distinct distant spiral galaxy nestled in the upper-right sky.
+    vec2 gPos = (sp - vec2(0.42 * min(aspect, 1.65) * 0.62, 0.23)) * vec2(1.0, 1.75);
+    float gR = length(gPos);
+    if (gR < 0.45) {
+      float gAng = atan(gPos.y, gPos.x);
+      float spiral = 0.5 + 0.5 * sin(gAng * 2.0 - gR * 22.0 + time * 0.08 + fbm(gPos * 8.0) * 1.4);
+      float gArm = pow(spiral, 2.2) * exp(-gR * 9.5) * smoothstep(0.01, 0.08, gR);
+      float gCore = exp(-gR * gR * 260.0);
+      col += mix(vec3(0.28, 0.52, 0.96), vec3(0.76, 0.48, 0.95), gR * 3.0) * gArm * 0.62;
+      col += vec3(1.0, 0.94, 0.82) * gCore * 0.92;
+    }
+
+    // Center quiet vignette so translucent flying project cards stay readable.
+    float cardQuiet = exp(-dot(p * vec2(0.75, 1.05), p * vec2(0.75, 1.05)) * 2.8);
+    col *= mix(1.0, 0.72, cardQuiet);
+
+    // 3-tier twinkling starfield + dense dust along the Milky Way band.
+    vec2 sCoord = vec2(uv.x * aspect + parallax.x * 0.32, uv.y - scrollPages * 0.16);
+    col += starfieldLayer(sCoord * 1.05, time, 1.0) * 0.95;
+
+    vec2 gDust = sCoord * 108.0;
+    vec2 cDust = floor(gDust);
+    vec2 fDust = fract(gDust);
+    float sd = hash21(cDust + 19.3);
+    if (sd > mix(0.93, 0.72, bandEnv)) {
+      vec2 pd = vec2(0.2 + 0.6 * hash21(cDust + 4.1), 0.2 + 0.6 * hash21(cDust + 8.9));
+      float dd = length(fDust - pd);
+      float tw = 0.68 + 0.32 * sin(time * (1.1 + sd * 2.5) + sd * 50.0);
+      vec3 dCol = mix(vec3(0.68, 0.82, 1.0), vec3(1.0, 0.92, 0.82), hash21(cDust + 29.7));
+      col += dCol * smoothstep(0.22, 0.04, dd) * tw * (0.28 + 0.42 * bandEnv);
+    }
+
+    // Rare bright beacon stars with subtle cross glints.
+    vec2 gBright = sCoord * 9.0;
+    vec2 cB = floor(gBright);
+    vec2 fB = fract(gBright);
+    float sb = hash21(cB + 71.1);
+    if (sb > 0.92) {
+      vec2 pb = vec2(0.22 + 0.56 * hash21(cB + 1.9), 0.22 + 0.56 * hash21(cB + 6.3));
+      vec2 delta = fB - pb;
+      float db = length(delta);
+      float glint = exp(-abs(delta.x) * 38.0) * exp(-abs(delta.y) * 9.0)
+        + exp(-abs(delta.y) * 38.0) * exp(-abs(delta.x) * 9.0);
+      float twB = 0.8 + 0.2 * sin(time * (1.3 + sb) + sb * 31.4);
+      vec3 bCol = mix(vec3(0.76, 0.92, 1.0), vec3(1.0, 0.95, 0.82), hash21(cB + 83.5));
+      col += bCol * (smoothstep(0.10, 0.015, db) + glint * 0.28) * twB * 0.72;
+    }
+
+    return clamp(col, 0.0, 0.88);
+  }
+
   void main() {
+    float wInt = clamp(uWhoosh, 0.0, 1.0);
+    float upW = wInt * max(uWhooshDir, 0.0);
+    float downW = wInt * max(-uWhooshDir, 0.0);
+    vec2 center = vec2(0.5, 0.52);
     vec2 uv = vUv;
+    if (upW > 0.002) {
+      uv = center + (uv - center) * (1.0 - upW * 0.16);
+    }
+    if (downW > 0.002) {
+      uv = center + (uv - center) * (1.0 + downW * 0.055);
+    }
+    float whooshShiftY = uWhoosh * uWhooshDir * 1.45;
+
     vec2 parallax = uPointer * 0.01;
     float sc = clamp(uScroll, 0.0, 1.0);
     float entry = smoothstep(0.12, 0.58, sc);
     float tropo = smoothstep(0.42, 0.98, sc);
+    float horizonMode = clamp(uHorizonMode, 0.0, 1.0);
+    float spaceMix = smoothstep(0.0, 1.0, clamp(uSpaceDeep, 0.0, 1.0));
 
     // Outer space (sc = 0) descends into stratosphere (entry) then bright summer troposphere (tropo).
     vec3 spaceZenith = vec3(0.004, 0.006, 0.018);
@@ -307,15 +437,15 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     sky = mix(sky, zenithTop, smoothstep(0.42, 0.98, uv.y));
 
     // Sweeping bottom stratosphere limb geometry anchored to scroll descent.
-    float limbActive = (1.0 - smoothstep(0.34, 0.68, sc)) * (1.0 - uCloudSea);
-    float limbY = uv.y - uScrollPages * 0.52;
+    float limbActive = (1.0 - smoothstep(0.34, 0.68, sc)) * (1.0 - uCloudSea) * (1.0 - spaceMix);
+    float limbY = uv.y - uScrollPages * 0.52 + whooshShiftY * 0.58;
     float limbH = limbHeight(uv.x + parallax.x * 0.25, uTime);
     float limbDy = limbY - limbH;
 
     // Crisp multi-layer starfield strictly in dark outer space above the atmosphere.
-    float starVis = (1.0 - smoothstep(0.10, 0.48, sc)) * (1.0 - uCloudSea);
+    float starVis = (1.0 - smoothstep(0.10, 0.48, sc)) * (1.0 - uCloudSea) * (1.0 - spaceMix);
     if (starVis > 0.005) {
-      vec2 sUv = vec2(uv.x * uAspect + parallax.x * 0.15, uv.y - uScrollPages * 0.10);
+      vec2 sUv = vec2(uv.x * uAspect + parallax.x * 0.15, uv.y - uScrollPages * 0.10 + whooshShiftY * 0.12);
       float heroTextZone = smoothstep(0.20, 0.34, uv.x) * (1.0 - smoothstep(0.66, 0.80, uv.x))
         * smoothstep(0.42, 0.52, uv.y) * (1.0 - smoothstep(0.76, 0.88, uv.y));
       float heroDamp = mix(1.0, 0.45, heroTextZone);
@@ -327,17 +457,18 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     float brush = fbm(vec2(uv.x * uAspect * 5.2 + uv.y * 1.8 + uTime * 0.004, uv.y * 3.1));
     sky += (brush - 0.5) * mix(0.006, 0.044, entry) * smoothstep(0.12, 0.95, uv.y);
 
-    // Off-center warm sunlit horizon bloom emerging inside the troposphere and footer valley.
+    // Off-center warm sunlit horizon bloom emerging inside troposphere, footer valley, and gallery horizon.
     float footerReveal = smoothstep(0.48, 0.98, sc) * (1.0 - uCloudSea);
-    vec2 sunPos = vec2(0.44 + sin(uTime * 0.06) * 0.03 + parallax.x * 0.35, mix(-0.18, 0.04, footerReveal));
+    float horizonBankReveal = max(footerReveal, horizonMode) * (1.0 - spaceMix);
+    vec2 sunPos = vec2(0.44 + sin(uTime * 0.06) * 0.03 + parallax.x * 0.35 - uWanderPan.x * 0.08, mix(-0.18, 0.06, horizonBankReveal));
     vec2 sunDelta = (uv - sunPos) * vec2(uAspect * 0.58, 1.42);
-    float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 3.8, footerReveal));
-    float sunMix = mix(mix(0.24, 0.85, footerReveal) * entry, 0.36, uCloudSea);
-    sky = mix(sky, vec3(1.0, 0.93, 0.73), sunGlow * sunMix);
+    float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 3.6, horizonBankReveal));
+    float sunMix = mix(mix(0.24, 0.85, footerReveal) * entry, 0.72, horizonMode);
+    sky = mix(sky, vec3(1.0, 0.93, 0.73), sunGlow * sunMix * (1.0 - spaceMix));
 
     // High cirrus streaks appear once descending into the stratosphere.
-    float cirrusWorldY = uv.y - (uScrollPages + uWanderPan.y) * 0.24;
-    float cirrusVis = mix(entry, 1.0, uCloudSea) * (1.0 - uAurora) * mix(1.0, 0.45, uCloudSea);
+    float cirrusWorldY = uv.y - (uScrollPages + uWanderPan.y) * 0.24 + whooshShiftY * 0.28;
+    float cirrusVis = mix(entry, 1.0, uCloudSea) * (1.0 - uAurora) * mix(1.0, 0.45, uCloudSea) * (1.0 - spaceMix);
     if (cirrusVis > 0.01) {
       float sideQuiet = smoothstep(0.24, 0.82, uv.x);
       vec2 cUvL = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x + uWanderPan.x * 0.22, cirrusWorldY);
@@ -384,55 +515,55 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 cloudDeep = vec3(0.22, 0.39, 0.72);
 
     // Three world-anchored sculpted anime cloud layers revealed on scroll descent (always full in Gallery).
-    float cloudEntry = mix(smoothstep(0.12, 0.36, sc), 1.0, uCloudSea);
+    float cloudEntry = mix(smoothstep(0.12, 0.36, sc), 1.0, uCloudSea) * (1.0 - spaceMix);
     if (cloudEntry > 0.005) {
-      vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30 + uWanderPan.x * 0.28, uv.y - (uScrollPages + uWanderPan.y) * 0.28);
+      vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30 + uWanderPan.x * 0.28, uv.y - (uScrollPages + uWanderPan.y) * 0.28 + whooshShiftY * 0.36);
       vec4 farLayer = anchoredCloudLayer(
         worldFar, uTime,
         0.88, 0.40,
         mix(0.115, 0.145, uCloudSea),
         mix(-4.5, -8.0, uCloudSea),
         mix(mix(0.62, -0.04, uAurora), 8.0, uCloudSea),
-        mix(0.46, 0.20, uCloudSea),
+        mix(0.46, 0.24, uCloudSea),
         1.7,
-        mix(0.88, 0.92, uCloudSea) * cloudEntry,
+        mix(0.88, 0.90, uCloudSea) * cloudEntry,
         cloudSun, cloudMid, cloudShadow, cloudDeep
       );
       color = mix(color, farLayer.rgb, farLayer.a);
 
-      vec2 worldMid = vec2(uv.x * uAspect + uTime * 0.014 + parallax.x * 0.56 + uWanderPan.x * 0.56, uv.y - (uScrollPages + uWanderPan.y) * 0.56);
+      vec2 worldMid = vec2(uv.x * uAspect + uTime * 0.014 + parallax.x * 0.56 + uWanderPan.x * 0.56, uv.y - (uScrollPages + uWanderPan.y) * 0.56 + whooshShiftY * 0.64);
       vec4 midLayer = anchoredCloudLayer(
         worldMid, uTime,
         1.08, 0.46,
         mix(0.155, 0.195, uCloudSea),
         mix(-4.5, -8.0, uCloudSea),
         mix(mix(0.32, -0.12, uAurora), 8.0, uCloudSea),
-        mix(0.50, 0.26, uCloudSea),
+        mix(0.50, 0.32, uCloudSea),
         5.9,
-        mix(0.94, 0.96, uCloudSea) * cloudEntry,
+        mix(0.94, 0.95, uCloudSea) * cloudEntry,
         cloudSun, cloudMid, cloudShadow, cloudDeep
       );
       color = mix(color, midLayer.rgb, midLayer.a);
 
-      vec2 worldNear = vec2(uv.x * uAspect + uTime * 0.020 + parallax.x * 0.84 + uWanderPan.x * 0.84, uv.y - (uScrollPages + uWanderPan.y) * 0.84);
+      vec2 worldNear = vec2(uv.x * uAspect + uTime * 0.020 + parallax.x * 0.84 + uWanderPan.x * 0.84, uv.y - (uScrollPages + uWanderPan.y) * 0.84 + whooshShiftY * 0.92);
       vec4 nearLayer = anchoredCloudLayer(
         worldNear, uTime,
         1.32, 0.56,
         mix(0.195, 0.230, uCloudSea),
         mix(-4.5, -8.0, uCloudSea),
         mix(mix(0.08, -0.20, uAurora), 8.0, uCloudSea),
-        mix(0.56, 0.35, uCloudSea),
+        mix(0.56, 0.44, uCloudSea),
         11.4,
-        0.97 * cloudEntry,
+        0.96 * cloudEntry,
         cloudSun, cloudMid, cloudShadow, cloudDeep
       );
       color = mix(color, nearLayer.rgb, nearLayer.a);
     }
 
-    // Asymmetric dynamic sculpted anime cumulus horizon range rising behind the footer.
-    if (footerReveal > 0.005) {
-      float riseOffset = (1.0 - footerReveal) * 0.48;
-      vec2 footUv = vec2(uv.x + parallax.x * 0.6, uv.y + riseOffset);
+    // Asymmetric dynamic sculpted anime cumulus horizon range behind the footer and gallery horizon.
+    if (horizonBankReveal > 0.005) {
+      float riseOffset = (1.0 - horizonBankReveal) * 0.52;
+      vec2 footUv = vec2(uv.x + parallax.x * 0.6 + uWanderPan.x * 0.22 * horizonMode, uv.y + riseOffset + uWanderPan.y * 0.09 * horizonMode);
       float dBank = footerCumulusRange(footUv, uAspect, uTime);
       float dBankLit = footerCumulusRange(footUv + vec2((0.44 - footUv.x) * 0.055, 0.032), uAspect, uTime);
       vec4 footCloud = shadeAnimeCloud(
@@ -445,7 +576,30 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
         vec3(0.21, 0.38, 0.72)
       );
       vec3 valleyGlow = mix(footCloud.rgb, vec3(1.0, 0.94, 0.76), (1.0 - smoothstep(0.0, 0.16, footUv.y)) * sunGlow * 0.72);
-      color = mix(color, valleyGlow, footCloud.a * smoothstep(0.0, 0.25, footerReveal));
+      color = mix(color, valleyGlow, footCloud.a * smoothstep(0.0, 0.25, horizonBankReveal));
+    }
+
+    // Deep space galaxy & cosmic nebulas blend when zooming up into /projects.
+    if (spaceMix > 0.005) {
+      vec3 deepSpace = deepSpaceLayer(uv, uAspect, uScrollPages, parallax, uTime);
+      color = mix(color, deepSpace, spaceMix);
+    }
+
+    // Directional camera whoosh speed streaks (radial starlight zoom up, atmospheric wind rush down).
+    if (wInt > 0.01) {
+      vec2 centered = (vUv - center) * vec2(uAspect, 1.0);
+      float ang = atan(centered.y, centered.x);
+      float rad = length(centered);
+      float radialBand = smoothstep(0.08, 0.42, rad);
+      float radialStreaks = pow(0.5 + 0.5 * sin(ang * 64.0 + hash21(vec2(floor(ang * 24.0), 3.1)) * 12.0), 9.0)
+        * smoothstep(0.35, 0.95, noise(vec2(ang * 18.0, rad * 7.0 - uTime * 8.0)));
+      vec3 zoomCol = mix(vec3(0.46, 0.82, 1.0), vec3(0.84, 0.68, 1.0), noise(vec2(ang * 9.0, 1.2)));
+      color += zoomCol * radialStreaks * radialBand * upW * 0.62;
+
+      float laneNoise = noise(vec2(vUv.x * 58.0, vUv.y * 5.0 + uTime * 11.0));
+      float downStreaks = pow(0.5 + 0.5 * sin(vUv.x * 118.0 + hash21(vec2(floor(vUv.x * 48.0), 7.7)) * 18.0), 10.0)
+        * smoothstep(0.42, 0.92, laneNoise);
+      color += vec3(0.88, 0.95, 1.0) * downStreaks * downW * 0.45;
     }
 
     gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
@@ -491,6 +645,220 @@ const BAYER_FRAGMENT_SHADER = /* glsl */ `
     vec3 dithered = clamp(tex.rgb + threshold * spread, 0.0, 1.0);
     vec3 quantized = floor(dithered * (levels - 1.0) + 0.5) / (levels - 1.0);
     gl_FragColor = vec4(quantized, 1.0);
+  }
+`;
+
+const TRAIL_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uPrevTrail;
+  uniform vec2 uCursorUv;
+  uniform vec2 uPrevCursorUv;
+  uniform float uHoverImagination;
+  uniform float uTime;
+  uniform float uPaused;
+  uniform vec2 uTexel;
+  uniform float uBoxAspect;
+
+  float capsuleDist(vec2 p, vec2 a, vec2 b, float aspect) {
+    vec2 pa = vec2((p.x - a.x) * aspect, p.y - a.y);
+    vec2 ba = vec2((b.x - a.x) * aspect, b.y - a.y);
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.00001), 0.0, 1.0);
+    return length(pa - ba * h);
+  }
+
+  void main() {
+    float segLen = length(vec2((uCursorUv.x - uPrevCursorUv.x) * uBoxAspect, uCursorUv.y - uPrevCursorUv.y));
+    float d = capsuleDist(vUv, uPrevCursorUv, uCursorUv, uBoxAspect);
+    float brushR = 0.11 + min(segLen * 0.48, 0.06);
+    float stroke = smoothstep(brushR, 0.0, d);
+    float breath = 0.78 + 0.22 * sin(uTime * 2.6);
+    float stamp = stroke * uHoverImagination * clamp(0.62 * breath + segLen * 8.5, 0.0, 1.0);
+
+    if (uPaused > 0.5) {
+      float staticVal = smoothstep(0.16, 0.0, d) * uHoverImagination * 0.92;
+      gl_FragColor = vec4(staticVal, 0.0, 0.0, 1.0);
+      return;
+    }
+
+    float curl = sin(vUv.y * 15.0 + uTime * 2.0 + vUv.x * 6.5) * 0.0042
+      + cos(vUv.y * 8.5 - uTime * 1.3) * 0.0022;
+    vec2 advUv = clamp(vUv - vec2(curl, 0.0105), 0.0, 1.0);
+    float c = texture2D(uPrevTrail, advUv).r * 0.48;
+    float l = texture2D(uPrevTrail, clamp(advUv + vec2(-uTexel.x * 1.85, 0.0), 0.0, 1.0)).r * 0.13;
+    float r = texture2D(uPrevTrail, clamp(advUv + vec2(uTexel.x * 1.85, 0.0), 0.0, 1.0)).r * 0.13;
+    float dn = texture2D(uPrevTrail, clamp(advUv + vec2(0.0, -uTexel.y * 1.85), 0.0, 1.0)).r * 0.13;
+    float up = texture2D(uPrevTrail, clamp(advUv + vec2(0.0, uTexel.y * 1.85), 0.0, 1.0)).r * 0.13;
+    float decayed = max(0.0, (c + l + r + dn + up) * 0.956 - 0.0032);
+    float outVal = clamp(max(decayed, stamp), 0.0, 1.0);
+    gl_FragColor = vec4(outVal, 0.0, 0.0, 1.0);
+  }
+`;
+
+const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uHeroTex;
+  uniform sampler2D uTrailTex;
+  uniform vec4 uHeroRect;
+  uniform vec4 uImagBounds;
+  uniform vec2 uCursorUv;
+  uniform float uHoverImagination;
+  uniform float uTime;
+  uniform vec2 uResolution;
+  uniform float uActive;
+  uniform float uPaused;
+  uniform float uOpacity;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.23);
+    return fract(p.x * p.y);
+  }
+
+  float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+
+  float fbm2(vec2 p) {
+    float v = 0.0;
+    float amp = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += amp * noise2(p);
+      p = p * 2.06 + vec2(3.1, 7.4);
+      amp *= 0.5;
+    }
+    return v;
+  }
+
+  float bayer4x4(vec2 coord) {
+    int x = int(mod(coord.x, 4.0));
+    int y = int(mod(coord.y, 4.0));
+    int idx = x + y * 4;
+    if (idx == 0) return 0.0 / 16.0;
+    if (idx == 1) return 8.0 / 16.0;
+    if (idx == 2) return 2.0 / 16.0;
+    if (idx == 3) return 10.0 / 16.0;
+    if (idx == 4) return 12.0 / 16.0;
+    if (idx == 5) return 4.0 / 16.0;
+    if (idx == 6) return 14.0 / 16.0;
+    if (idx == 7) return 6.0 / 16.0;
+    if (idx == 8) return 3.0 / 16.0;
+    if (idx == 9) return 11.0 / 16.0;
+    if (idx == 10) return 1.0 / 16.0;
+    if (idx == 11) return 9.0 / 16.0;
+    if (idx == 12) return 15.0 / 16.0;
+    if (idx == 13) return 7.0 / 16.0;
+    if (idx == 14) return 13.0 / 16.0;
+    return 5.0 / 16.0;
+  }
+
+  float boxMask(vec2 p) {
+    return step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0);
+  }
+
+  void main() {
+    if (uActive < 0.5 || uOpacity <= 0.002) discard;
+    vec2 localUv = (vUv - uHeroRect.xy) / max(uHeroRect.zw, vec2(0.0001));
+    if (localUv.x < -0.18 || localUv.x > 1.18 || localUv.y < -0.20 || localUv.y > 1.62) {
+      discard;
+    }
+
+    float trailVal = texture2D(uTrailTex, clamp(localUv, 0.0, 1.0)).r * boxMask(localUv);
+    vec2 dCur = (localUv - uCursorUv) * vec2(1.15, 2.2);
+    float cursorCore = exp(-dot(dCur, dCur) * 26.0) * uHoverImagination;
+    float dissolveField = clamp(cursorCore * 1.15 + trailVal * 1.28, 0.0, 1.0);
+
+    // Keep surrounding copy and "sky" razor-sharp and unwarped.
+    vec4 mClean = texture2D(uHeroTex, clamp(localUv, 0.0, 1.0)) * boxMask(localUv);
+    float skyM = mClean.g;
+    float imagOrig = mClean.b;
+    float baseM = clamp(mClean.r - mClean.g - mClean.b, 0.0, 1.0);
+
+    // Upward-flowing turbulence used both to erode "imagination" and sculpt aurora curtains.
+    float turbN = fbm2(localUv * vec2(15.0, 9.0) - vec2(sin(uTime * 0.55) * 0.35, uTime * 1.45));
+    float fineN = fbm2(localUv * vec2(32.0, 17.0) - vec2(0.0, uTime * 2.15));
+
+    // True glyph dissolution: active cursor/trail region shreds letterforms upward into ionized wisps.
+    vec2 imagUv = localUv - vec2((turbN - 0.5) * 0.016, 0.006 + turbN * 0.022) * dissolveField * (1.0 - uPaused * 0.65);
+    float imagWarp = texture2D(uHeroTex, clamp(imagUv, 0.0, 1.0)).b * boxMask(imagUv);
+    float erodeThresh = dissolveField * 0.86;
+    float imagSolid = smoothstep(
+      erodeThresh * 0.78,
+      erodeThresh * 0.78 + 0.24,
+      imagOrig + (fineN - 0.44) * 0.56 * dissolveField
+    ) * imagOrig;
+    float dissolveEdge = clamp(max(imagOrig, imagWarp * dissolveField) - imagSolid, 0.0, 1.0);
+
+    // Attenuate shadow underneath dissolved letters so no dark silhouette lingers.
+    vec2 shUv = localUv + vec2(0.0, 0.009);
+    vec4 shSample = texture2D(uHeroTex, clamp(shUv, 0.0, 1.0)) * boxMask(shUv);
+    float shOther = clamp(shSample.r - shSample.b, 0.0, 1.0);
+    float shImag = shSample.b * (1.0 - dissolveField * 0.88);
+    float sh = clamp(shOther + shImag, 0.0, 1.0) * 0.72;
+
+    // Pure procedural rising polar aurora curtains (zero shifted letter samples!).
+    float imagMidX = (uImagBounds.x + uImagBounds.z) * 0.5;
+    float imagHalfW = max((uImagBounds.z - uImagBounds.x) * 0.5, 0.12);
+    float imagH = max(uImagBounds.w - uImagBounds.y, 0.08);
+    float horizDist = max(0.0, abs(localUv.x - imagMidX) - imagHalfW * 0.92);
+    float horizEnv = exp(-(horizDist * horizDist) * 28.0);
+    float relY = (localUv.y - (uImagBounds.y - 0.02)) / imagH;
+    float vertEnv = smoothstep(-0.18, 0.32, relY)
+      * exp(-max(relY - 0.38, 0.0) * 1.12)
+      * (1.0 - smoothstep(2.05, 2.85, relY));
+
+    vec2 pDiff = (localUv - vec2(uCursorUv.x, uCursorUv.y + 0.10)) * vec2(1.4, 1.05);
+    float cursorPlume = exp(-dot(pDiff, pDiff) * 10.5) * uHoverImagination;
+    float plumeDrive = clamp(trailVal * 1.35 + cursorPlume * 1.05, 0.0, 1.0);
+
+    float curtainWave = 0.5 + 0.5 * sin(localUv.x * 20.0 + turbN * 5.4 + uTime * 1.45);
+    float fineRays = 0.5 + 0.5 * sin(localUv.x * 64.0 - uTime * 2.1 + fineN * 4.2);
+    float streaks = mix(0.28, 1.22, curtainWave * 0.62 + fineRays * 0.38);
+
+    float dither = 0.80 + 0.20 * (bayer4x4(floor(vUv * uResolution)) + 0.5);
+    float nonShiftedHalo = mClean.a * dissolveField * 0.28;
+    float auroraPlume = clamp((plumeDrive * horizEnv * vertEnv * streaks * 0.92 + dissolveEdge * 0.88 + nonShiftedHalo) * dither, 0.0, 0.96);
+
+    // Spectrum shifts from mint-emerald dissolving edge -> cyan core -> polar violet upper wisps.
+    float specT = clamp(relY * 0.52 + (turbN - 0.5) * 0.28, 0.0, 1.35);
+    vec3 emerald = vec3(0.24, 1.0, 0.72);
+    vec3 cyan = vec3(0.14, 0.86, 1.0);
+    vec3 violet = vec3(0.60, 0.30, 0.98);
+    vec3 starCore = vec3(1.0, 0.98, 0.88);
+    vec3 aurCol = mix(emerald, cyan, smoothstep(0.10, 0.68, specT));
+    aurCol = mix(aurCol, violet, smoothstep(0.62, 1.28, specT));
+    vec3 plumeRgb = clamp(aurCol * mix(0.84, 1.22, fineN) + starCore * dissolveEdge * 0.42, 0.0, 1.0);
+
+    vec3 baseCol = vec3(0.94, 0.96, 1.0);
+    vec3 skyCol = mix(vec3(0.62, 0.88, 1.0), vec3(0.98, 0.99, 1.0), clamp((localUv.y - 0.55) * 3.0, 0.0, 1.0));
+    float imagTint = clamp(dissolveField * 0.95 + (1.0 - imagSolid) * imagOrig, 0.0, 1.0);
+    vec3 imagCol = mix(vec3(0.99, 0.97, 0.92), clamp(aurCol + starCore * 0.34, 0.0, 1.0), imagTint);
+
+    float textA = clamp(baseM + skyM + imagSolid, 0.0, 1.0);
+    float wSum = max(baseM + skyM + imagSolid, 0.0001);
+    vec3 textCol = (baseCol * baseM + skyCol * skyM + imagCol * imagSolid) / wSum;
+
+    vec3 layerCol = vec3(0.01, 0.02, 0.06);
+    float layerA = sh;
+
+    // Composite solid glyphs over shadow first, then let rising aurora plasma wash over the dissolved edge.
+    float midA = layerA + textA * (1.0 - layerA);
+    layerCol = mix(layerCol, textCol, clamp(textA / max(midA, 0.0001), 0.0, 1.0));
+    layerA = midA;
+
+    float plumeA = auroraPlume * clamp(1.0 - (baseM + skyM) * 0.88 - imagSolid * 0.45, 0.0, 1.0);
+    float outA = layerA + plumeA * (1.0 - layerA);
+    if (outA < 0.002) discard;
+    vec3 outRgb = mix(layerCol, plumeRgb, clamp(plumeA / max(outA, 0.0001), 0.0, 1.0));
+    gl_FragColor = vec4(outRgb, outA * uOpacity);
   }
 `;
 
@@ -605,7 +973,49 @@ function computeMeteorState(t: number, aspect: number, scrollPages: number) {
   };
 }
 
+function realmTargets(realm: SkyRouteRealm): {
+  space: number;
+  horizon: number;
+  cloudSea: number;
+  heroOpacity: number;
+} {
+  if (realm === "space") {
+    return { space: 1, horizon: 0, cloudSea: 0, heroOpacity: 0 };
+  }
+  if (realm === "horizon") {
+    return { space: 0, horizon: 1, cloudSea: 1, heroOpacity: 0 };
+  }
+  if (realm === "dashboard") {
+    return { space: 0, horizon: 0, cloudSea: 0, heroOpacity: 1 };
+  }
+  return { space: 0, horizon: 0, cloudSea: 0, heroOpacity: 0 };
+}
+
+interface TransitionAnimState {
+  active: boolean;
+  startMs: number;
+  durationMs: number;
+  dir: -1 | 0 | 1;
+  fromRealm: SkyRouteRealm;
+  toRealm: SkyRouteRealm;
+  fromSpace: number;
+  fromHorizon: number;
+  fromCloudSea: number;
+  fromHeroOpacity: number;
+  spaceCurrent: number;
+  horizonCurrent: number;
+  cloudSeaCurrent: number;
+  heroOpacityCurrent: number;
+  whooshCurrent: number;
+  whooshDirCurrent: number;
+}
+
 export function DitherSkyCanvas() {
+  const pathname = normalizeRoutePath(usePathname() || "/");
+  const initialRealm = resolveRouteRealm(pathname);
+  const initialTargets = realmTargets(initialRealm);
+  const isDashboardRef = useRef(pathname === "/");
+  const prevPathRef = useRef(pathname);
   const containerRef = useRef<HTMLDivElement>(null);
   const {
     paused,
@@ -615,8 +1025,73 @@ export function DitherSkyCanvas() {
     setWebglFailed,
     setAtmosphere,
     setAuroraActive,
+    setTransitionState,
   } = useSky();
   const motionRef = useRef({ paused, reducedMotion });
+  const transRef = useRef<TransitionAnimState>({
+    active: false,
+    startMs: 0,
+    durationMs: 0,
+    dir: 0,
+    fromRealm: initialRealm,
+    toRealm: initialRealm,
+    fromSpace: initialTargets.space,
+    fromHorizon: initialTargets.horizon,
+    fromCloudSea: initialTargets.cloudSea,
+    fromHeroOpacity: initialTargets.heroOpacity,
+    spaceCurrent: initialTargets.space,
+    horizonCurrent: initialTargets.horizon,
+    cloudSeaCurrent: initialTargets.cloudSea,
+    heroOpacityCurrent: initialTargets.heroOpacity,
+    whooshCurrent: 0,
+    whooshDirCurrent: 0,
+  });
+
+  useEffect(() => {
+    isDashboardRef.current = pathname === "/";
+    if (!isDashboardRef.current) {
+      document.body.classList.remove("cursor-imagination");
+    }
+    const prevPath = prevPathRef.current;
+    prevPathRef.current = pathname;
+
+    const vec = resolveTransitionVector(prevPath, pathname);
+    const tState = transRef.current;
+    if (prevPath === pathname) {
+      setTransitionState(vec.toRealm, 0, false);
+      return;
+    }
+
+    const staticMode = motionRef.current.paused || motionRef.current.reducedMotion;
+    const targets = realmTargets(vec.toRealm);
+    if (staticMode || vec.direction === 0) {
+      tState.active = false;
+      tState.dir = 0;
+      tState.fromRealm = vec.toRealm;
+      tState.toRealm = vec.toRealm;
+      tState.spaceCurrent = targets.space;
+      tState.horizonCurrent = targets.horizon;
+      tState.cloudSeaCurrent = targets.cloudSea;
+      tState.heroOpacityCurrent = targets.heroOpacity;
+      tState.whooshCurrent = 0;
+      tState.whooshDirCurrent = 0;
+      setTransitionState(vec.toRealm, 0, false);
+    } else {
+      tState.active = true;
+      tState.startMs = performance.now();
+      tState.durationMs = vec.durationMs;
+      tState.dir = vec.direction;
+      tState.fromRealm = vec.fromRealm;
+      tState.toRealm = vec.toRealm;
+      tState.fromSpace = tState.spaceCurrent;
+      tState.fromHorizon = tState.horizonCurrent;
+      tState.fromCloudSea = tState.cloudSeaCurrent;
+      tState.fromHeroOpacity = tState.heroOpacityCurrent;
+      tState.whooshDirCurrent = vec.direction;
+      setTransitionState(vec.toRealm, vec.direction, true);
+    }
+    window.dispatchEvent(new Event("sky-motion-sync"));
+  }, [pathname, setTransitionState]);
 
   useEffect(() => {
     motionRef.current = { paused, reducedMotion };
@@ -642,9 +1117,12 @@ export function DitherSkyCanvas() {
     }
 
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-    renderer.setPixelRatio(1);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.domElement.className = "sky-canvas";
     renderer.domElement.dataset.renderer = "webgl";
+    renderer.domElement.dataset.skyRealm = transRef.current.toRealm;
+    renderer.domElement.dataset.whooshActive = "false";
+    renderer.domElement.dataset.whooshDir = "0";
     renderer.domElement.setAttribute("aria-hidden", "true");
     container.appendChild(renderer.domElement);
 
@@ -688,7 +1166,11 @@ export function DitherSkyCanvas() {
       uScrollPages: { value: scrollPagesCurrent },
       uAurora: { value: auroraOn ? 1.0 : 0.0 },
       uWanderPan: { value: new THREE.Vector2(0, 0) },
-      uCloudSea: { value: 0.0 },
+      uCloudSea: { value: transRef.current.cloudSeaCurrent },
+      uSpaceDeep: { value: transRef.current.spaceCurrent },
+      uHorizonMode: { value: transRef.current.horizonCurrent },
+      uWhoosh: { value: 0.0 },
+      uWhooshDir: { value: 0.0 },
       uPointer: { value: new THREE.Vector2(0, 0) },
     };
 
@@ -795,22 +1277,199 @@ export function DitherSkyCanvas() {
     postScene.add(postMesh);
     disposables.push(postGeo, postMat);
 
+    // Ping-pong trail FBO for interactive rising aurora cursor hover on "imagination".
+    const trailOpts: THREE.RenderTargetOptions = {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+      stencilBuffer: false,
+    };
+    let trailRead = new THREE.WebGLRenderTarget(TRAIL_W, TRAIL_H, trailOpts);
+    let trailWrite = new THREE.WebGLRenderTarget(TRAIL_W, TRAIL_H, trailOpts);
+    const trailScene = new THREE.Scene();
+    const trailCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const trailUniforms = {
+      uPrevTrail: { value: trailRead.texture },
+      uCursorUv: { value: new THREE.Vector2(0.5, 0.3) },
+      uPrevCursorUv: { value: new THREE.Vector2(0.5, 0.3) },
+      uHoverImagination: { value: 0 },
+      uTime: { value: INITIAL_SCENE_TIME },
+      uPaused: { value: 0 },
+      uTexel: { value: new THREE.Vector2(1 / TRAIL_W, 1 / TRAIL_H) },
+      uBoxAspect: { value: 2.94 },
+    };
+    const trailPassGeo = new THREE.PlaneGeometry(2, 2);
+    const trailPassMat = new THREE.ShaderMaterial({
+      vertexShader: SKY_VERTEX_SHADER,
+      fragmentShader: TRAIL_FRAGMENT_SHADER,
+      uniforms: trailUniforms,
+      depthWrite: false,
+      depthTest: false,
+    });
+    const trailPassMesh = new THREE.Mesh(trailPassGeo, trailPassMat);
+    trailScene.add(trailPassMesh);
+    disposables.push(trailRead, trailWrite, trailPassGeo, trailPassMat);
+
+    const placeholderData = new Uint8Array([0, 0, 0, 0]);
+    let heroTexture = new THREE.DataTexture(placeholderData, 1, 1, THREE.RGBAFormat);
+    heroTexture.flipY = true;
+    heroTexture.minFilter = THREE.LinearFilter;
+    heroTexture.magFilter = THREE.LinearFilter;
+    heroTexture.needsUpdate = true;
+
+    const heroUniforms = {
+      uHeroTex: { value: heroTexture },
+      uTrailTex: { value: trailRead.texture },
+      uHeroRect: { value: new THREE.Vector4(0.1, 0.4, 0.8, 0.3) },
+      uImagBounds: { value: new THREE.Vector4(0.25, 0.16, 0.78, 0.45) },
+      uCursorUv: { value: new THREE.Vector2(0.5, 0.3) },
+      uHoverImagination: { value: 0 },
+      uTime: { value: INITIAL_SCENE_TIME },
+      uResolution: { value: new THREE.Vector2(initTW, initTH) },
+      uActive: { value: isDashboardRef.current ? 1 : 0 },
+      uPaused: { value: 0 },
+      uOpacity: { value: transRef.current.heroOpacityCurrent },
+    };
+    const heroGeo = new THREE.PlaneGeometry(2, 2);
+    const heroMat = new THREE.ShaderMaterial({
+      vertexShader: SKY_VERTEX_SHADER,
+      fragmentShader: HERO_TEXT_FRAGMENT_SHADER,
+      uniforms: heroUniforms,
+      transparent: true,
+      premultipliedAlpha: false,
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+      depthTest: false,
+    });
+    const heroMesh = new THREE.Mesh(heroGeo, heroMat);
+    heroMesh.position.z = 0.1;
+    postScene.add(heroMesh);
+    disposables.push(heroGeo, heroMat);
+
+    let disposed = false;
     let currentAspect = aspect0;
+    let viewportW = width0;
+    let viewportH = height0;
     let sceneTime = INITIAL_SCENE_TIME;
     let lastCueUpdate = -1;
     let lastCue = "";
     let lastAtmoAlt = -1;
     let lastAtmoMs = 0;
     let contextLost = false;
+    let imagBounds: UvBounds = { minX: 0.25, minY: 0.16, maxX: 0.78, maxY: 0.45 };
+    let lastAtlasKey = "";
+    let hoverImagTarget = 0;
+    let hoverImagCurrent = 0;
+    let hasPointerPos = false;
+    let lastClientX = 0;
+    let lastClientY = 0;
+    const cursorUvTarget = new THREE.Vector2(0.5, 0.3);
+    const cursorUvCurrent = new THREE.Vector2(0.5, 0.3);
+    const prevCursorUv = new THREE.Vector2(0.5, 0.3);
     const pointerTarget = new THREE.Vector2(0, 0);
     const pointerCurrent = new THREE.Vector2(0, 0);
 
     const timer = new THREE.Timer();
     timer.connect(document);
 
+    const updateHeroRect = () => {
+      const scrollY = Math.max(window.scrollY, 0);
+      const rect = computeHeroBoxRect(viewportW, viewportH, scrollY);
+      const rectX = rect.left / Math.max(viewportW, 1);
+      const rectY = 1 - (rect.top + rect.height) / Math.max(viewportH, 1);
+      const rectW = rect.width / Math.max(viewportW, 1);
+      const rectH = rect.height / Math.max(viewportH, 1);
+      heroUniforms.uHeroRect.value.set(rectX, rectY, rectW, rectH);
+      trailUniforms.uBoxAspect.value = rect.width / Math.max(rect.height, 1);
+
+      const cr = uvBoundsToClientRect(imagBounds, rect);
+      renderer.domElement.dataset.imaginationRect = `${Math.round(cr.left)},${Math.round(cr.top)},${Math.round(cr.width)},${Math.round(cr.height)}`;
+      return rect;
+    };
+
+    const rebuildWordmarkTexture = (force = false) => {
+      const rect = computeHeroBoxRect(viewportW, viewportH, 0);
+      const isMobile = viewportW < 680;
+      const rootStyle = getComputedStyle(document.documentElement);
+      const sansFont =
+        rootStyle.getPropertyValue("--font-sans").trim() ||
+        'system-ui, -apple-system, sans-serif';
+      const serifFont =
+        rootStyle.getPropertyValue("--font-serif").trim() || "Georgia, serif";
+      const key = `${Math.round(rect.width)}x${Math.round(rect.height)}:${isMobile ? "m" : "d"}:${sansFont}:${serifFont}`;
+      if (!force && key === lastAtlasKey) {
+        updateHeroRect();
+        return;
+      }
+      lastAtlasKey = key;
+
+      try {
+        const atlas = buildHeroWordmarkAtlas(
+          rect.width,
+          rect.height,
+          isMobile,
+          sansFont,
+          serifFont,
+        );
+        const nextTex = new THREE.DataTexture(
+          atlas.data,
+          atlas.width,
+          atlas.height,
+          THREE.RGBAFormat,
+        );
+        nextTex.flipY = true;
+        nextTex.minFilter = THREE.LinearFilter;
+        nextTex.magFilter = THREE.LinearFilter;
+        nextTex.generateMipmaps = false;
+        nextTex.needsUpdate = true;
+
+        heroTexture.dispose();
+        heroTexture = nextTex;
+        heroUniforms.uHeroTex.value = heroTexture;
+        imagBounds = atlas.imaginationBounds;
+        heroUniforms.uImagBounds.value.set(
+          imagBounds.minX,
+          imagBounds.minY,
+          imagBounds.maxX,
+          imagBounds.maxY,
+        );
+      } catch {
+        // Keep previous texture if offscreen canvas creation fails.
+      }
+      updateHeroRect();
+    };
+
+    const evaluateHover = (clientX: number, clientY: number) => {
+      const activeHero =
+        isDashboardRef.current &&
+        !wanderStateRef.current.active &&
+        scrollPagesCurrent < 0.72;
+      if (!activeHero) {
+        hoverImagTarget = 0;
+        document.body.classList.remove("cursor-imagination");
+        return;
+      }
+      const rect = computeHeroBoxRect(viewportW, viewportH, Math.max(window.scrollY, 0));
+      const uv = clientToHeroLocalUv(clientX, clientY, rect);
+      const prox = computeWordHoverProximity(uv.x, uv.y, imagBounds);
+      cursorUvTarget.set(
+        Math.max(0, Math.min(1, uv.x)),
+        Math.max(0, Math.min(1, uv.y)),
+      );
+      if (!hasPointerPos) {
+        cursorUvCurrent.copy(cursorUvTarget);
+        prevCursorUv.copy(cursorUvTarget);
+        hasPointerPos = true;
+      }
+      hoverImagTarget = prox.proximity;
+      document.body.classList.toggle("cursor-imagination", prox.inside);
+    };
+
     const resize = (w: number, h: number) => {
       const safeW = Math.max(w, 1);
       const safeH = Math.max(h, 1);
+      viewportW = safeW;
+      viewportH = safeH;
       currentAspect = safeW / safeH;
       camera.left = -currentAspect;
       camera.right = currentAspect;
@@ -822,14 +1481,27 @@ export function DitherSkyCanvas() {
       const { targetW, targetH } = getTargetSize(safeW, safeH);
       renderTarget.setSize(targetW, targetH);
       postUniforms.uResolution.value.set(targetW, targetH);
+      heroUniforms.uResolution.value.set(targetW, targetH);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(safeW, safeH, false);
+      rebuildWordmarkTexture();
     };
 
     const syncAtmosphere = (scrollVal: number, force = false) => {
-      if (wanderStateRef.current.active) {
+      const realm = transRef.current.toRealm;
+      if (realm === "horizon" || wanderStateRef.current.active) {
         return;
       }
       const now = performance.now();
+      if (realm === "space") {
+        if (!force && now - lastAtmoMs < 180 && lastAtmoAlt === 420.0) {
+          return;
+        }
+        lastAtmoMs = now;
+        lastAtmoAlt = 420.0;
+        setAtmosphere(420.0, "Deep Space");
+        return;
+      }
       const alt = Number((85.0 - scrollVal * 83.0).toFixed(1));
       if (!force && now - lastAtmoMs < 180 && Math.abs(alt - lastAtmoAlt) < 0.4) {
         return;
@@ -841,21 +1513,110 @@ export function DitherSkyCanvas() {
 
     const updateScene = (t: number) => {
       const wander = wanderStateRef.current;
+      const tState = transRef.current;
       const vh = Math.max(window.innerHeight, 1);
       const panX = wander.active ? wander.camX / vh : 0;
       const panY = wander.active ? wander.camY / vh : 0;
+      const isPaused = motionRef.current.paused || motionRef.current.reducedMotion;
+
+      if (tState.active) {
+        const targets = realmTargets(tState.toRealm);
+        if (isPaused || tState.durationMs <= 0) {
+          tState.active = false;
+          tState.spaceCurrent = targets.space;
+          tState.horizonCurrent = targets.horizon;
+          tState.cloudSeaCurrent = targets.cloudSea;
+          tState.heroOpacityCurrent = targets.heroOpacity;
+          tState.whooshCurrent = 0;
+          tState.whooshDirCurrent = 0;
+          setTransitionState(tState.toRealm, 0, false);
+        } else {
+          const p = Math.min(1, (performance.now() - tState.startMs) / tState.durationMs);
+          const env = computeWhooshEnvelope(p);
+          tState.spaceCurrent =
+            tState.fromSpace + (targets.space - tState.fromSpace) * env.eased;
+          tState.horizonCurrent =
+            tState.fromHorizon + (targets.horizon - tState.fromHorizon) * env.eased;
+          tState.cloudSeaCurrent =
+            tState.fromCloudSea + (targets.cloudSea - tState.fromCloudSea) * env.eased;
+          tState.heroOpacityCurrent =
+            tState.fromHeroOpacity +
+            (targets.heroOpacity - tState.fromHeroOpacity) * env.eased;
+          tState.whooshCurrent = env.intensity;
+          tState.whooshDirCurrent = tState.dir;
+          if (p >= 1) {
+            tState.active = false;
+            tState.spaceCurrent = targets.space;
+            tState.horizonCurrent = targets.horizon;
+            tState.cloudSeaCurrent = targets.cloudSea;
+            tState.heroOpacityCurrent = targets.heroOpacity;
+            tState.whooshCurrent = 0;
+            tState.whooshDirCurrent = 0;
+            setTransitionState(tState.toRealm, 0, false);
+          }
+        }
+      }
+
+      const heroActive =
+        (isDashboardRef.current || tState.heroOpacityCurrent > 0.01) &&
+        !wander.active &&
+        scrollPagesCurrent < 1.15 &&
+        tState.heroOpacityCurrent > 0.01;
+
+      renderer.domElement.dataset.skyRealm = tState.toRealm;
+      renderer.domElement.dataset.whooshActive = tState.active ? "true" : "false";
+      renderer.domElement.dataset.whooshDir = String(tState.active ? tState.dir : 0);
 
       skyUniforms.uTime.value = t;
       skyUniforms.uScroll.value = scrollCurrent;
       skyUniforms.uScrollPages.value = scrollPagesCurrent;
       skyUniforms.uWanderPan.value.set(panX, panY);
-      skyUniforms.uCloudSea.value = wander.active ? wander.cloudDensity : 0;
+      skyUniforms.uCloudSea.value = Math.max(
+        tState.cloudSeaCurrent,
+        wander.active ? wander.cloudDensity : 0,
+      );
+      skyUniforms.uSpaceDeep.value = tState.spaceCurrent;
+      skyUniforms.uHorizonMode.value = tState.horizonCurrent;
+      skyUniforms.uWhoosh.value = isPaused ? 0 : tState.whooshCurrent;
+      skyUniforms.uWhooshDir.value = tState.whooshDirCurrent;
       pointerCurrent.lerp(pointerTarget, 0.04);
       skyUniforms.uPointer.value.copy(pointerCurrent);
 
-      // Birds appear strictly around the cumulus horizon (never in outer space, upper sky, or gallery).
-      const birdVis = wander.active ? 0 : smoothstep(0.65, 0.78, scrollCurrent);
-      const horizonT = Math.max(0, Math.min(1, (scrollCurrent - 0.65) / 0.35));
+      updateHeroRect();
+      prevCursorUv.copy(cursorUvCurrent);
+      if (isPaused) {
+        cursorUvCurrent.copy(cursorUvTarget);
+        hoverImagCurrent = hoverImagTarget;
+      } else {
+        cursorUvCurrent.lerp(cursorUvTarget, 0.32);
+        hoverImagCurrent += (hoverImagTarget - hoverImagCurrent) * 0.14;
+      }
+
+      heroUniforms.uActive.value = heroActive ? 1 : 0;
+      heroUniforms.uOpacity.value = tState.heroOpacityCurrent;
+      heroUniforms.uTime.value = t;
+      heroUniforms.uPaused.value = isPaused ? 1 : 0;
+      heroUniforms.uCursorUv.value.copy(cursorUvCurrent);
+      heroUniforms.uHoverImagination.value = hoverImagCurrent;
+
+      trailUniforms.uCursorUv.value.copy(cursorUvCurrent);
+      trailUniforms.uPrevCursorUv.value.copy(prevCursorUv);
+      trailUniforms.uHoverImagination.value =
+        heroActive && isDashboardRef.current ? hoverImagCurrent : 0;
+      trailUniforms.uTime.value = t;
+      trailUniforms.uPaused.value = isPaused ? 1 : 0;
+
+      // Birds appear strictly around the cumulus horizon (Dashboard footer & Gallery horizon, never deep space).
+      const spaceSuppress = Math.max(0, 1 - tState.spaceCurrent * 1.4);
+      const birdVis =
+        Math.max(
+          smoothstep(0.65, 0.78, scrollCurrent) * (1 - tState.horizonCurrent),
+          smoothstep(0.25, 0.75, tState.horizonCurrent) * 0.85,
+        ) * spaceSuppress;
+      const horizonT = Math.max(
+        Math.max(0, Math.min(1, (scrollCurrent - 0.65) / 0.35)),
+        tState.horizonCurrent,
+      );
       const horizonRise = (1.0 - horizonT) * -0.95;
       birdMat.opacity = birdVis;
       const showBirds = birdVis > 0.01;
@@ -868,7 +1629,8 @@ export function DitherSkyCanvas() {
         const progress = (t * bird.speed * 0.45 + bird.offset) % 1;
         const rawX = -span + progress * wrapRange - panX * 0.52 * 2.0;
         const x = -span + ((((rawX + span) % wrapRange) + wrapRange) % wrapRange);
-        const y = bird.baseY + horizonRise + Math.sin(t * 0.65 + bird.flapPhase) * bird.ampY;
+        const baseY = tState.horizonCurrent > 0.35 ? bird.baseY - 0.28 : bird.baseY;
+        const y = baseY + horizonRise + Math.sin(t * 0.65 + bird.flapPhase) * bird.ampY;
         const flap = Math.sin(t * bird.flapFreq + bird.flapPhase) * 0.58;
         bird.group.position.set(x, y, 0);
         bird.leftWing.rotation.z = -flap;
@@ -878,13 +1640,15 @@ export function DitherSkyCanvas() {
         }
       }
 
-      // Plane cruises strictly above the cumulus horizon and below outer space (or across the gallery sky).
+      // Plane cruises strictly above the cumulus horizon and below deep outer space.
       const plane = computePlanePosition(t, currentAspect, scrollCurrent, wander.active, panY);
       const planeX = plane.x - panX * 0.34 * 2.0;
       const planeY = plane.y;
-      const planeBand = wander.active
-        ? 1.0
-        : smoothstep(0.16, 0.28, scrollCurrent) * (1.0 - smoothstep(0.64, 0.76, scrollCurrent));
+      const planeBand =
+        (wander.active
+          ? 0.88
+          : smoothstep(0.16, 0.28, scrollCurrent) * (1.0 - smoothstep(0.64, 0.76, scrollCurrent))) *
+        spaceSuppress;
       const showPlane = plane.visible && planeBand > 0.01;
       planeMesh.visible = showPlane;
       trailLine.visible = showPlane;
@@ -909,11 +1673,19 @@ export function DitherSkyCanvas() {
         colAttr.needsUpdate = true;
       }
 
-      const meteor = computeMeteorState(t, currentAspect, scrollPagesCurrent);
-      meteorMesh.visible = !wander.active && meteor.active;
+      // Meteors streak through outer space (Dashboard hero & deep space /projects), never inside gallery horizon.
+      const meteor = computeMeteorState(
+        t,
+        currentAspect,
+        tState.spaceCurrent > 0.5 ? 0 : scrollPagesCurrent,
+      );
+      meteorMesh.visible =
+        meteor.active && tState.horizonCurrent < 0.3 && !wander.active;
       if (meteorMesh.visible) {
         meteorMesh.position.set(meteor.x, meteor.y, 0.05);
-        meteorMat.opacity = Math.sin(meteor.progress * Math.PI);
+        meteorMat.opacity =
+          Math.sin(meteor.progress * Math.PI) *
+          (1 - tState.horizonCurrent);
         const dx = -currentAspect * 1.23;
         const dy = 0.50 - 0.94;
         meteorMesh.rotation.z = Math.atan2(dy, dx);
@@ -922,25 +1694,29 @@ export function DitherSkyCanvas() {
       if (!wander.active && Math.abs(t - lastCueUpdate) > 0.9) {
         lastCueUpdate = t;
         const nextCue =
-          scrollCurrent >= 0.78
-            ? birdInView && birdVis > 0.25
-              ? "Birds passing"
-              : "Cumulus horizon"
-            : meteor.active
-              ? "Meteor streak"
-              : scrollCurrent < 0.18
-                ? auroraOn
-                  ? "Stratospheric aurora limb"
-                  : "Starfield & stratosphere limb"
-                : auroraOn && scrollCurrent < 0.44
-                  ? "Stratospheric aurora"
-                  : showPlane && planeBand > 0.25 && Math.abs(planeX) < currentAspect * 0.9 && Math.abs(planeY) < 0.95
-                    ? "Distant plane"
-                    : birdInView && birdVis > 0.25
-                      ? "Birds passing"
-                      : scrollCurrent < 0.44
-                        ? "Stratospheric cirrus"
-                        : "Drifting cumulus";
+          tState.toRealm === "space"
+            ? meteor.active
+              ? "Deep-space meteor"
+              : "Galaxy & cosmic nebulas"
+            : scrollCurrent >= 0.78
+              ? birdInView && birdVis > 0.25
+                ? "Birds passing"
+                : "Cumulus horizon"
+              : meteor.active
+                ? "Meteor streak"
+                : scrollCurrent < 0.18
+                  ? auroraOn
+                    ? "Stratospheric aurora limb"
+                    : "Starfield & stratosphere limb"
+                  : auroraOn && scrollCurrent < 0.44
+                    ? "Stratospheric aurora"
+                    : showPlane && planeBand > 0.25 && Math.abs(planeX) < currentAspect * 0.9 && Math.abs(planeY) < 0.95
+                      ? "Distant plane"
+                      : birdInView && birdVis > 0.25
+                        ? "Birds passing"
+                        : scrollCurrent < 0.44
+                          ? "Stratospheric cirrus"
+                          : "Drifting cumulus";
         if (nextCue !== lastCue) {
           lastCue = nextCue;
           setCue(nextCue);
@@ -950,6 +1726,15 @@ export function DitherSkyCanvas() {
 
     const renderFrame = () => {
       if (contextLost) return;
+      if (heroUniforms.uActive.value > 0.5) {
+        trailUniforms.uPrevTrail.value = trailRead.texture;
+        renderer.setRenderTarget(trailWrite);
+        renderer.render(trailScene, trailCamera);
+        const swap = trailRead;
+        trailRead = trailWrite;
+        trailWrite = swap;
+        heroUniforms.uTrailTex.value = trailRead.texture;
+      }
       renderer.setRenderTarget(renderTarget);
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);
@@ -974,10 +1759,15 @@ export function DitherSkyCanvas() {
     };
 
     const syncLoop = () => {
+      if (hasPointerPos) {
+        evaluateHover(lastClientX, lastClientY);
+      }
       if (shouldRun()) {
         renderer.setAnimationLoop(animate);
       } else {
         renderer.setAnimationLoop(null);
+        updateScene(sceneTime);
+        renderFrame();
       }
     };
 
@@ -986,6 +1776,18 @@ export function DitherSkyCanvas() {
     syncAtmosphere(scrollCurrent, true);
     renderFrame();
     syncLoop();
+
+    if ("fonts" in document) {
+      Promise.allSettled([
+        document.fonts.load('italic 500 64px "Newsreader"'),
+        document.fonts.ready,
+      ]).then(() => {
+        if (disposed) return;
+        rebuildWordmarkTexture(true);
+        updateScene(sceneTime);
+        renderFrame();
+      });
+    }
 
     wanderStateRef.current.onManualMove = () => {
       updateScene(sceneTime);
@@ -998,6 +1800,11 @@ export function DitherSkyCanvas() {
       scrollPagesTarget = metrics.pages;
       scrollCurrent = scrollTarget;
       scrollPagesCurrent = scrollPagesTarget;
+      if (hasPointerPos) {
+        evaluateHover(lastClientX, lastClientY);
+      } else {
+        updateHeroRect();
+      }
       if (forceRender || !shouldRun()) {
         updateScene(sceneTime);
         syncAtmosphere(scrollCurrent, true);
@@ -1026,10 +1833,25 @@ export function DitherSkyCanvas() {
     const onPointerMove = (event: PointerEvent) => {
       const rect = container.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
+      lastClientX = event.clientX;
+      lastClientY = event.clientY;
       pointerTarget.set(
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
         -((event.clientY - rect.top) / rect.height) * 2 + 1,
       );
+      evaluateHover(event.clientX, event.clientY);
+      if (!shouldRun()) {
+        updateScene(sceneTime);
+        renderFrame();
+      }
+    };
+    const onPointerLeave = () => {
+      hoverImagTarget = 0;
+      document.body.classList.remove("cursor-imagination");
+      if (!shouldRun()) {
+        updateScene(sceneTime);
+        renderFrame();
+      }
     };
     const onContextLost = (event: Event) => {
       event.preventDefault();
@@ -1047,6 +1869,8 @@ export function DitherSkyCanvas() {
     window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onPointerLeave);
+    window.addEventListener("blur", onPointerLeave);
     renderer.domElement.addEventListener("webglcontextlost", onContextLost);
     renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
 
@@ -1058,6 +1882,8 @@ export function DitherSkyCanvas() {
     window.addEventListener("sky-motion-sync", onPauseSync);
 
     return () => {
+      disposed = true;
+      document.body.classList.remove("cursor-imagination");
       wanderStateRef.current.onManualMove = null;
       renderer.setAnimationLoop(null);
       ro.disconnect();
@@ -1065,11 +1891,14 @@ export function DitherSkyCanvas() {
       window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pointermove", onPointerMove);
+      document.documentElement.removeEventListener("pointerleave", onPointerLeave);
+      window.removeEventListener("blur", onPointerLeave);
       mq.removeEventListener("change", onMotionPrefChange);
       window.removeEventListener("sky-motion-sync", onPauseSync);
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
       timer.dispose();
+      heroTexture.dispose();
       for (const item of disposables) {
         item.dispose();
       }
@@ -1078,7 +1907,7 @@ export function DitherSkyCanvas() {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [setCue, setWebglFailed, setAtmosphere, setAuroraActive, wanderStateRef]);
+  }, [setCue, setWebglFailed, setAtmosphere, setAuroraActive, setTransitionState, wanderStateRef]);
 
   useEffect(() => {
     window.dispatchEvent(new Event("sky-motion-sync"));

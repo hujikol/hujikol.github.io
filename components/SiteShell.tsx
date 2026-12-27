@@ -23,7 +23,8 @@ function normalizePath(path: string): string {
 
 export function SiteShell({ children }: { children: ReactNode }) {
   const pathname = normalizePath(usePathname() || "/");
-  const { paused, reducedMotion, altitudeKm, layerName, togglePaused } = useSky();
+  const { paused, reducedMotion, webglFailed, altitudeKm, layerName, togglePaused } =
+    useSky();
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
   const motionPaused = paused || reducedMotion;
   const isWanderRoute = pathname === "/gallery";
+  const isSpaceRoute = pathname === "/projects";
 
   const scrollToTop = () => {
     window.scrollTo({
@@ -55,6 +57,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
     "site-layer",
     motionPaused ? "motion-paused" : "",
     isWanderRoute ? "site-layer-wander" : "",
+    isSpaceRoute ? "site-layer-space" : "",
+    webglFailed ? "sky-webgl-fallback" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -204,7 +208,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                 className="footer-ascend-btn"
                 onClick={scrollToTop}
               >
-                Back to Outer Space
+                {isSpaceRoute ? "Back to Top" : "Back to Outer Space"}
               </button>
             </div>
 

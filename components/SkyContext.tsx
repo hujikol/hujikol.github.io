@@ -11,6 +11,7 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from "react";
+import type { SkyRouteRealm } from "@/lib/sky-transitions";
 
 export interface SkyWanderBridge {
   active: boolean;
@@ -28,12 +29,20 @@ export interface SkyState {
   altitudeKm: number;
   layerName: string;
   auroraActive: boolean;
+  routeRealm: SkyRouteRealm;
+  transitionDir: -1 | 0 | 1;
+  isTransitioning: boolean;
   wanderStateRef: MutableRefObject<SkyWanderBridge>;
   togglePaused: () => void;
   setCue: (cue: string) => void;
   setWebglFailed: (failed: boolean) => void;
   setAtmosphere: (altitudeKm: number, layerName: string) => void;
   setAuroraActive: (active: boolean) => void;
+  setTransitionState: (
+    realm: SkyRouteRealm,
+    dir: -1 | 0 | 1,
+    active: boolean,
+  ) => void;
 }
 
 const SkyContext = createContext<SkyState | null>(null);
@@ -46,6 +55,9 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [altitudeKm, setAltitudeKm] = useState(85.0);
   const [layerName, setLayerName] = useState("Outer Space");
   const [auroraActive, setAuroraActive] = useState(false);
+  const [routeRealm, setRouteRealm] = useState<SkyRouteRealm>("dashboard");
+  const [transitionDir, setTransitionDir] = useState<-1 | 0 | 1>(0);
+  const [isTransitioning, setIsTransitioning] = useState(false);
   const wanderStateRef = useRef<SkyWanderBridge>({
     active: false,
     camX: 0,
@@ -73,6 +85,15 @@ export function SkyProvider({ children }: { children: ReactNode }) {
     setLayerName((prev) => (prev === nextLayer ? prev : nextLayer));
   }, []);
 
+  const setTransitionState = useCallback(
+    (realm: SkyRouteRealm, dir: -1 | 0 | 1, active: boolean) => {
+      setRouteRealm((prev) => (prev === realm ? prev : realm));
+      setTransitionDir((prev) => (prev === dir ? prev : dir));
+      setIsTransitioning((prev) => (prev === active ? prev : active));
+    },
+    [],
+  );
+
   const value = useMemo<SkyState>(
     () => ({
       paused,
@@ -82,12 +103,16 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       altitudeKm,
       layerName,
       auroraActive,
+      routeRealm,
+      transitionDir,
+      isTransitioning,
       wanderStateRef,
       togglePaused,
       setCue,
       setWebglFailed,
       setAtmosphere,
       setAuroraActive,
+      setTransitionState,
     }),
     [
       paused,
@@ -97,8 +122,12 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       altitudeKm,
       layerName,
       auroraActive,
+      routeRealm,
+      transitionDir,
+      isTransitioning,
       togglePaused,
       setAtmosphere,
+      setTransitionState,
     ],
   );
 

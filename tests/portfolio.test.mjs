@@ -22,6 +22,18 @@ import {
   formatSkyCoordinates,
   getPhotoCoordinate,
 } from "../lib/sky-wander.ts";
+import {
+  HERO_TAGLINE,
+  clientToHeroLocalUv,
+  computeHeroBoxRect,
+  computeWordHoverProximity,
+  uvBoundsToClientRect,
+} from "../lib/hero-wordmark.ts";
+import {
+  computeWhooshEnvelope,
+  resolveRouteRealm,
+  resolveTransitionVector,
+} from "../lib/sky-transitions.ts";
 
 test("filterProjects narrows by category and case-insensitive query", () => {
   assert.equal(filterProjects(PROJECT_SLOTS, "All", "").length, PROJECT_SLOTS.length);
@@ -149,5 +161,74 @@ test("sky-wander helpers clamp bounds, locate nearest frame, and format coordina
   assert.ok(fallback.x >= SKY_WORLD_BOUNDS.minX && fallback.x <= SKY_WORLD_BOUNDS.maxX);
   assert.ok(fallback.y >= SKY_WORLD_BOUNDS.minY && fallback.y <= SKY_WORLD_BOUNDS.maxY);
 });
+
+test("hero-wordmark helpers compute responsive rect, UV mapping, and hover proximity", () => {
+  assert.equal(HERO_TAGLINE, "The sky isn't the limit, your imagination is.");
+
+  const desktop = computeHeroBoxRect(1440, 900, 0);
+  assert.equal(desktop.width, 1080);
+  assert.equal(desktop.height, Math.round(1080 * 0.34));
+  assert.equal(desktop.left, 180);
+
+  const scrolled = computeHeroBoxRect(1440, 900, 200);
+  assert.equal(scrolled.top, desktop.top - 200);
+
+  const mobile = computeHeroBoxRect(375, 812, 0);
+  assert.equal(mobile.width, Math.round(375 * 0.9));
+  assert.ok(mobile.height > mobile.width * 0.65);
+
+  const uvTopLeft = clientToHeroLocalUv(desktop.left, desktop.top, desktop);
+  assert.equal(uvTopLeft.x, 0);
+  assert.equal(uvTopLeft.y, 1);
+
+  const bounds = { minX: 0.25, minY: 0.2, maxX: 0.75, maxY: 0.45 };
+  assert.equal(computeWordHoverProximity(0.5, 0.32, bounds).inside, true);
+  assert.equal(computeWordHoverProximity(0.5, 0.32, bounds).proximity, 1);
+  assert.equal(computeWordHoverProximity(0.0, 0.95, bounds).inside, false);
+  assert.equal(computeWordHoverProximity(0.0, 0.95, bounds).proximity, 0);
+
+  const clientRect = uvBoundsToClientRect(bounds, desktop);
+  assert.equal(clientRect.left, desktop.left + 0.25 * desktop.width);
+  assert.equal(clientRect.width, 0.5 * desktop.width);
+  assert.equal(clientRect.height, 0.25 * desktop.height);
+});
+
+test("sky-transitions helpers resolve realms, camera whoosh directions, and envelope", () => {
+  assert.equal(resolveRouteRealm("/"), "dashboard");
+  assert.equal(resolveRouteRealm("/projects/"), "space");
+  assert.equal(resolveRouteRealm("/gallery.html"), "horizon");
+  assert.equal(resolveRouteRealm("/contact"), "atmosphere");
+  assert.equal(resolveRouteRealm("/unknown"), "atmosphere");
+
+  const toProjects = resolveTransitionVector("/", "/projects");
+  assert.equal(toProjects.fromRealm, "dashboard");
+  assert.equal(toProjects.toRealm, "space");
+  assert.equal(toProjects.direction, 1);
+  assert.ok(toProjects.durationMs > 0);
+
+  const projectsToGallery = resolveTransitionVector("/projects", "/gallery");
+  assert.equal(projectsToGallery.direction, -1);
+  assert.equal(projectsToGallery.durationMs, 900);
+
+  const toGallery = resolveTransitionVector("/", "/gallery");
+  assert.equal(toGallery.direction, -1);
+
+  const galleryToDash = resolveTransitionVector("/gallery", "/");
+  assert.equal(galleryToDash.direction, 1);
+
+  const same = resolveTransitionVector("/projects/", "/projects");
+  assert.equal(same.direction, 0);
+  assert.equal(same.durationMs, 0);
+
+  const env0 = computeWhooshEnvelope(0);
+  const envMid = computeWhooshEnvelope(0.5);
+  const env1 = computeWhooshEnvelope(1);
+  assert.equal(env0.eased, 0);
+  assert.equal(env0.intensity, 0);
+  assert.ok(Math.abs(envMid.intensity - 1) < 1e-6);
+  assert.equal(env1.eased, 1);
+  assert.ok(env1.intensity < 1e-6);
+});
+
 
 

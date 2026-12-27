@@ -170,7 +170,7 @@ export function GalleryWall() {
 
       if (force || now - lastAtmoMsRef.current >= 220) {
         lastAtmoMsRef.current = now;
-        setAtmosphere(computeCloudAltitudeKm(cam.y), "Cloud Sea");
+        setAtmosphere(computeCloudAltitudeKm(cam.y), "Cumulus Horizon");
       }
     },
     [setAtmosphere],
@@ -245,8 +245,8 @@ export function GalleryWall() {
     bridge.camX = 0;
     bridge.camY = 0;
     bridge.onManualMove?.();
-    setAtmosphere(computeCloudAltitudeKm(0), "Cloud Sea");
-    setCue("Free-wander clouds");
+    setAtmosphere(computeCloudAltitudeKm(0), "Cumulus Horizon");
+    setCue("Cumulus horizon clouds");
 
     applyWorldTransforms(false);
     syncHud(true);

@@ -11,12 +11,12 @@ export default function ProjectsPage() {
   return (
     <section className="route-section">
       <div className="page-header-open">
-        <p className="eyebrow">All Projects / Index</p>
-        <h1>Case-study slots</h1>
+        <p className="eyebrow">All Projects / Deep Space Archive</p>
+        <h1>Case-study previews</h1>
         <p className="lead">
-          Structured briefs organized by IT Business Analyst discipline. Filter
-          by focus area, search by deliverable, and expand any row to inspect
-          the template.
+          Structured briefs drifting over the galaxy and nebula field. Filter by
+          IT Business Analyst discipline, search by deliverable, and open any
+          floating preview to inspect the template.
         </p>
         <p className="honest-note">
           Template notice: These four records are explicitly labeled draft slots

@@ -123,8 +123,6 @@ summary:focus-visible {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  image-rendering: crisp-edges;
-  image-rendering: pixelated;
 }
 
 /* Foreground site layer */
@@ -525,7 +523,7 @@ h3 {
   position: relative;
   isolation: isolate;
   inline-size: 100%;
-  min-block-size: calc(100dvh - 4.85rem);
+  min-block-size: calc(100dvh - 4.25rem);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -536,86 +534,39 @@ h3 {
   max-inline-size: 64rem;
 }
 
-.hero-display {
-  font-size: clamp(2.15rem, 1.25rem + 3.05vw, 4.05rem);
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  margin: 0 0 1.1rem;
-  max-inline-size: none;
+.hero-canvas-sr {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+.sky-webgl-fallback .hero-canvas-sr {
+  position: static;
+  clip-path: none;
+  overflow: visible;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  white-space: normal;
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: clamp(2.1rem, 1.3rem + 3.2vw, 4.1rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: var(--ink-on-sky);
   text-align: center;
-}
-
-.hero-lead {
-  margin: 0 0 1.75rem;
-  font-size: clamp(0.98rem, 0.92rem + 0.28vw, 1.125rem);
-  line-height: 1.62;
-  color: var(--ink-muted-sky);
-  max-inline-size: 60ch;
-  text-wrap: balance;
+  max-inline-size: 20ch;
   text-shadow: var(--text-shadow-sky);
 }
 
-.hero-actions {
-  justify-content: center;
-  gap: 0.75rem;
-}
-
-.btn-pill-primary {
-  gap: 0.5rem;
-  border-radius: 999px;
-  padding: 0.72rem 1.5rem;
-  background-color: var(--accent-sun);
-  color: #050c24;
-  border-color: var(--accent-sun);
-  box-shadow: 0 10px 30px rgba(72, 185, 255, 0.16);
-}
-
-.btn-pill-primary:hover {
-  background-color: var(--accent-sun-hover);
-  border-color: var(--accent-sun-hover);
-}
-
-.btn-pill-secondary {
-  border-radius: 999px;
-  padding: 0.72rem 1.5rem;
-  background-color: rgba(7, 14, 34, 0.62);
-  color: var(--ink-on-sky);
-  border-color: rgba(248, 250, 255, 0.36);
-}
-
-.btn-pill-secondary:hover {
-  background-color: rgba(14, 26, 60, 0.82);
-  border-color: var(--accent-sun);
-  color: var(--accent-sun);
-}
-
-.hero-footnote {
-  margin-block-start: 1.45rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.hero-identity {
-  margin: 0;
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  color: var(--ink-on-sky);
-  text-shadow: var(--text-shadow-sky);
-}
-
-.scroll-cue {
-  margin: 0;
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.68rem;
-  font-weight: 500;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: rgba(235, 244, 255, 0.88);
-  text-shadow: var(--text-shadow-sky);
+body.cursor-imagination {
+  cursor: pointer;
 }
 
 .flow-section {
@@ -1189,6 +1140,263 @@ h3 {
   margin-block-start: 0.65rem !important;
   color: var(--ink-muted-sky) !important;
   font-size: 0.8125rem !important;
+}
+
+/* Flying deep-space project previews over galaxy & nebulas */
+.site-layer-space .page-header-open::before {
+  background: radial-gradient(
+    ellipse 64% 68% at 24% 52%,
+    rgba(3, 6, 20, 0.56) 0%,
+    rgba(3, 6, 20, 0.22) 60%,
+    transparent 100%
+  );
+}
+
+.site-layer-space .site-footer {
+  background: linear-gradient(
+    to top,
+    rgba(3, 5, 18, 0.88) 0%,
+    rgba(3, 5, 18, 0.56) 54%,
+    transparent 100%
+  );
+}
+
+.space-fleet {
+  list-style: none;
+  margin: 0.75rem 0 1.5rem;
+  padding: 0.75rem 0 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1.75rem, 3.6vw, 3rem) clamp(1.4rem, 3vw, 2.75rem);
+  perspective: 1200px;
+}
+
+.space-craft-item {
+  min-inline-size: 0;
+  display: flex;
+}
+
+.space-craft-slot-1 {
+  margin-block-start: clamp(0rem, 4dvh, 2.75rem);
+}
+
+.space-craft-slot-2 {
+  margin-block-start: clamp(0rem, 1.5dvh, 1rem);
+}
+
+.space-craft-slot-3 {
+  margin-block-start: clamp(0rem, 5dvh, 3.25rem);
+}
+
+.space-craft-card {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  inline-size: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+  padding: clamp(1rem, 2vw, 1.35rem);
+  text-align: start;
+  font: inherit;
+  color: var(--ink-on-sky);
+  background: linear-gradient(
+    155deg,
+    rgba(10, 16, 44, 0.66) 0%,
+    rgba(5, 9, 28, 0.54) 100%
+  );
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(206, 224, 255, 0.28);
+  border-radius: 6px;
+  box-shadow:
+    0 24px 60px rgba(2, 5, 18, 0.58),
+    inset 0 1px 0 rgba(255, 241, 201, 0.14);
+  transform-style: preserve-3d;
+  transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  animation: space-float var(--float-dur, 6.8s) ease-in-out var(--float-delay, 0s) infinite;
+  will-change: transform;
+  transition: border-color 180ms ease, box-shadow 220ms ease, background-color 180ms ease;
+}
+
+.space-craft-card:hover,
+.space-craft-card:focus-visible {
+  animation-play-state: paused;
+  border-color: rgba(255, 241, 201, 0.72);
+  background: linear-gradient(
+    155deg,
+    rgba(14, 24, 62, 0.80) 0%,
+    rgba(7, 13, 38, 0.70) 100%
+  );
+  box-shadow:
+    0 28px 72px rgba(2, 6, 22, 0.74),
+    0 0 28px rgba(132, 188, 255, 0.18),
+    inset 0 1px 0 rgba(255, 241, 201, 0.34);
+}
+
+@keyframes space-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotateX(calc(var(--tilt-x) + 0.8deg)) rotateY(calc(var(--tilt-y) - 0.6deg));
+  }
+}
+
+.motion-paused .space-craft-card {
+  animation-play-state: paused;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .space-craft-card {
+    animation: none;
+    transform: none;
+  }
+}
+
+.space-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.72rem;
+}
+
+.space-card-id {
+  color: var(--accent-sun);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.space-card-cat {
+  color: var(--ink-muted-sky);
+}
+
+.space-card-status {
+  margin-inline-start: auto;
+  padding: 0.14rem 0.5rem;
+  border: 1px solid rgba(255, 241, 201, 0.36);
+  border-radius: 999px;
+  color: var(--accent-sun);
+  font-size: 0.66rem;
+}
+
+.space-preview-stage {
+  display: block;
+  inline-size: 100%;
+  border: 1px solid rgba(158, 197, 255, 0.24);
+  border-radius: 4px;
+  overflow: hidden;
+  background-color: rgba(4, 10, 30, 0.78);
+}
+
+.space-preview-stage svg,
+.project-dialog-visual svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.space-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.space-card-title {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: clamp(1.18rem, 1.02rem + 0.52vw, 1.48rem);
+  font-weight: 500;
+  line-height: 1.18;
+  color: var(--ink-on-sky);
+  text-shadow: var(--text-shadow-sky);
+}
+
+.space-card-summary {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink-muted-sky);
+}
+
+.space-card-foot {
+  margin-block-start: auto;
+  padding-block-start: 0.65rem;
+  border-block-start: 1px solid rgba(248, 250, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.72rem;
+}
+
+.space-card-count {
+  color: var(--ink-muted-sky);
+}
+
+.space-card-cta {
+  color: var(--accent-sun);
+  font-weight: 600;
+}
+
+.project-brief-dialog {
+  max-inline-size: min(94vw, 54rem);
+}
+
+.project-dialog-visual {
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  overflow: hidden;
+  background-color: #050d26;
+}
+
+.project-dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.15rem 1.5rem;
+}
+
+.project-dialog-grid h3 {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.73rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent-sun);
+  margin: 0 0 0.45rem;
+}
+
+.project-dialog-grid p,
+.project-dialog-grid li {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-on-sky);
+}
+
+.project-dialog-grid ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+@media (max-width: 52rem) {
+  .space-fleet {
+    grid-template-columns: 1fr;
+    gap: 1.35rem;
+  }
+
+  .space-craft-slot-1,
+  .space-craft-slot-2,
+  .space-craft-slot-3 {
+    margin-block-start: 0;
+  }
+
+  .project-dialog-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Open asymmetric gallery wall */
@@ -1822,7 +2030,7 @@ dialog.lightbox-dialog::backdrop {
 
 @media (max-width: 36rem) {
   .hero-stage {
-    min-block-size: calc(100dvh - 4.85rem);
+    min-block-size: calc(100dvh - 4.25rem);
     padding-block: clamp(1.25rem, 4dvh, 2.5rem) clamp(8.5rem, 22dvh, 14rem);
   }
 
