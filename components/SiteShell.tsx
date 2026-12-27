@@ -76,8 +76,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
             href="/"
             aria-label="Home, return to Dashboard"
           >
-            <span className="beacon-wave beacon-wave-1" aria-hidden="true" />
-            <span className="beacon-wave beacon-wave-2" aria-hidden="true" />
+            <span className="beacon-wave" aria-hidden="true" />
             <span className="beacon-dot" aria-hidden="true" />
           </Link>
 

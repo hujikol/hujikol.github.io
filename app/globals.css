@@ -160,7 +160,7 @@ summary:focus-visible {
   pointer-events: auto;
 }
 
-/* Top-left white heartbeat dot emitting smooth water-ripple waves */
+/* Top-left white dot emitting a single smooth water-ripple pulse every 2.6s */
 .beacon-link {
   position: relative;
   display: inline-grid;
@@ -181,7 +181,6 @@ summary:focus-visible {
   border-radius: 50%;
   background-color: #ffffff;
   box-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
-  animation: heartbeat-dot 2.4s ease-in-out infinite;
   transform-origin: center;
 }
 
@@ -194,46 +193,40 @@ summary:focus-visible {
   border: 1.25px solid rgba(255, 255, 255, 0.85);
   pointer-events: none;
   opacity: 0;
-  animation: water-ripple 2.4s cubic-bezier(0.16, 0.84, 0.26, 1) infinite;
 }
 
-.beacon-wave-2 {
-  animation-delay: 0.36s;
+@media (prefers-reduced-motion: no-preference) {
+  .beacon-dot {
+    animation: beacon-pulse 2.6s ease-out infinite;
+  }
+
+  .beacon-wave {
+    animation: water-ripple 2.6s cubic-bezier(0.16, 0.84, 0.26, 1) infinite;
+  }
 }
 
-@keyframes heartbeat-dot {
+@keyframes beacon-pulse {
   0%,
   42%,
   100% {
     transform: scale(1);
     opacity: 0.96;
   }
-  8% {
-    transform: scale(1.38);
+  14% {
+    transform: scale(1.22);
     opacity: 1;
-  }
-  16% {
-    transform: scale(0.95);
-    opacity: 0.9;
-  }
-  24% {
-    transform: scale(1.26);
-    opacity: 1;
-  }
-  34% {
-    transform: scale(1);
-    opacity: 0.96;
   }
 }
 
 @keyframes water-ripple {
   0% {
     transform: scale(1);
-    opacity: 0.78;
+    opacity: 0.72;
   }
-  70% {
-    opacity: 0.22;
+  55% {
+    opacity: 0.24;
   }
+  78%,
   100% {
     transform: scale(4.8);
     opacity: 0;
@@ -243,17 +236,6 @@ summary:focus-visible {
 .motion-paused .beacon-dot,
 .motion-paused .beacon-wave {
   animation-play-state: paused;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .beacon-dot,
-  .beacon-wave {
-    animation: none;
-  }
-
-  .beacon-wave {
-    opacity: 0;
-  }
 }
 
 .desktop-nav {
