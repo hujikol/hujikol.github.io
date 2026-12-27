@@ -657,26 +657,26 @@ const TRAIL_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     float segLen = length(vec2((uCursorUv.x - uPrevCursorUv.x) * uBoxAspect, uCursorUv.y - uPrevCursorUv.y));
     float d = capsuleDist(vUv, uPrevCursorUv, uCursorUv, uBoxAspect);
-    float brushR = 0.11 + min(segLen * 0.48, 0.06);
+    float brushR = 0.065 + min(segLen * 0.35, 0.035);
     float stroke = smoothstep(brushR, 0.0, d);
-    float breath = 0.78 + 0.22 * sin(uTime * 2.6);
-    float stamp = stroke * uHoverImagination * clamp(0.62 * breath + segLen * 8.5, 0.0, 1.0);
+    float breath = 0.80 + 0.20 * sin(uTime * 2.4);
+    float stamp = stroke * uHoverImagination * clamp(0.65 * breath + segLen * 7.5, 0.0, 1.0);
 
     if (uPaused > 0.5) {
-      float staticVal = smoothstep(0.16, 0.0, d) * uHoverImagination * 0.92;
+      float staticVal = smoothstep(0.11, 0.0, d) * uHoverImagination * 0.85;
       gl_FragColor = vec4(staticVal, 0.0, 0.0, 1.0);
       return;
     }
 
     float curl = sin(vUv.y * 15.0 + uTime * 2.0 + vUv.x * 6.5) * 0.0042
       + cos(vUv.y * 8.5 - uTime * 1.3) * 0.0022;
-    vec2 advUv = clamp(vUv - vec2(curl, 0.0105), 0.0, 1.0);
+    vec2 advUv = clamp(vUv - vec2(curl, 0.0075), 0.0, 1.0);
     float c = texture2D(uPrevTrail, advUv).r * 0.48;
     float l = texture2D(uPrevTrail, clamp(advUv + vec2(-uTexel.x * 1.85, 0.0), 0.0, 1.0)).r * 0.13;
     float r = texture2D(uPrevTrail, clamp(advUv + vec2(uTexel.x * 1.85, 0.0), 0.0, 1.0)).r * 0.13;
     float dn = texture2D(uPrevTrail, clamp(advUv + vec2(0.0, -uTexel.y * 1.85), 0.0, 1.0)).r * 0.13;
     float up = texture2D(uPrevTrail, clamp(advUv + vec2(0.0, uTexel.y * 1.85), 0.0, 1.0)).r * 0.13;
-    float decayed = max(0.0, (c + l + r + dn + up) * 0.956 - 0.0032);
+    float decayed = max(0.0, (c + l + r + dn + up) * 0.945 - 0.004);
     float outVal = clamp(max(decayed, stamp), 0.0, 1.0);
     gl_FragColor = vec4(outVal, 0.0, 0.0, 1.0);
   }
@@ -754,80 +754,111 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     if (uActive < 0.5 || uOpacity <= 0.002) discard;
     vec2 localUv = (vUv - uHeroRect.xy) / max(uHeroRect.zw, vec2(0.0001));
-    if (localUv.x < -0.18 || localUv.x > 1.18 || localUv.y < -0.20 || localUv.y > 1.62) {
+    if (localUv.x < -0.08 || localUv.x > 1.08 || localUv.y < -0.08 || localUv.y > 1.08) {
       discard;
     }
 
-    float trailVal = texture2D(uTrailTex, clamp(localUv, 0.0, 1.0)).r * boxMask(localUv);
-    vec2 dCur = (localUv - uCursorUv) * vec2(1.15, 2.2);
-    float cursorCore = exp(-dot(dCur, dCur) * 26.0) * uHoverImagination;
-    float dissolveField = clamp(cursorCore * 1.15 + trailVal * 1.28, 0.0, 1.0);
+    // Strict spatial isolation around "imagination" only (zero bleed onto "your ", " is.", or line 1).
+    float imagW = max(uImagBounds.z - uImagBounds.x, 0.10);
+    float imagH = max(uImagBounds.w - uImagBounds.y, 0.08);
+    float maskX = smoothstep(uImagBounds.x - 0.002, uImagBounds.x + 0.012, localUv.x)
+      * (1.0 - smoothstep(uImagBounds.z - 0.012, uImagBounds.z + 0.002, localUv.x));
+    float maskY = smoothstep(uImagBounds.y - 0.022, uImagBounds.y + 0.020, localUv.y)
+      * (1.0 - smoothstep(uImagBounds.w - 0.012, uImagBounds.w + 0.068, localUv.y));
+    float imagZone = maskX * maskY;
 
-    // Keep surrounding copy and "sky" razor-sharp and unwarped.
+    // Keep surrounding copy and "sky" razor-sharp, unwarped, and untinted.
     vec4 mClean = texture2D(uHeroTex, clamp(localUv, 0.0, 1.0)) * boxMask(localUv);
     float skyM = mClean.g;
     float imagOrig = mClean.b;
     float baseM = clamp(mClean.r - mClean.g - mClean.b, 0.0, 1.0);
+    float neighborM = clamp(baseM + skyM, 0.0, 1.0);
 
-    // Upward-flowing turbulence used both to erode "imagination" and sculpt aurora curtains.
-    float turbN = fbm2(localUv * vec2(15.0, 9.0) - vec2(sin(uTime * 0.55) * 0.35, uTime * 1.45));
-    float fineN = fbm2(localUv * vec2(32.0, 17.0) - vec2(0.0, uTime * 2.15));
+    // Smooth word-wide dissolve driver: 0.0 = solid text, 1.0 = 100% pure flowing aurora.
+    float p = clamp(uHoverImagination, 0.0, 1.0);
+    float easedP = p * p * (3.0 - 2.0 * p);
 
-    // True glyph dissolution: active cursor/trail region shreds letterforms upward into ionized wisps.
-    vec2 imagUv = localUv - vec2((turbN - 0.5) * 0.016, 0.006 + turbN * 0.022) * dissolveField * (1.0 - uPaused * 0.65);
-    float imagWarp = texture2D(uHeroTex, clamp(imagUv, 0.0, 1.0)).b * boxMask(imagUv);
-    float erodeThresh = dissolveField * 0.86;
-    float imagSolid = smoothstep(
-      erodeThresh * 0.78,
-      erodeThresh * 0.78 + 0.24,
-      imagOrig + (fineN - 0.44) * 0.56 * dissolveField
-    ) * imagOrig;
-    float dissolveEdge = clamp(max(imagOrig, imagWarp * dissolveField) - imagSolid, 0.0, 1.0);
+    // Organic turbulence + gentle horizontal wave seeded from cursor X inside "imagination".
+    float turbN = fbm2(vec2(localUv.x * 16.0 + sin(uTime * 0.45) * 0.25, localUv.y * 9.0 - uTime * 1.15));
+    float fineN = fbm2(vec2(localUv.x * 34.0 - cos(uTime * 0.35) * 0.2, localUv.y * 16.0 - uTime * 1.85));
+    float curX = clamp(uCursorUv.x, uImagBounds.x, uImagBounds.z);
+    float distFromCur = clamp(abs(localUv.x - curX) / imagW, 0.0, 1.0);
+    float nMix = clamp(turbN * 0.56 + fineN * 0.24 + distFromCur * 0.20, 0.0, 1.0);
 
-    // Attenuate shadow underneath dissolved letters so no dark silhouette lingers.
+    // Exact endpoint dissolution: easedP=0 keeps 100% of glyphs; easedP=1 dissolves 100% of glyphs to 0.
+    float edgeSoft = 0.22;
+    float front = mix(-edgeSoft, 1.0 + edgeSoft, easedP);
+    float glyphKeep = smoothstep(front - edgeSoft, front + edgeSoft, nMix);
+    float imagSolid = imagOrig * glyphKeep;
+
+    // Luminous ionization edge only while glyphs are dissolving (vanishes cleanly by easedP=1.0).
+    float dissolveBand = imagOrig * (1.0 - smoothstep(0.02, 0.42, glyphKeep))
+      * smoothstep(0.0, 0.28, glyphKeep + 0.02)
+      * (1.0 - smoothstep(0.78, 1.0, easedP));
+    float edgeSpark = dissolveBand * (0.7 + 0.6 * fineN);
+
+    // Drop shadow stays crisp on neighboring text, and dissolves away under "imagination".
     vec2 shUv = localUv + vec2(0.0, 0.009);
     vec4 shSample = texture2D(uHeroTex, clamp(shUv, 0.0, 1.0)) * boxMask(shUv);
     float shOther = clamp(shSample.r - shSample.b, 0.0, 1.0);
-    float shImag = shSample.b * (1.0 - dissolveField * 0.88);
+    float shImagKeep = 1.0 - smoothstep(0.08, 0.88, easedP);
+    float shImag = shSample.b * shImagKeep;
     float sh = clamp(shOther + shImag, 0.0, 1.0) * 0.72;
 
-    // Pure procedural rising polar aurora curtains (zero shifted letter samples!).
-    float imagMidX = (uImagBounds.x + uImagBounds.z) * 0.5;
-    float imagHalfW = max((uImagBounds.z - uImagBounds.x) * 0.5, 0.12);
-    float imagH = max(uImagBounds.w - uImagBounds.y, 0.08);
-    float horizDist = max(0.0, abs(localUv.x - imagMidX) - imagHalfW * 0.92);
-    float horizEnv = exp(-(horizDist * horizDist) * 28.0);
-    float relY = (localUv.y - (uImagBounds.y - 0.02)) / imagH;
-    float vertEnv = smoothstep(-0.18, 0.32, relY)
-      * exp(-max(relY - 0.38, 0.0) * 1.12)
-      * (1.0 - smoothstep(2.05, 2.85, relY));
+    // Pure procedural polar aurora ribbon with organic baseline, dancing ray spires & tapered ends.
+    float trailVal = texture2D(uTrailTex, clamp(localUv, 0.0, 1.0)).r * boxMask(localUv) * imagZone;
+    float relX = (localUv.x - uImagBounds.x) / imagW;
+    float relY = (localUv.y - uImagBounds.y) / imagH;
 
-    vec2 pDiff = (localUv - vec2(uCursorUv.x, uCursorUv.y + 0.10)) * vec2(1.4, 1.05);
-    float cursorPlume = exp(-dot(pDiff, pDiff) * 10.5) * uHoverImagination;
-    float plumeDrive = clamp(trailVal * 1.35 + cursorPlume * 1.05, 0.0, 1.0);
+    // Organic undulating S-curve baseline lifted well clear of maskY bottom so no flat edge ever shows.
+    float waveBase = 0.28 + 0.16 * sin(relX * 7.8 + uTime * 1.15 + turbN * 2.6)
+      + 0.08 * cos(relX * 13.5 - uTime * 0.85) + (turbN - 0.5) * 0.22;
+    float curtainH = 0.88 + 0.36 * sin(relX * 5.6 - uTime * 0.75 + fineN * 2.6);
+    float yLocal = (relY - waveBase) / max(curtainH, 0.45);
+    float lowerEdge = smoothstep(-0.08, 0.22, yLocal);
+    float peakMod = 1.65 + 1.05 * (0.5 + 0.5 * sin(relX * 11.0 + uTime * 0.9 + fineN * 3.8));
+    float upperFade = exp(-max(yLocal - 0.08, 0.0) * peakMod) * (1.0 - smoothstep(0.76, 1.28, relY));
 
-    float curtainWave = 0.5 + 0.5 * sin(localUv.x * 20.0 + turbN * 5.4 + uTime * 1.45);
-    float fineRays = 0.5 + 0.5 * sin(localUv.x * 64.0 - uTime * 2.1 + fineN * 4.2);
-    float streaks = mix(0.28, 1.22, curtainWave * 0.62 + fineRays * 0.38);
+    // Soft organic wavy horizontal taper so left/right edges dissolve delicately into starfield.
+    float edgeWarp = (turbN - 0.5) * 0.09;
+    float sideFade = pow(
+      smoothstep(0.0, 0.22, relX + edgeWarp) * (1.0 - smoothstep(0.78, 1.0, relX + edgeWarp)),
+      1.35
+    );
 
-    float dither = 0.80 + 0.20 * (bayer4x4(floor(vUv * uResolution)) + 0.5);
-    float nonShiftedHalo = mClean.a * dissolveField * 0.28;
-    float auroraPlume = clamp((plumeDrive * horizEnv * vertEnv * streaks * 0.92 + dissolveEdge * 0.88 + nonShiftedHalo) * dither, 0.0, 0.96);
+    float rayShift = (trailVal * 0.45 + (turbN - 0.5) * 0.35) * (1.0 - uPaused * 0.6);
+    float raysA = 0.5 + 0.5 * sin(relX * 28.0 + rayShift * 8.0 + uTime * 1.65);
+    float raysB = 0.5 + 0.5 * sin(relX * 68.0 - uTime * 2.25 + fineN * 4.5);
+    float rayDensity = mix(0.22, 1.44, pow(raysA * 0.58 + raysB * 0.42, 1.25));
 
-    // Spectrum shifts from mint-emerald dissolving edge -> cyan core -> polar violet upper wisps.
-    float specT = clamp(relY * 0.52 + (turbN - 0.5) * 0.28, 0.0, 1.35);
-    vec3 emerald = vec3(0.24, 1.0, 0.72);
-    vec3 cyan = vec3(0.14, 0.86, 1.0);
-    vec3 violet = vec3(0.60, 0.30, 0.98);
-    vec3 starCore = vec3(1.0, 0.98, 0.88);
-    vec3 aurCol = mix(emerald, cyan, smoothstep(0.10, 0.68, specT));
-    aurCol = mix(aurCol, violet, smoothstep(0.62, 1.28, specT));
-    vec3 plumeRgb = clamp(aurCol * mix(0.84, 1.22, fineN) + starCore * dissolveEdge * 0.42, 0.0, 1.0);
+    // Secondary soft inner ribbon slightly offset for depth and natural northern-lights folds.
+    float foldY = (relY - (waveBase + 0.12 - 0.14 * cos(relX * 6.4 - uTime * 0.95))) / max(curtainH * 0.9, 0.42);
+    float foldRibbon = smoothstep(-0.06, 0.20, foldY) * exp(-max(foldY - 0.10, 0.0) * 2.4) * mix(0.35, 1.15, raysB);
+
+    float dither = 0.78 + 0.22 * (bayer4x4(floor(vUv * uResolution)) + 0.5);
+    float auroraPresence = smoothstep(0.04, 0.92, easedP);
+    float curtainShape = (lowerEdge * upperFade * rayDensity + foldRibbon * 0.42) * sideFade * (0.82 + 0.32 * trailVal);
+    float softGlowHalo = mClean.a * (1.0 - smoothstep(0.65, 1.0, easedP)) * easedP * 0.38;
+    float auroraAlpha = clamp((curtainShape * auroraPresence * 0.98 + edgeSpark * 1.1 + softGlowHalo) * imagZone * dither, 0.0, 0.96);
+
+    float specT = clamp(yLocal * 0.92 + (turbN - 0.5) * 0.28, 0.0, 1.25);
+    vec3 emerald = vec3(0.20, 1.0, 0.70);
+    vec3 cyan = vec3(0.12, 0.88, 1.0);
+    vec3 violet = vec3(0.64, 0.30, 1.0);
+    vec3 starCore = vec3(1.0, 0.99, 0.90);
+    vec3 aurCol = mix(emerald, cyan, smoothstep(0.06, 0.54, specT));
+    aurCol = mix(aurCol, violet, smoothstep(0.50, 1.02, specT));
+    float baseRim = smoothstep(-0.02, 0.16, yLocal) * (1.0 - smoothstep(0.16, 0.40, yLocal));
+    vec3 auroraRgb = clamp(
+      aurCol * mix(0.90, 1.32, raysA * 0.55 + fineN * 0.45) +
+      starCore * (edgeSpark * 0.55 + baseRim * 0.28),
+      0.0,
+      1.0
+    );
 
     vec3 baseCol = vec3(0.94, 0.96, 1.0);
     vec3 skyCol = mix(vec3(0.62, 0.88, 1.0), vec3(0.98, 0.99, 1.0), clamp((localUv.y - 0.55) * 3.0, 0.0, 1.0));
-    float imagTint = clamp(dissolveField * 0.95 + (1.0 - imagSolid) * imagOrig, 0.0, 1.0);
-    vec3 imagCol = mix(vec3(0.99, 0.97, 0.92), clamp(aurCol + starCore * 0.34, 0.0, 1.0), imagTint);
+    vec3 imagCol = mix(vec3(0.99, 0.97, 0.92), clamp(aurCol + starCore * 0.28, 0.0, 1.0), smoothstep(0.15, 0.85, 1.0 - glyphKeep));
 
     float textA = clamp(baseM + skyM + imagSolid, 0.0, 1.0);
     float wSum = max(baseM + skyM + imagSolid, 0.0001);
@@ -836,15 +867,14 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
     vec3 layerCol = vec3(0.01, 0.02, 0.06);
     float layerA = sh;
 
-    // Composite solid glyphs over shadow first, then let rising aurora plasma wash over the dissolved edge.
     float midA = layerA + textA * (1.0 - layerA);
     layerCol = mix(layerCol, textCol, clamp(textA / max(midA, 0.0001), 0.0, 1.0));
     layerA = midA;
 
-    float plumeA = auroraPlume * clamp(1.0 - (baseM + skyM) * 0.88 - imagSolid * 0.45, 0.0, 1.0);
+    float plumeA = auroraAlpha * (1.0 - neighborM);
     float outA = layerA + plumeA * (1.0 - layerA);
     if (outA < 0.002) discard;
-    vec3 outRgb = mix(layerCol, plumeRgb, clamp(plumeA / max(outA, 0.0001), 0.0, 1.0));
+    vec3 outRgb = mix(layerCol, auroraRgb, clamp(plumeA / max(outA, 0.0001), 0.0, 1.0));
     gl_FragColor = vec4(outRgb, outA * uOpacity);
   }
 `;
@@ -1475,6 +1505,7 @@ export function DitherSkyCanvas() {
       const activeHero =
         isDashboardRef.current &&
         !wanderStateRef.current.active &&
+        !transRef.current.active &&
         scrollPagesCurrent < 0.72;
       if (!activeHero) {
         hoverImagTarget = 0;
@@ -1669,8 +1700,13 @@ export function DitherSkyCanvas() {
         hoverImagCurrent = hoverImagTarget;
       } else {
         cursorUvCurrent.lerp(cursorUvTarget, 0.32);
-        hoverImagCurrent += (hoverImagTarget - hoverImagCurrent) * 0.14;
+        const hRate = hoverImagTarget > hoverImagCurrent ? 3.2 : 2.8;
+        hoverImagCurrent += (hoverImagTarget - hoverImagCurrent) * (1 - Math.exp(-hRate * 0.025));
+        if (Math.abs(hoverImagTarget - hoverImagCurrent) < 0.002) {
+          hoverImagCurrent = hoverImagTarget;
+        }
       }
+      renderer.domElement.dataset.imaginationHover = hoverImagCurrent.toFixed(2);
 
       heroUniforms.uActive.value = heroActive ? 1 : 0;
       heroUniforms.uOpacity.value = tState.heroOpacityCurrent;

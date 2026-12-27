@@ -98,23 +98,14 @@ export function computeWordHoverProximity(
   localY: number,
   bounds: UvBounds,
 ): { inside: boolean; proximity: number } {
-  const padX = 0.035;
-  const padY = 0.075;
+  const padX = 0.006;
+  const padY = 0.016;
   const inside =
     localX >= bounds.minX - padX &&
     localX <= bounds.maxX + padX &&
     localY >= bounds.minY - padY &&
     localY <= bounds.maxY + padY;
-
-  const clampedX = Math.max(bounds.minX, Math.min(bounds.maxX, localX));
-  const clampedY = Math.max(bounds.minY, Math.min(bounds.maxY, localY));
-  const dx = localX - clampedX;
-  const dy = (localY - clampedY) * 1.15;
-  const dist = Math.hypot(dx, dy);
-  const radius = 0.18;
-  const t = Math.max(0, Math.min(1, 1 - dist / radius));
-  const proximity = t * t * (3 - 2 * t);
-  return { inside, proximity };
+  return { inside, proximity: inside ? 1 : 0 };
 }
 
 export function uvBoundsToClientRect(

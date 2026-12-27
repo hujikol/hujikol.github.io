@@ -187,6 +187,10 @@ test("hero-wordmark helpers compute responsive rect, UV mapping, and hover proxi
   const bounds = { minX: 0.25, minY: 0.2, maxX: 0.75, maxY: 0.45 };
   assert.equal(computeWordHoverProximity(0.5, 0.32, bounds).inside, true);
   assert.equal(computeWordHoverProximity(0.5, 0.32, bounds).proximity, 1);
+  // Neighboring words ("your ", " is.", and line 1 "sky") must not trigger the hover dissolve.
+  assert.deepEqual(computeWordHoverProximity(0.20, 0.32, bounds), { inside: false, proximity: 0 });
+  assert.deepEqual(computeWordHoverProximity(0.80, 0.32, bounds), { inside: false, proximity: 0 });
+  assert.deepEqual(computeWordHoverProximity(0.35, 0.65, bounds), { inside: false, proximity: 0 });
   assert.equal(computeWordHoverProximity(0.0, 0.95, bounds).inside, false);
   assert.equal(computeWordHoverProximity(0.0, 0.95, bounds).proximity, 0);
 
