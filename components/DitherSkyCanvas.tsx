@@ -569,13 +569,15 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     if (alive > 0.5) {
       float w0x = mod(time * 0.28 + 0.1, 1.7) - 0.35;
       float w0y = 0.36 + sin(gUv.x * 7.5 + time * 1.3) * 0.018;
-      float w0Len = exp(-pow((gUv.x - w0x) * 6.5, 2.0));
-      float w0 = exp(-pow((gUv.y - w0y) * 180.0, 2.0)) * w0Len * 0.42;
+      float dx0 = (gUv.x - w0x) * 6.5;
+      float dy0 = (gUv.y - w0y) * 180.0;
+      float w0 = exp(-dy0 * dy0) * exp(-dx0 * dx0) * 0.42;
 
       float w1x = mod(time * 0.22 + 0.82, 1.8) - 0.4;
       float w1y = 0.23 + sin(gUv.x * 9.0 - time * 1.55 + 1.8) * 0.014;
-      float w1Len = exp(-pow((gUv.x - w1x) * 5.8, 2.0));
-      float w1 = exp(-pow((gUv.y - w1y) * 190.0, 2.0)) * w1Len * 0.34;
+      float dx1 = (gUv.x - w1x) * 5.8;
+      float dy1 = (gUv.y - w1y) * 190.0;
+      float w1 = exp(-dy1 * dy1) * exp(-dx1 * dx1) * 0.34;
 
       col = mix(col, vec3(0.95, 0.99, 0.92), clamp(w0 + w1, 0.0, 0.5));
     }
@@ -718,7 +720,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 cloudDeep = vec3(0.22, 0.39, 0.72);
 
     // Three world-anchored sculpted anime cloud layers panning continuously with uCamPages.
-    float cloudEntry = mix(smoothstep(0.12, 0.36, sc), 1.0, uCloudSea) * (1.0 - spaceMix);
+    float cloudEntry = mix(smoothstep(0.12, 0.36, sc), 1.0, uCloudSea) * (1.0 - spaceMix) * (1.0 - meadowSkyMix);
     if (cloudEntry > 0.005) {
       vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30 + uWanderPan.x * 0.28, uv.y - (uCamPages + uWanderPan.y) * 0.28);
       vec4 farLayer = anchoredCloudLayer(
