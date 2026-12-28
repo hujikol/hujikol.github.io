@@ -107,3 +107,167 @@ export function computeCloudAltitudeKm(camY: number): number {
   const alt = 14.5 + (6.2 - 14.5) * t;
   return Number(alt.toFixed(1));
 }
+
+export const SKY_ALBUM_TILE = {
+  width: 2600,
+  height: 1560,
+} as const;
+
+export interface SkyAlbumCoordinate {
+  x: number;
+  y: number;
+  depth: number;
+  tiltDeg: number;
+  altKm: number;
+}
+
+export const SKY_ALBUM_COORDS: Record<string, SkyAlbumCoordinate> = {
+  "human-interest": { x: 0, y: 0, depth: 1.0, tiltDeg: -1.1, altKm: 10.6 },
+  "landscape-nature": { x: 760, y: -320, depth: 0.96, tiltDeg: 1.3, altKm: 12.1 },
+  building: { x: -780, y: -270, depth: 1.02, tiltDeg: -0.9, altKm: 11.7 },
+  experimental: { x: 640, y: 420, depth: 0.98, tiltDeg: 1.0, altKm: 8.6 },
+  "phone-photography": { x: -660, y: 410, depth: 0.95, tiltDeg: -1.2, altKm: 8.8 },
+};
+
+export function wrapDelta(delta: number, period: number): number {
+  const half = period * 0.5;
+  return ((((delta + half) % period) + period) % period) - half;
+}
+
+export function getAlbumCoordinate(
+  id: string,
+  index: number,
+): SkyAlbumCoordinate {
+  const mapped = SKY_ALBUM_COORDS[id];
+  if (mapped) {
+    return mapped;
+  }
+  const angle = index * 1.2566370614359172;
+  const rx = Math.round(Math.cos(angle) * 720);
+  const ry = Math.round(Math.sin(angle) * 380);
+  return {
+    x: rx,
+    y: ry,
+    depth: 0.96 + (index % 3) * 0.03,
+    tiltDeg: (index % 2 === 0 ? -1 : 1) * 1.0,
+    altKm: computeCloudAltitudeKm(ry),
+  };
+}
+
+export function wrapSkyOffset(
+  worldX: number,
+  worldY: number,
+  camX: number,
+  camY: number,
+): { dx: number; dy: number } {
+  return {
+    dx: wrapDelta(worldX - camX, SKY_ALBUM_TILE.width),
+    dy: wrapDelta(worldY - camY, SKY_ALBUM_TILE.height),
+  };
+}
+
+export function findNearestAlbumIndex(
+  albums: readonly { id: string }[],
+  camX: number,
+  camY: number,
+): number {
+  if (albums.length === 0) {
+    return -1;
+  }
+  let bestIdx = 0;
+  let bestDistSq = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < albums.length; i++) {
+    const coord = getAlbumCoordinate(albums[i].id, i);
+    const { dx, dy } = wrapSkyOffset(coord.x, coord.y, camX, camY);
+    const distSq = dx * dx + dy * dy;
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+export function computeInfiniteCloudAltitudeKm(camY: number): number {
+  const wrappedY = wrapDelta(camY, SKY_ALBUM_TILE.height);
+  const t = (wrappedY + SKY_ALBUM_TILE.height * 0.5) / SKY_ALBUM_TILE.height;
+  const alt = 13.8 - t * 6.4;
+  return Number(alt.toFixed(1));
+}
+
+export interface SpaceStarCoordinate {
+  x: number;
+  y: number;
+  depth: number;
+  ringRadius: number;
+}
+
+export const SPACE_WORLD_BOUNDS = {
+  minX: -920,
+  maxX: 920,
+  minY: -540,
+  maxY: 540,
+} as const;
+
+export const SPACE_PROJECT_COORDS: Record<string, SpaceStarCoordinate> = {
+  "BA-01": { x: -330, y: -115, depth: 1.0, ringRadius: 56 },
+  "BA-02": { x: 315, y: -145, depth: 1.04, ringRadius: 54 },
+  "BA-03": { x: 430, y: 235, depth: 0.96, ringRadius: 46 },
+  "BA-04": { x: -410, y: 215, depth: 0.98, ringRadius: 46 },
+};
+
+export function clampSpaceCamera(x: number, y: number): { x: number; y: number } {
+  return {
+    x: Math.max(SPACE_WORLD_BOUNDS.minX, Math.min(SPACE_WORLD_BOUNDS.maxX, x)),
+    y: Math.max(SPACE_WORLD_BOUNDS.minY, Math.min(SPACE_WORLD_BOUNDS.maxY, y)),
+  };
+}
+
+export function getProjectStarCoordinate(
+  id: string,
+  index: number,
+): SpaceStarCoordinate {
+  const mapped = SPACE_PROJECT_COORDS[id];
+  if (mapped) {
+    return mapped;
+  }
+  const angle = index * 1.5707963267948966 + 0.5;
+  return {
+    x: Math.round(Math.cos(angle) * 420),
+    y: Math.round(Math.sin(angle) * 240),
+    depth: 0.98,
+    ringRadius: 48,
+  };
+}
+
+export function findNearestProjectIndex(
+  projects: readonly { id: string }[],
+  camX: number,
+  camY: number,
+): number {
+  if (projects.length === 0) {
+    return -1;
+  }
+  let bestIdx = 0;
+  let bestDistSq = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < projects.length; i++) {
+    const coord = getProjectStarCoordinate(projects[i].id, i);
+    const dx = coord.x - camX;
+    const dy = coord.y - camY;
+    const distSq = dx * dx + dy * dy;
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+export function formatSpaceCoordinates(x: number, y: number): string {
+  const ra = ((12 + x / 160) % 24 + 24) % 24;
+  const raH = Math.floor(ra);
+  const raM = Math.floor((ra - raH) * 60);
+  const dec = Math.max(-85, Math.min(85, Math.round(-y / 14)));
+  const decSign = dec >= 0 ? "+" : "-";
+  return `RA ${String(raH).padStart(2, "0")}h ${String(raM).padStart(2, "0")}m / ${decSign}${Math.abs(dec)} deg`;
+}

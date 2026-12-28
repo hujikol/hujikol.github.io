@@ -1,4 +1,6 @@
 export const HERO_TAGLINE = "The sky isn't the limit, your imagination is.";
+export const IMAGINATION_WORD = "imagination";
+export const IMAGINATION_LETTER_COUNT = IMAGINATION_WORD.length;
 
 export interface HeroBoxRect {
   left: number;
@@ -19,6 +21,7 @@ export interface HeroWordmarkAtlas {
   width: number;
   height: number;
   imaginationBounds: UvBounds;
+  imaginationLetters: UvBounds[];
   skyBounds: UvBounds;
 }
 
@@ -106,6 +109,63 @@ export function computeWordHoverProximity(
     localY >= bounds.minY - padY &&
     localY <= bounds.maxY + padY;
   return { inside, proximity: inside ? 1 : 0 };
+}
+
+export function buildDefaultLetterBounds(wordBounds: UvBounds): UvBounds[] {
+  const span = Math.max(wordBounds.maxX - wordBounds.minX, 0.01);
+  return Array.from({ length: IMAGINATION_LETTER_COUNT }, (_, idx) => ({
+    minX: wordBounds.minX + (idx / IMAGINATION_LETTER_COUNT) * span,
+    maxX: wordBounds.minX + ((idx + 1) / IMAGINATION_LETTER_COUNT) * span,
+    minY: wordBounds.minY,
+    maxY: wordBounds.maxY,
+  }));
+}
+
+export function computeLetterHoverTargets(
+  localX: number,
+  localY: number,
+  letters: readonly UvBounds[],
+  wordBounds: UvBounds,
+): { inside: boolean; targets: number[]; activeIndex: number } {
+  const count = letters.length || IMAGINATION_LETTER_COUNT;
+  const targets = new Array<number>(count).fill(0);
+  const padX = 0.006;
+  const padY = 0.02;
+  const inside =
+    localX >= wordBounds.minX - padX &&
+    localX <= wordBounds.maxX + padX &&
+    localY >= wordBounds.minY - padY &&
+    localY <= wordBounds.maxY + padY;
+
+  if (!inside || letters.length === 0) {
+    return { inside: false, targets, activeIndex: -1 };
+  }
+
+  let bestIdx = -1;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < letters.length; i++) {
+    const b = letters[i];
+    const cx = 0.5 * (b.minX + b.maxX);
+    const hw = Math.max(0.5 * (b.maxX - b.minX), 0.009);
+    const dist = Math.abs(localX - cx);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+    // Directly hovered letter reaches 1.0; smooth narrow boundary feather blends seamlessly onto an adjacent letter only when straddling the gap.
+    const norm = dist / (hw * 1.38);
+    if (norm < 1) {
+      const t = 1 - norm;
+      const smooth = t * t * (3 - 2 * t);
+      targets[i] = Math.max(targets[i], smooth);
+    }
+  }
+
+  if (bestIdx >= 0) {
+    targets[bestIdx] = 1;
+  }
+
+  return { inside: true, targets, activeIndex: bestIdx };
 }
 
 export function uvBoundsToClientRect(
@@ -246,6 +306,8 @@ export function buildHeroWordmarkAtlas(
   glow.ctx.shadowOffsetX = 0;
   glow.ctx.shadowOffsetY = 0;
 
+  let imagLetterSpans: Array<{ minX: number; maxX: number }> = [];
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const lineW = measureLineWidth(line, baseSize);
@@ -263,6 +325,16 @@ export function buildHeroWordmarkAtlas(
         drawSegment(imag.ctx, seg.text, font, cursorX, baselineY);
         drawSegment(glow.ctx, seg.text, font, cursorX, baselineY);
         drawSegment(glow.ctx, seg.text, font, cursorX, baselineY);
+        imag.ctx.font = font;
+        imagLetterSpans = Array.from({ length: seg.text.length }, (_, k) => {
+          const x0 = cursorX + imag.ctx.measureText(seg.text.slice(0, k)).width;
+          const x1 =
+            cursorX + imag.ctx.measureText(seg.text.slice(0, k + 1)).width;
+          return {
+            minX: Math.max(0, Math.min(1, x0 / width)),
+            maxX: Math.max(0, Math.min(1, x1 / width)),
+          };
+        });
       }
       cursorX += segW;
     }
@@ -288,6 +360,15 @@ export function buildHeroWordmarkAtlas(
     maxX: 0.78,
     maxY: 0.45,
   });
+  const imaginationLetters: UvBounds[] =
+    imagLetterSpans.length === IMAGINATION_LETTER_COUNT
+      ? imagLetterSpans.map((span) => ({
+          minX: span.minX,
+          maxX: span.maxX,
+          minY: imaginationBounds.minY,
+          maxY: imaginationBounds.maxY,
+        }))
+      : buildDefaultLetterBounds(imaginationBounds);
   const skyBounds = findAlphaBounds(skyImg, width, height, {
     minX: 0.22,
     minY: 0.56,
@@ -295,5 +376,12 @@ export function buildHeroWordmarkAtlas(
     maxY: 0.84,
   });
 
-  return { data, width, height, imaginationBounds, skyBounds };
+  return {
+    data,
+    width,
+    height,
+    imaginationBounds,
+    imaginationLetters,
+    skyBounds,
+  };
 }

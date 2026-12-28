@@ -9,28 +9,44 @@ import {
   validateContactForm,
 } from "../lib/contact.ts";
 import { filterGallery, filterProjects } from "../lib/filters.ts";
-import { GALLERY_ITEMS, PROJECT_SLOTS } from "../lib/portfolio-data.ts";
+import { GALLERY_ALBUMS, GALLERY_ITEMS, PROJECT_SLOTS } from "../lib/portfolio-data.ts";
 import {
   AURORA_EASTER_EGG_CHANCE,
   resolveAuroraMode,
 } from "../lib/sky-easter-egg.ts";
 import {
+  SKY_ALBUM_TILE,
   SKY_WORLD_BOUNDS,
+  SPACE_WORLD_BOUNDS,
   clampSkyCamera,
+  clampSpaceCamera,
   computeCloudAltitudeKm,
+  computeInfiniteCloudAltitudeKm,
+  findNearestAlbumIndex,
   findNearestPhotoIndex,
+  findNearestProjectIndex,
   formatSkyCoordinates,
+  formatSpaceCoordinates,
+  getAlbumCoordinate,
   getPhotoCoordinate,
+  getProjectStarCoordinate,
+  wrapDelta,
+  wrapSkyOffset,
 } from "../lib/sky-wander.ts";
 import {
   HERO_TAGLINE,
+  IMAGINATION_LETTER_COUNT,
+  buildDefaultLetterBounds,
   clientToHeroLocalUv,
   computeHeroBoxRect,
+  computeLetterHoverTargets,
   computeWordHoverProximity,
   uvBoundsToClientRect,
 } from "../lib/hero-wordmark.ts";
 import {
   DEFAULT_DASHBOARD_PAGES,
+  PAN_START_DELAY_MS,
+  computeContentRevealDelaySec,
   computePanEnvelope,
   getRealmCamPages,
   getRealmCamPos,
@@ -58,7 +74,18 @@ test("filterProjects narrows by category and case-insensitive query", () => {
   assert.equal(empty.length, 0);
 });
 
-test("filterGallery returns matching category frames", () => {
+test("project dossiers contain zero Notion archive notes or Reference fields", () => {
+  for (const project of PROJECT_SLOTS) {
+    assert.equal("sourceNote" in project, false);
+    assert.equal("sourceUrl" in project, false);
+    assert.ok(project.sector.length > 0);
+    assert.ok(project.starCoordLabel.length > 0);
+  }
+  const serialized = JSON.stringify(PROJECT_SLOTS) + JSON.stringify(GALLERY_ITEMS);
+  assert.equal(/Imported from Notion/i.test(serialized), false);
+});
+
+test("filterGallery returns matching category frames and GALLERY_ALBUMS groups all 20 photos", () => {
   assert.equal(filterGallery(GALLERY_ITEMS, "All").length, GALLERY_ITEMS.length);
 
   const human = filterGallery(GALLERY_ITEMS, "Human Interest");
@@ -68,6 +95,14 @@ test("filterGallery returns matching category frames", () => {
   const building = filterGallery(GALLERY_ITEMS, "Building");
   assert.equal(building.length, 4);
   assert.ok(building.every((item) => item.category === "Building"));
+
+  assert.equal(GALLERY_ALBUMS.length, 5);
+  const totalInAlbums = GALLERY_ALBUMS.reduce((sum, album) => sum + album.photos.length, 0);
+  assert.equal(totalInAlbums, GALLERY_ITEMS.length);
+  for (const album of GALLERY_ALBUMS) {
+    assert.ok(album.cover && album.cover.src);
+    assert.ok(album.photos.length >= 3);
+  }
 });
 
 test("validateContactForm catches invalid inputs and passes valid brief", () => {
@@ -143,7 +178,7 @@ test("resolveAuroraMode respects query overrides and random probability threshol
   assert.equal(resolveAuroraMode("", AURORA_EASTER_EGG_CHANCE + 0.01), false);
 });
 
-test("sky-wander helpers clamp bounds, locate nearest frame, and format coordinates", () => {
+test("sky-wander helpers support infinite album wrap and deep-space star-map coordinates", () => {
   assert.deepEqual(clampSkyCamera(-5000, -5000), {
     x: SKY_WORLD_BOUNDS.minX,
     y: SKY_WORLD_BOUNDS.minY,
@@ -172,9 +207,36 @@ test("sky-wander helpers clamp bounds, locate nearest frame, and format coordina
   assert.ok(Number.isFinite(fallback.y));
   assert.ok(fallback.x >= SKY_WORLD_BOUNDS.minX && fallback.x <= SKY_WORLD_BOUNDS.maxX);
   assert.ok(fallback.y >= SKY_WORLD_BOUNDS.minY && fallback.y <= SKY_WORLD_BOUNDS.maxY);
+
+  // Infinite repeating album torus math
+  assert.equal(wrapDelta(SKY_ALBUM_TILE.width + 120, SKY_ALBUM_TILE.width), 120);
+  assert.equal(wrapDelta(-SKY_ALBUM_TILE.width - 95, SKY_ALBUM_TILE.width), -95);
+  const wrapped = wrapSkyOffset(0, 0, SKY_ALBUM_TILE.width * 3, -SKY_ALBUM_TILE.height * 2);
+  assert.equal(wrapped.dx, 0);
+  assert.equal(wrapped.dy, 0);
+  assert.equal(findNearestAlbumIndex(GALLERY_ALBUMS, SKY_ALBUM_TILE.width * 4, 0), 0);
+  const lnCoord = getAlbumCoordinate("landscape-nature", 1);
+  assert.equal(
+    findNearestAlbumIndex(
+      GALLERY_ALBUMS,
+      lnCoord.x + SKY_ALBUM_TILE.width * 2,
+      lnCoord.y - SKY_ALBUM_TILE.height * 3,
+    ),
+    1,
+  );
+  assert.ok(computeInfiniteCloudAltitudeKm(0) >= 6 && computeInfiniteCloudAltitudeKm(0) <= 15);
+
+  // Deep-space star-map helpers
+  assert.deepEqual(clampSpaceCamera(-9999, 9999), {
+    x: SPACE_WORLD_BOUNDS.minX,
+    y: SPACE_WORLD_BOUNDS.maxY,
+  });
+  const ba02 = getProjectStarCoordinate("BA-02", 1);
+  assert.equal(findNearestProjectIndex(PROJECT_SLOTS, ba02.x, ba02.y), 1);
+  assert.match(formatSpaceCoordinates(0, 0), /^RA \d{2}h \d{2}m \/ [+-]\d+ deg$/);
 });
 
-test("hero-wordmark helpers compute responsive rect, UV mapping, and hover proximity", () => {
+test("hero-wordmark helpers compute responsive rect, UV mapping, and per-letter hover targets", () => {
   assert.equal(HERO_TAGLINE, "The sky isn't the limit, your imagination is.");
 
   const desktop = computeHeroBoxRect(1440, 900, 0);
@@ -196,12 +258,30 @@ test("hero-wordmark helpers compute responsive rect, UV mapping, and hover proxi
   const bounds = { minX: 0.25, minY: 0.2, maxX: 0.75, maxY: 0.45 };
   assert.equal(computeWordHoverProximity(0.5, 0.32, bounds).inside, true);
   assert.equal(computeWordHoverProximity(0.5, 0.32, bounds).proximity, 1);
-  // Neighboring words ("your ", " is.", and line 1 "sky") must not trigger the hover dissolve.
   assert.deepEqual(computeWordHoverProximity(0.20, 0.32, bounds), { inside: false, proximity: 0 });
   assert.deepEqual(computeWordHoverProximity(0.80, 0.32, bounds), { inside: false, proximity: 0 });
   assert.deepEqual(computeWordHoverProximity(0.35, 0.65, bounds), { inside: false, proximity: 0 });
-  assert.equal(computeWordHoverProximity(0.0, 0.95, bounds).inside, false);
-  assert.equal(computeWordHoverProximity(0.0, 0.95, bounds).proximity, 0);
+
+  // Per-letter isolation on "imagination" (11 letters)
+  const letters = buildDefaultLetterBounds(bounds);
+  assert.equal(letters.length, IMAGINATION_LETTER_COUNT);
+  const midLetter = letters[5];
+  const hitMid = computeLetterHoverTargets(
+    (midLetter.minX + midLetter.maxX) * 0.5,
+    0.32,
+    letters,
+    bounds,
+  );
+  assert.equal(hitMid.inside, true);
+  assert.equal(hitMid.activeIndex, 5);
+  assert.equal(hitMid.targets[5], 1);
+  assert.equal(hitMid.targets[0], 0);
+  assert.equal(hitMid.targets[10], 0);
+
+  const miss = computeLetterHoverTargets(0.10, 0.32, letters, bounds);
+  assert.equal(miss.inside, false);
+  assert.equal(miss.activeIndex, -1);
+  assert.ok(miss.targets.every((v) => v === 0));
 
   const clientRect = uvBoundsToClientRect(bounds, desktop);
   assert.equal(clientRect.left, desktop.left + 0.25 * desktop.width);
@@ -209,12 +289,18 @@ test("hero-wordmark helpers compute responsive rect, UV mapping, and hover proxi
   assert.equal(clientRect.height, 0.25 * desktop.height);
 });
 
-test("sky-transitions helpers compute scroll-aware dynamic camera pan plans and envelope", () => {
+test("sky-transitions helpers compute scroll-aware dynamic camera pan plans, delay, and envelope", () => {
   assert.equal(resolveRouteRealm("/"), "dashboard");
   assert.equal(resolveRouteRealm("/projects/"), "space");
   assert.equal(resolveRouteRealm("/gallery.html"), "horizon");
   assert.equal(resolveRouteRealm("/contact"), "ground");
   assert.equal(resolveRouteRealm("/unknown"), "atmosphere");
+
+  assert.ok(PAN_START_DELAY_MS >= 100);
+  assert.equal(computeContentRevealDelaySec(0), 0);
+  assert.ok(computeContentRevealDelaySec(800) >= 0.22);
+  assert.ok(computeContentRevealDelaySec(1600) > computeContentRevealDelaySec(800));
+  assert.ok(computeContentRevealDelaySec(3000) <= 0.56);
 
   assert.equal(getRealmCamPos("space"), -0.38);
   assert.equal(getRealmCamPos("dashboard"), 0.0);

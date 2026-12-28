@@ -4,7 +4,7 @@ import { GalleryWall } from "@/components/GalleryWall";
 export const metadata: Metadata = {
   title: "Photo Galleries",
   description:
-    "Free-wander sky gallery floating through sculpted Bayer-dithered clouds to traverse between visual studies and template slots.",
+    "Infinite cloud-sea sky wander through curated photography albums with scrollable album views.",
 };
 
 export default function GalleryPage() {

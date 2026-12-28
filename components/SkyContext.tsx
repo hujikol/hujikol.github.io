@@ -13,12 +13,22 @@ import {
 } from "react";
 import type { SkyRouteRealm } from "@/lib/sky-transitions";
 
+export type WanderMode = "none" | "gallery" | "space";
+
 export interface SkyWanderBridge {
   active: boolean;
+  mode: WanderMode;
   camX: number;
   camY: number;
   cloudDensity: number;
   onManualMove: (() => void) | null;
+}
+
+export interface MeadowEffectBridge {
+  windBoost: number;
+  sendBurst: number;
+  planeActive: boolean;
+  planeProgress: number;
 }
 
 export interface SkyState {
@@ -34,12 +44,17 @@ export interface SkyState {
   panDistance: number;
   panDurationMs: number;
   isTransitioning: boolean;
+  navLeaving: boolean;
   wanderStateRef: MutableRefObject<SkyWanderBridge>;
+  meadowEffectRef: MutableRefObject<MeadowEffectBridge>;
   togglePaused: () => void;
   setCue: (cue: string) => void;
   setWebglFailed: (failed: boolean) => void;
   setAtmosphere: (altitudeKm: number, layerName: string) => void;
   setAuroraActive: (active: boolean) => void;
+  setNavLeaving: (leaving: boolean) => void;
+  triggerMeadowWind: (boost?: number) => void;
+  triggerContactSend: () => void;
   setTransitionState: (
     realm: SkyRouteRealm,
     dir: -1 | 0 | 1,
@@ -64,12 +79,22 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [panDistance, setPanDistance] = useState(0);
   const [panDurationMs, setPanDurationMs] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const [navLeaving, setNavLeaving] = useState(false);
+
   const wanderStateRef = useRef<SkyWanderBridge>({
     active: false,
+    mode: "none",
     camX: 0,
     camY: 0,
     cloudDensity: 0,
     onManualMove: null,
+  });
+
+  const meadowEffectRef = useRef<MeadowEffectBridge>({
+    windBoost: 0,
+    sendBurst: 0,
+    planeActive: false,
+    planeProgress: 0,
   });
 
   useEffect(() => {
@@ -89,6 +114,21 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const setAtmosphere = useCallback((nextAlt: number, nextLayer: string) => {
     setAltitudeKm((prev) => (prev === nextAlt ? prev : nextAlt));
     setLayerName((prev) => (prev === nextLayer ? prev : nextLayer));
+  }, []);
+
+  const triggerMeadowWind = useCallback((boost = 0.65) => {
+    const clamped = Math.max(0, Math.min(1.4, boost));
+    meadowEffectRef.current.windBoost = Math.max(
+      meadowEffectRef.current.windBoost,
+      clamped,
+    );
+  }, []);
+
+  const triggerContactSend = useCallback(() => {
+    meadowEffectRef.current.windBoost = 1.4;
+    meadowEffectRef.current.sendBurst = 1.0;
+    meadowEffectRef.current.planeActive = true;
+    meadowEffectRef.current.planeProgress = 0;
   }, []);
 
   const setTransitionState = useCallback(
@@ -122,12 +162,17 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       panDistance,
       panDurationMs,
       isTransitioning,
+      navLeaving,
       wanderStateRef,
+      meadowEffectRef,
       togglePaused,
       setCue,
       setWebglFailed,
       setAtmosphere,
       setAuroraActive,
+      setNavLeaving,
+      triggerMeadowWind,
+      triggerContactSend,
       setTransitionState,
     }),
     [
@@ -143,8 +188,11 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       panDistance,
       panDurationMs,
       isTransitioning,
+      navLeaving,
       togglePaused,
       setAtmosphere,
+      triggerMeadowWind,
+      triggerContactSend,
       setTransitionState,
     ],
   );

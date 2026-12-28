@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SloganShowcase } from "@/components/SloganShowcase";
 import { SkyStatusStrip } from "@/components/SkyStatusStrip";
 import { HERO_TAGLINE } from "@/lib/hero-wordmark";
-import { GALLERY_ITEMS, PROJECT_SLOTS } from "@/lib/portfolio-data";
+import { GALLERY_ALBUMS, GALLERY_ITEMS, PROJECT_SLOTS } from "@/lib/portfolio-data";
 
 export default function HomePage() {
   const realGalleryCount = GALLERY_ITEMS.filter((item) => !item.isPlaceholder).length;
@@ -38,7 +38,7 @@ export default function HomePage() {
                 <span className="dir-note">
                   {slotGalleryCount > 0
                     ? `${realGalleryCount} photographs + ${slotGalleryCount} slots`
-                    : `${realGalleryCount} photographs / 5 series`}
+                    : `${GALLERY_ALBUMS.length} albums / ${realGalleryCount} photographs`}
                 </span>
               </Link>
             </li>

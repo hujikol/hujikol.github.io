@@ -4,21 +4,12 @@ import { ContactForm } from "@/components/ContactForm";
 export const metadata: Metadata = {
   title: "Let's Work Together",
   description:
-    "Direct email links and a validated inquiry brief builder to contact Nicholas Nanda.",
+    "Direct channels and a playful client-side inquiry composer over the open meadow.",
 };
 
 export default function ContactPage() {
   return (
-    <div className="route-section">
-      <section className="page-header-open">
-        <p className="eyebrow">Contact / Earth Ground</p>
-        <h1>Let&apos;s work together</h1>
-        <p className="lead">
-          Reach out directly by email or assemble a quick project or role brief
-          below. Every link and form control works client-side with zero
-          tracking.
-        </p>
-      </section>
+    <div className="route-section contact-meadow-route">
       <ContactForm />
     </div>
   );

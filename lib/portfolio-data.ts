@@ -62,8 +62,9 @@ export interface ProjectSlot {
   title: string;
   role: string;
   status: string;
-  sourceUrl?: string;
-  sourceNote?: string;
+  sector: string;
+  starCoordLabel: string;
+  starTone: "gold" | "cyan" | "violet" | "emerald";
   coverSrc?: string;
   summary: string;
   problemContext: string;
@@ -80,35 +81,35 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
     category: "Requirements & Systems",
     title: "Sunflower Land",
     role: "UIX Designer & Open-Source Contributor",
-    status: "Published case study",
-    sourceUrl: "https://hujikol.notion.site/Sunflower-Land-8091685983a844d699dd8556c0eda96c",
-    sourceNote:
-      "Imported from Notion portfolio archive. Includes accepted open-source contributions (GitHub handle: hujikol) and UI/UX concept proposals for the Polygon Web3 farming RPG.",
+    status: "Shipped Case Study",
+    sector: "SECTOR 01 / HELIOS",
+    starCoordLabel: "RA 06h 18m / +24 deg",
+    starTone: "gold",
     coverSrc: "/projects/sunflower-banner.jpg",
     summary:
-      "Product analysis, state-visibility improvements, and shipped React UI/UX contributions for Sunflower Land, an open-source Web3 RPG farming simulator reflecting supply-and-demand resource scarcity.",
+      "State-visibility analysis and merged React UI/UX improvements for an open-source Web3 farming RPG.",
     problemContext:
-      "Players managing crops, crafting queues, NFT equipment, and live auctions struggled with ambiguous system states: missing remnant counts when crafting, duplicate pond/bathtub avatars, achievement counters that kept incrementing after completion, unclear cooking progress, and redundant countdown/supply fields in the Auctioneer flow.",
+      "Players managing crafting queues, NFT items, and live auctions faced ambiguous system states: missing ingredient counts, duplicate avatar states, unbounded achievement counters, and cluttered auction timers.",
     analysisApproach:
-      "Evaluated in-game user journeys to separate actionable system states from visual noise, then split work into two tracks: shipped Contributions merged directly via GitHub pull requests (React.js + Figma prototypes) and forward-looking Vision concepts addressing information hierarchy.",
+      "Audited core player journeys to separate actionable system feedback from visual noise, splitting delivery into merged React pull requests and forward-looking UI hierarchy proposals.",
     deliverables: [
-      "Item remnants indicator on crafting flows (PR #1238, merged)",
-      "Conditional farmer bathing state rule based on NFT ownership (PR #1396, merged)",
-      "Completed achievement label rule replacing unbounded counters (PR #1747, merged)",
-      "Building progress bar & ready-state indicator concept (adopted in PR #1759)",
-      "Bumpkin profile & XP ring iterations plus Auctioneer time/supply streamlining",
+      "Crafting item remnants indicator (PR #1238, merged)",
+      "NFT-aware farmer bathing state rule (PR #1396, merged)",
+      "Completed achievement state cap (PR #1747, merged)",
+      "Building progress bar & ready-state concept (adopted in PR #1759)",
+      "Bumpkin XP ring & Auctioneer Live/Upcoming split",
     ],
     outcome:
-      "Multiple contributions merged into production (PRs #1238, #1396, #1747, #1755, #1761 by hujikol), while cooking-progress and profile-ring proposals helped shape community PRs #1759, #1651, and #1766.",
+      "Merged five production PRs (#1238, #1396, #1747, #1755, #1761) and shaped community PRs #1759, #1651, and #1766.",
     timeframe: "Open Source Contributions",
     showcaseFrames: [
       {
         fig: "FIG. 01",
         title: "Crafting item remnants & state clarity",
         quote:
-          "Showing exact resource remnants inside crafting turns repeated inventory checks into immediate, confident player decisions.",
+          "Showing exact resource remnants inside crafting turns repeated inventory checks into immediate player decisions.",
         context:
-          "Merged UI/UX update (#1238) displaying remaining ingredients needed before crafting items, reducing player friction across supply-constrained recipes.",
+          "Merged UI update (#1238) surfacing remaining ingredients inside supply-constrained recipes.",
         dimensions: "197 x 339 PX",
         layout: "lead-left",
         boxTone: "sun",
@@ -120,9 +121,9 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         fig: "FIG. 02",
         title: "Building progress & completion states",
         quote:
-          "Subtle opacity cues break down under multitasking; explicit progress bars make active, idle, and ready states unmistakable.",
+          "Subtle opacity cues break down under multitasking; explicit progress bars make idle, active, and ready states unmistakable.",
         context:
-          "Defined consistent Idle, Crafting, and Items Ready indicators across cooking buildings, helping inform community implementation PR #1759.",
+          "Defined unified Idle, Crafting, and Items Ready indicators across cooking buildings (adopted in PR #1759).",
         dimensions: "1100 x 332 PX",
         layout: "stagger-right",
         boxTone: "cobalt",
@@ -134,9 +135,9 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         fig: "FIG. 03",
         title: "Dynamic Bumpkin profile & level ring",
         quote:
-          "Consolidating level progress and unspent skill-point alerts around one focal node removes clutter while keeping notifications unmistakable.",
+          "Consolidating level progress and unspent skill-point alerts around one focal node removes clutter while keeping cues clear.",
         context:
-          "Two-stage redesign aligning NFT avatar states, circular XP progress, and contextual exclamation alerts for unspent skill points (related PRs #1651 & #1766).",
+          "Two-stage redesign aligning NFT avatar states, circular XP progress, and unspent skill alerts (PRs #1651 & #1766).",
         dimensions: "1032 x 322 PX",
         layout: "center-solo",
         boxTone: "ice",
@@ -148,9 +149,9 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         fig: "FIG. 04",
         title: "Auctioneer: Live vs Upcoming hierarchy",
         quote:
-          "Separating active countdowns from upcoming release dates removes duplicate time and stock signals from high-urgency flows.",
+          "Separating active countdowns from upcoming release dates removes duplicate time and stock signals from urgent flows.",
         context:
-          "Proposed Live Auction view retaining only remaining supply and active countdown, paired with Upcoming view for total supply and date range.",
+          "Proposed Live Auction view keeping only active countdown and remaining supply, paired with Upcoming date ranges.",
         dimensions: "760 x 214 PX",
         layout: "lead-left",
         boxTone: "sun",
@@ -165,34 +166,34 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
     category: "Process & Discovery",
     title: "Serangkai.Co",
     role: "System Analyst, Database Designer & UIX",
-    status: "Published case study",
-    sourceUrl: "https://hujikol.notion.site/Serangkai-Co-6f7ea9cb0a95404091dc382e8d11d2ff",
-    sourceNote:
-      "Imported from Notion portfolio archive. 6-person student software house project delivering a Notary Management System across front-desk tracking and accounting.",
+    status: "Shipped Case Study",
+    sector: "SECTOR 02 / VELA",
+    starCoordLabel: "RA 11h 44m / +18 deg",
+    starTone: "cyan",
     coverSrc: "/projects/serangkai-banner.jpg",
     summary:
-      "End-to-end Notary Management System uniting front-desk order intake, document lifecycle tracking through finalized Akta deeds, and financial accounting (cash flow, payment reminders, journal, and ledger).",
+      "End-to-end Notary Management System uniting front-desk order intake, Akta deed tracking, and financial accounting.",
     problemContext:
-      "On-site research with the notary and staff uncovered six core operational risks: abandoned jobs from missing required documents, customer complaints over missing deadlines, fragmented team coordination, internal fraud via fake order entries, overwhelmed manual scheduling, and schedule drift caused by stakeholder unavailability.",
+      "On-site discovery with notary staff surfaced six operational risks: abandoned jobs from missing files, missed deadlines, fragmented handoffs, fake order entries, manual scheduling overload, and stakeholder availability drift.",
     analysisApproach:
-      "Held a merged role across a 6-person team (2 backend, 2 frontend, 1 PM, and 1 combined System Analyst / Data Engineer / UIX Designer). Translated on-site observations into structured requirements documents, normalized relational schemas in Draw.io, and a Tailwind UI-aligned design system using the Rubik typeface in Figma.",
+      "Bridged System Analysis, relational schema design, and UIX across a 6-person team, converting field notes into functional specs, normalized Draw.io data models, and a Tailwind UI design system in Figma.",
     deliverables: [
-      "On-site user research & operational risk findings (6 core bottlenecks)",
-      "Functional requirements documentation & project tracking in Notion",
-      "Relational database schema design in Draw.io",
-      "Tailwind UI-based component system, interactive modals & final UI in Figma",
+      "On-site user research & 6 operational bottleneck findings",
+      "Functional requirements & sprint documentation",
+      "Normalized relational database schema (Draw.io)",
+      "Tailwind UI component system, data-entry modals & Figma prototype",
     ],
     outcome:
-      "Delivered through a 6-month requirements, development, and testing cycle followed by 3 months of post-launch maintenance. Key lessons: book stakeholder interviews in advance, formalize change-request documents cleanly, and communicate deadlines proactively.",
+      "Delivered across a 6-month build and testing cycle plus 3 months of maintenance, replacing scattered spreadsheets with one auditable operations platform.",
     timeframe: "6 mo build + 3 mo maintenance",
     showcaseFrames: [
       {
         fig: "FIG. 01",
         title: "Design system & Tailwind UI foundation",
         quote:
-          "Standardizing colors, Rubik typography, and reusable components kept a lean 6-person team aligned from research to handoff.",
+          "Standardizing colors, Rubik typography, and reusable components kept a lean 6-person team aligned from discovery to handoff.",
         context:
-          "Tokenized color palette, icon conventions, and modular component rules derived from Tailwind UI to accelerate frontend delivery.",
+          "Tokenized color palette, icon conventions, and modular Tailwind UI component rules accelerating frontend delivery.",
         dimensions: "1100 x 932 PX",
         layout: "lead-left",
         boxTone: "cobalt",
@@ -204,9 +205,9 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         fig: "FIG. 02",
         title: "Operational modals & data-entry guards",
         quote:
-          "Structured modal workflows stop incomplete files from slipping downstream and create an auditable trail against fake order entries.",
+          "Structured modal guards stop incomplete files from slipping downstream and create an auditable trail against fake orders.",
         context:
-          "Interactive modal screens enforcing required documents, deadlines, and role ownership across front-desk and deed processing stages.",
+          "Modal workflows enforcing required documents, deadlines, and role ownership across front-desk and deed stages.",
         dimensions: "1100 x 574 PX",
         layout: "stagger-right",
         boxTone: "sun",
@@ -220,7 +221,7 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         quote:
           "Clickable prototypes validated scheduling and handoff logic with busy notary staff before engineering committed sprint capacity.",
         context:
-          "End-to-end Figma prototype linking front-desk intake, Akta document progress, payment reminders, and ledger reporting.",
+          "End-to-end Figma flow linking front-desk intake, Akta document progress, payment reminders, and ledger reporting.",
         dimensions: "1100 x 600 PX",
         layout: "center-solo",
         boxTone: "ice",
@@ -234,7 +235,7 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         quote:
           "Unifying document tracking with cash flow and journals replaced scattered spreadsheets with one shared operational view.",
         context:
-          "Delivered production UI covering front-desk job monitoring, Akta fulfillment status, and accounting modules.",
+          "Production UI covering front-desk job monitoring, Akta fulfillment status, and accounting modules.",
         dimensions: "1100 x 590 PX",
         layout: "lead-left",
         boxTone: "cobalt",
@@ -249,13 +250,16 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
     category: "UAT & Delivery",
     title: "[Draft Slot] Release Readiness & UAT Governance",
     role: "IT Business Analyst",
-    status: "Template slot",
+    status: "Template Slot",
+    sector: "SECTOR 03 / LYRA",
+    starCoordLabel: "RA 18h 36m / -12 deg",
+    starTone: "emerald",
     summary:
-      "Reusable IT BA case-study slot for user acceptance testing governance, severity triage, and production rollout readiness across business and engineering squads.",
+      "Reusable IT BA slot for scenario-based UAT governance, severity triage, and production rollout readiness.",
     problemContext:
-      "Late-stage releases stall when test coverage relies on ad-hoc checks instead of traceable acceptance criteria linked to operational risk. [Replace with the specific migration, platform launch, or compliance cycle.]",
+      "Late-stage releases stall when testing relies on ad-hoc checks instead of traceable acceptance criteria linked to operational risk. [Replace with your specific release cycle.]",
     analysisApproach:
-      "Established scenario-based UAT matrices mapped directly to functional specs, introduced explicit defect severity gates, and coordinated go/no-go checkpoints with business owners and QA.",
+      "Mapped scenario-based UAT matrices directly to functional specs with explicit defect severity gates and go/no-go checkpoints.",
     deliverables: [
       "Traceable UAT scenario & regression matrix [template]",
       "Defect severity triage & sign-off register [template]",
@@ -269,7 +273,7 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         fig: "FIG. 01",
         title: "UAT scenario traceability grid",
         quote:
-          "UAT succeeds when every business stakeholder knows exactly what pass, fail, and deferred mean before day one.",
+          "UAT succeeds when every stakeholder knows what pass, fail, and deferred mean before day one.",
         context:
           "Template showcase plate. Replace with an anonymized test matrix or release dashboard screenshot.",
         dimensions: "1200 x 800 PX",
@@ -311,13 +315,16 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
     category: "Process & Discovery",
     title: "[Draft Slot] Stakeholder Alignment & Roadmap Scoping",
     role: "IT Business Analyst",
-    status: "Template slot",
+    status: "Template Slot",
+    sector: "SECTOR 04 / ORION",
+    starCoordLabel: "RA 05h 55m / -08 deg",
+    starTone: "violet",
     summary:
-      "Reusable IT BA dossier for reconciling competing stakeholder requests, defining MVP boundaries, and sequencing multi-quarter delivery milestones.",
+      "Reusable IT BA slot for reconciling competing requests, defining MVP boundaries, and sequencing milestones.",
     problemContext:
-      "When operational teams submit parallel requests without a shared intake lens, engineering velocity fragments across low-leverage changes. [Replace with your real program or product context.]",
+      "When teams submit parallel requests without a shared intake lens, engineering velocity fragments across low-leverage changes. [Replace with your real program context.]",
     analysisApproach:
-      "Structured intake reviews around business impact, dependency chains, and delivery effort, translating qualitative stakeholder goals into a sequenced decision log and quarterly milestone plan.",
+      "Structured intake reviews around business impact, dependency chains, and delivery effort into a transparent decision log and quarterly roadmap.",
     deliverables: [
       "Stakeholder map & governance cadence [template]",
       "Scope trade-off & decision log [template]",
@@ -331,7 +338,7 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         fig: "FIG. 01",
         title: "Stakeholder dependency constellation",
         quote:
-          "A roadmap is only durable once every downstream dependency has a named owner and clear trigger.",
+          "A roadmap is durable once every downstream dependency has a named owner and clear trigger.",
         context:
           "Template showcase plate. Replace with stakeholder map or workshop synthesis board.",
         dimensions: "1200 x 800 PX",
@@ -407,7 +414,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     width: 760,
     height: 950,
     aspectClass: "portrait",
-    caption: "From the Notion Human Interest photography series.",
+    caption: "Portrait study from the Human Interest photography series.",
     isPlaceholder: false,
     meta: "JPG / 760x950 / Human Interest",
   },
@@ -678,6 +685,67 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     meta: "JPG / 760x951 / Kampoeng Ketandan",
   },
 ];
+
+export interface GalleryAlbum {
+  id: string;
+  indexLabel: string;
+  category: Exclude<GalleryCategory, "All">;
+  title: string;
+  subtitle: string;
+  cover: GalleryItem;
+  photos: GalleryItem[];
+}
+
+const ALBUM_SPECS: Array<{
+  id: string;
+  indexLabel: string;
+  category: Exclude<GalleryCategory, "All">;
+  subtitle: string;
+}> = [
+  {
+    id: "human-interest",
+    indexLabel: "ALBUM 01",
+    category: "Human Interest",
+    subtitle: "Candid street portraits, market life, and quiet human moments.",
+  },
+  {
+    id: "landscape-nature",
+    indexLabel: "ALBUM 02",
+    category: "Landscape - Nature",
+    subtitle: "Coastal tides, golden blooms, and calm outdoor light.",
+  },
+  {
+    id: "building",
+    indexLabel: "ALBUM 03",
+    category: "Building",
+    subtitle: "Architectural geometry, shadows, and clean vertical facades.",
+  },
+  {
+    id: "experimental",
+    indexLabel: "ALBUM 04",
+    category: "Experimental",
+    subtitle: "Visual essays capturing solitude, contrast, and mood.",
+  },
+  {
+    id: "phone-photography",
+    indexLabel: "ALBUM 05",
+    category: "Phone Photography",
+    subtitle: "Kampoeng Ketandan street walks captured on a pocket lens.",
+  },
+];
+
+export const GALLERY_ALBUMS: GalleryAlbum[] = ALBUM_SPECS.map((spec) => {
+  const photos = GALLERY_ITEMS.filter((item) => item.category === spec.category);
+  return {
+    id: spec.id,
+    indexLabel: spec.indexLabel,
+    category: spec.category,
+    title: spec.category,
+    subtitle: spec.subtitle,
+    cover: photos[0],
+    photos,
+  };
+}).filter((album) => album.photos.length > 0);
 
 export const CONTACT_TOPICS = [
   "Full-time role",

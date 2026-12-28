@@ -2,41 +2,70 @@
 
 import { LazyMotion, MotionConfig, domAnimation, m } from "motion/react";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { computeContentRevealDelaySec } from "@/lib/sky-transitions";
 import { useSky } from "./SkyContext";
 
 export function MotionShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { transitionDir, panDistance, panDurationMs } = useSky();
+  const {
+    transitionDir,
+    panDistance,
+    panDurationMs,
+    navLeaving,
+    setNavLeaving,
+    paused,
+    reducedMotion,
+  } = useSky();
 
-  const yOffset = Math.round(16 + Math.min(panDistance, 1.4) * 28);
-  // Camera panning UP (transitionDir > 0) shifts incoming content DOWN into view from above (-yOffset),
-  // and camera panning DOWN (transitionDir < 0) shifts incoming content UP into view from below (+yOffset).
-  const initial =
-    transitionDir > 0
+  useEffect(() => {
+    setNavLeaving(false);
+  }, [pathname, setNavLeaving]);
+
+  const staticMode = paused || reducedMotion;
+  const yOffset = staticMode
+    ? 0
+    : Math.round(14 + Math.min(panDistance, 1.5) * 20);
+
+  const initial = staticMode
+    ? { opacity: 1, y: 0 }
+    : transitionDir > 0
       ? { opacity: 0, y: -yOffset }
       : transitionDir < 0
         ? { opacity: 0, y: yOffset }
-        : { opacity: 0.94, y: 8 };
+        : { opacity: 0, y: 10 };
 
-  const duration =
-    transitionDir === 0
-      ? 0.32
-      : Math.max(0.42, Math.min(1.05, (panDurationMs || 620) / 1000 * 0.82));
+  const revealDelay = staticMode
+    ? 0
+    : transitionDir === 0
+      ? 0.08
+      : computeContentRevealDelaySec(panDurationMs);
 
-  const ease =
-    transitionDir === 0
-      ? ([0.22, 1, 0.36, 1] as const)
-      : ([0.65, 0, 0.35, 1] as const);
+  const duration = staticMode
+    ? 0.14
+    : navLeaving
+      ? 0.24
+      : transitionDir === 0
+        ? 0.48
+        : 0.68;
+
+  const animate = navLeaving
+    ? { opacity: 0, y: staticMode ? 0 : -8 }
+    : { opacity: 1, y: 0 };
 
   return (
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
         <m.div
           key={pathname}
+          className="route-motion-frame"
           initial={initial}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration, ease }}
+          animate={animate}
+          transition={{
+            duration,
+            delay: navLeaving ? 0 : revealDelay,
+            ease: [0.45, 0, 0.55, 1],
+          }}
         >
           {children}
         </m.div>

@@ -1,13 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { filterProjects } from "@/lib/filters";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  PROJECT_CATEGORIES,
   PROJECT_SLOTS,
-  type ProjectCategory,
   type ProjectShowcaseFrame,
 } from "@/lib/portfolio-data";
+import {
+  SPACE_WORLD_BOUNDS,
+  clampSpaceCamera,
+  findNearestProjectIndex,
+  formatSpaceCoordinates,
+  getProjectStarCoordinate,
+} from "@/lib/sky-wander";
 import { useSky } from "./SkyContext";
 
 let cachedDisplayTransitionSupport: boolean | undefined;
@@ -88,9 +92,6 @@ function ShowcasePlateSvg({
         <text x="278" y="120" fill="#fff1c9" fontSize="10" fontFamily="monospace">RULE ENGINE LOOP</text>
         <rect x="382" y="264" width="134" height="28" fill="#0d2940" stroke="#8ad8ff" strokeOpacity="0.65" />
         <text x="398" y="282" fill="#dff4ff" fontSize="10" fontFamily="monospace">PLAYER OUTCOME</text>
-        <text x="32" y="358" fill="#9ec5ff" fillOpacity="0.58" fontSize="10" fontFamily="monospace">
-          TEMPLATE PLATE / REPLACE WITH VERIFIED PROJECT CAPTURE
-        </text>
       </svg>
     );
   }
@@ -119,9 +120,6 @@ function ShowcasePlateSvg({
             />
           </g>
         ))}
-        <text x="38" y="402" fill="#9ec5ff" fillOpacity="0.58" fontSize="10" fontFamily="monospace">
-          TEMPLATE DECISION TABLE / REPLACE WITH SPEC ARTIFACT
-        </text>
       </svg>
     );
   }
@@ -152,9 +150,6 @@ function ShowcasePlateSvg({
             <line x1="442" y1={y} x2="518" y2={y} stroke="#fff1c9" strokeOpacity="0.35" strokeDasharray="3 5" />
           </g>
         ))}
-        <text x="44" y="340" fill="#9ec5ff" fillOpacity="0.58" fontSize="10" fontFamily="monospace">
-          TEMPLATE ACCEPTANCE MATRIX / REPLACE WITH RELEASE CAPTURE
-        </text>
       </svg>
     );
   }
@@ -177,9 +172,6 @@ function ShowcasePlateSvg({
         <text x="132" y="93" fill="#e9f2ff" fontSize="11" fontFamily="monospace">Request</text>
         <text x="272" y="188" fill="#ffe1ee" fontSize="11" fontFamily="monospace">Bottleneck</text>
         <text x="424" y="288" fill="#d9fff0" fontSize="11" fontFamily="monospace">Streamlined</text>
-        <text x="40" y="356" fill="#9ec5ff" fillOpacity="0.58" fontSize="10" fontFamily="monospace">
-          TEMPLATE SWIMLANE / REPLACE WITH SERANGKAI PROCESS MAP
-        </text>
       </svg>
     );
   }
@@ -204,9 +196,6 @@ function ShowcasePlateSvg({
         <text x="330" y="112" fill="#ebd9ff" fontSize="10" fontFamily="monospace">PRODUCT</text>
         <text x="108" y="336" fill="#d9fff0" fontSize="10" fontFamily="monospace">QA</text>
         <text x="322" y="332" fill="#fff1c9" fontSize="10" fontFamily="monospace">ENG</text>
-        <text x="38" y="402" fill="#9ec5ff" fillOpacity="0.58" fontSize="10" fontFamily="monospace">
-          TEMPLATE ALIGNMENT MAP / REPLACE WITH RACI ARTIFACT
-        </text>
       </svg>
     );
   }
@@ -222,9 +211,6 @@ function ShowcasePlateSvg({
       <text x="122" y="232" fill="#dff4ff" fontSize="11" fontFamily="monospace">MVP</text>
       <text x="272" y="206" fill="#fff1c9" fontSize="11" fontFamily="monospace">PHASE 2</text>
       <text x="434" y="186" fill="#d9fff0" fontSize="11" fontFamily="monospace">SCALE</text>
-      <text x="62" y="340" fill="#9ec5ff" fillOpacity="0.58" fontSize="10" fontFamily="monospace">
-        TEMPLATE SEQUENCING PLATE / REPLACE WITH ROADMAP CAPTURE
-      </text>
     </svg>
   );
 }
@@ -237,20 +223,138 @@ function ProjectBlueprintSvg({ id }: { id: string }) {
 }
 
 export function ProjectsBrowser() {
-  const { paused, reducedMotion } = useSky();
-  const [category, setCategory] = useState<ProjectCategory>("All");
-  const [query, setQuery] = useState("");
+  const { paused, reducedMotion, wanderStateRef, setAtmosphere, setCue } = useSky();
   const [activeId, setActiveId] = useState<string | null>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [nearestIndex, setNearestIndex] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [hudCoords, setHudCoords] = useState("RA 12h 00m / +0 deg");
 
-  const visibleProjects = filterProjects(PROJECT_SLOTS, category, query);
-  const hasActiveFilter = category !== "All" || query.trim().length > 0;
+  const stageRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const constellationRef = useRef<SVGGElement>(null);
+  const radarViewportRef = useRef<HTMLDivElement>(null);
+
+  const camRef = useRef({
+    x: 0,
+    y: 0,
+    targetX: 0,
+    targetY: 0,
+    velX: 0,
+    velY: 0,
+  });
+
+  const dragRef = useRef({
+    active: false,
+    moved: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    lastTs: 0,
+  });
+
+  const keysRef = useRef(new Set<string>());
+  const staticMode = paused || reducedMotion;
+  const staticModeRef = useRef(staticMode);
+  const activeIdRef = useRef(activeId);
+
+  const starCoords = useMemo(
+    () => PROJECT_SLOTS.map((p, idx) => getProjectStarCoordinate(p.id, idx)),
+    [],
+  );
+
+  useEffect(() => {
+    staticModeRef.current = staticMode;
+  }, [staticMode]);
+
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
+
   const activeIndex = activeId
-    ? visibleProjects.findIndex((item) => item.id === activeId)
+    ? PROJECT_SLOTS.findIndex((item) => item.id === activeId)
     : -1;
   const activeProject =
-    activeIndex >= 0 ? visibleProjects[activeIndex] ?? null : null;
-  const staticMode = paused || reducedMotion;
+    activeIndex >= 0 ? PROJECT_SLOTS[activeIndex] ?? null : null;
+
+  const syncDomPositions = useCallback(() => {
+    const cam = camRef.current;
+
+    if (constellationRef.current) {
+      constellationRef.current.style.transform = `translate3d(${(-cam.x).toFixed(1)}px, ${(-cam.y).toFixed(1)}px, 0)`;
+    }
+
+    for (let i = 0; i < PROJECT_SLOTS.length; i++) {
+      const el = nodeRefs.current[i];
+      if (!el) continue;
+      const coord = starCoords[i];
+      const sx = (coord.x - cam.x) * coord.depth;
+      const sy = (coord.y - cam.y) * coord.depth;
+      const dist = Math.hypot(sx, sy);
+      const focus = Math.max(0, Math.min(1, 1 - dist / 620));
+      const scale = (0.9 + focus * 0.14).toFixed(3);
+      el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale})`;
+      el.style.zIndex = String(Math.round(10 + focus * 20));
+      el.style.opacity = String(Math.max(0.45, Math.min(1, 1.05 - dist / 1450)).toFixed(3));
+    }
+
+    if (radarViewportRef.current) {
+      const spanX = SPACE_WORLD_BOUNDS.maxX - SPACE_WORLD_BOUNDS.minX;
+      const spanY = SPACE_WORLD_BOUNDS.maxY - SPACE_WORLD_BOUNDS.minY;
+      const px = ((cam.x - SPACE_WORLD_BOUNDS.minX) / spanX) * 100;
+      const py = ((cam.y - SPACE_WORLD_BOUNDS.minY) / spanY) * 100;
+      radarViewportRef.current.style.left = `${px.toFixed(1)}%`;
+      radarViewportRef.current.style.top = `${py.toFixed(1)}%`;
+    }
+
+    const bridge = wanderStateRef.current;
+    bridge.active = true;
+    bridge.mode = "space";
+    bridge.camX = cam.x;
+    bridge.camY = cam.y;
+    bridge.cloudDensity = 0;
+  }, [starCoords, wanderStateRef]);
+
+  const glideToStar = useCallback(
+    (index: number) => {
+      const safeIdx =
+        ((index % PROJECT_SLOTS.length) + PROJECT_SLOTS.length) %
+        PROJECT_SLOTS.length;
+      const coord = starCoords[safeIdx];
+      const clamped = clampSpaceCamera(coord.x, coord.y);
+      const cam = camRef.current;
+      cam.velX = 0;
+      cam.velY = 0;
+      cam.targetX = clamped.x;
+      cam.targetY = clamped.y;
+      if (staticModeRef.current) {
+        cam.x = clamped.x;
+        cam.y = clamped.y;
+        syncDomPositions();
+        wanderStateRef.current.onManualMove?.();
+      }
+      setNearestIndex(safeIdx);
+      setHudCoords(formatSpaceCoordinates(clamped.x, clamped.y));
+    },
+    [starCoords, syncDomPositions, wanderStateRef],
+  );
+
+  const recenterSpace = useCallback(() => {
+    const cam = camRef.current;
+    cam.velX = 0;
+    cam.velY = 0;
+    cam.targetX = 0;
+    cam.targetY = 0;
+    if (staticModeRef.current) {
+      cam.x = 0;
+      cam.y = 0;
+      syncDomPositions();
+      wanderStateRef.current.onManualMove?.();
+    }
+    setHudCoords(formatSpaceCoordinates(0, 0));
+  }, [syncDomPositions, wanderStateRef]);
 
   const resetOverlayScroll = useCallback(() => {
     const dialog = dialogRef.current;
@@ -262,6 +366,10 @@ export function ProjectsBrowser() {
 
   const openBrief = useCallback(
     (id: string) => {
+      const idx = PROJECT_SLOTS.findIndex((p) => p.id === id);
+      if (idx >= 0) {
+        glideToStar(idx);
+      }
       setActiveId(id);
       const dialog = dialogRef.current;
       if (dialog && !dialog.open) {
@@ -270,7 +378,7 @@ export function ProjectsBrowser() {
       }
       resetOverlayScroll();
     },
-    [resetOverlayScroll],
+    [glideToStar, resetOverlayScroll],
   );
 
   const closeBrief = useCallback(() => {
@@ -282,13 +390,14 @@ export function ProjectsBrowser() {
 
   const showRelative = useCallback(
     (delta: number) => {
-      if (visibleProjects.length <= 1 || activeIndex < 0) return;
+      if (PROJECT_SLOTS.length <= 1 || activeIndex < 0) return;
       const next =
-        (activeIndex + delta + visibleProjects.length) % visibleProjects.length;
-      setActiveId(visibleProjects[next].id);
+        (activeIndex + delta + PROJECT_SLOTS.length) % PROJECT_SLOTS.length;
+      glideToStar(next);
+      setActiveId(PROJECT_SLOTS[next].id);
       resetOverlayScroll();
     },
-    [activeIndex, resetOverlayScroll, visibleProjects],
+    [activeIndex, glideToStar, resetOverlayScroll],
   );
 
   const handleOverlayScroll = useCallback(
@@ -302,11 +411,149 @@ export function ProjectsBrowser() {
     [],
   );
 
+  // Activate deep-space wander bridge while mounted on /projects.
   useEffect(() => {
-    if (activeId && activeIndex < 0 && dialogRef.current?.open) {
-      void closeTopLayer(dialogRef.current);
-    }
-  }, [activeId, activeIndex]);
+    const bridge = wanderStateRef.current;
+    bridge.active = true;
+    bridge.mode = "space";
+    bridge.camX = 0;
+    bridge.camY = 0;
+    bridge.cloudDensity = 0;
+    setAtmosphere(420.0, "Deep Space");
+    setCue("Deep-space star map");
+    syncDomPositions();
+    bridge.onManualMove?.();
+
+    return () => {
+      bridge.active = false;
+      bridge.mode = "none";
+      bridge.camX = 0;
+      bridge.camY = 0;
+      bridge.cloudDensity = 0;
+      bridge.onManualMove?.();
+    };
+  }, [setAtmosphere, setCue, syncDomPositions, wanderStateRef]);
+
+  // Smooth space-drift animation loop (pauses cleanly when staticMode is active).
+  useEffect(() => {
+    let raf = 0;
+    let lastTs = performance.now();
+    let lastHudMs = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      const cam = camRef.current;
+
+      if (!activeIdRef.current) {
+        const keys = keysRef.current;
+        const speed = 560 * dt;
+        let kdx = 0;
+        let kdy = 0;
+        if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A")) kdx -= speed;
+        if (keys.has("ArrowRight") || keys.has("d") || keys.has("D")) kdx += speed;
+        if (keys.has("ArrowUp") || keys.has("w") || keys.has("W")) kdy -= speed;
+        if (keys.has("ArrowDown") || keys.has("s") || keys.has("S")) kdy += speed;
+        if (kdx !== 0 || kdy !== 0) {
+          const clamped = clampSpaceCamera(cam.targetX + kdx, cam.targetY + kdy);
+          cam.targetX = clamped.x;
+          cam.targetY = clamped.y;
+          cam.velX = 0;
+          cam.velY = 0;
+        }
+      }
+
+      if (!dragRef.current.active && (Math.abs(cam.velX) > 0.5 || Math.abs(cam.velY) > 0.5)) {
+        const clamped = clampSpaceCamera(
+          cam.targetX + cam.velX * dt,
+          cam.targetY + cam.velY * dt,
+        );
+        cam.targetX = clamped.x;
+        cam.targetY = clamped.y;
+        const damp = Math.pow(0.055, dt);
+        cam.velX *= damp;
+        cam.velY *= damp;
+      }
+
+      if (staticModeRef.current) {
+        cam.x = cam.targetX;
+        cam.y = cam.targetY;
+      } else {
+        const follow = 1 - Math.exp(-8.5 * dt);
+        cam.x += (cam.targetX - cam.x) * follow;
+        cam.y += (cam.targetY - cam.y) * follow;
+      }
+
+      syncDomPositions();
+
+      if (now - lastHudMs > 120) {
+        lastHudMs = now;
+        const near = findNearestProjectIndex(PROJECT_SLOTS, cam.x, cam.y);
+        if (near >= 0) {
+          setNearestIndex((prev) => (prev === near ? prev : near));
+        }
+        const nextCoords = formatSpaceCoordinates(cam.x, cam.y);
+        setHudCoords((prev) => (prev === nextCoords ? prev : nextCoords));
+      }
+
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [syncDomPositions]);
+
+  // Wheel panning on the star map (when dialog is closed).
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const onWheel = (event: WheelEvent) => {
+      if (activeIdRef.current) return;
+      event.preventDefault();
+      const cam = camRef.current;
+      const clamped = clampSpaceCamera(
+        cam.targetX + event.deltaX * 0.85,
+        cam.targetY + event.deltaY * 0.85,
+      );
+      cam.targetX = clamped.x;
+      cam.targetY = clamped.y;
+      cam.velX = 0;
+      cam.velY = 0;
+      if (staticModeRef.current) {
+        cam.x = clamped.x;
+        cam.y = clamped.y;
+        syncDomPositions();
+        wanderStateRef.current.onManualMove?.();
+      }
+    };
+
+    stage.addEventListener("wheel", onWheel, { passive: false });
+    return () => stage.removeEventListener("wheel", onWheel);
+  }, [syncDomPositions, wanderStateRef]);
+
+  // Keyboard panning (Arrow / WASD).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (activeIdRef.current) return;
+      if (
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "W", "A", "S", "D"].includes(
+          event.key,
+        )
+      ) {
+        keysRef.current.add(event.key);
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      keysRef.current.delete(event.key);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -326,155 +573,237 @@ export function ProjectsBrowser() {
 
     dialog.addEventListener("close", onClose);
     dialog.addEventListener("cancel", onCancel);
-
     return () => {
       dialog.removeEventListener("close", onClose);
       dialog.removeEventListener("cancel", onCancel);
     };
   }, []);
 
-  const handleCardPointerMove = (
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => {
-    if (staticMode) return;
-    const el = event.currentTarget;
-    const rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const nx = (event.clientX - rect.left) / rect.width - 0.5;
-    const ny = (event.clientY - rect.top) / rect.height - 0.5;
-    el.style.setProperty("--tilt-x", `${(-ny * 6.5).toFixed(2)}deg`);
-    el.style.setProperty("--tilt-y", `${(nx * 7.5).toFixed(2)}deg`);
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || activeIdRef.current) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest(".space-hud, .space-dock, .space-radar")) return;
+    dragRef.current = {
+      active: true,
+      moved: false,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      lastTs: performance.now(),
+    };
+    camRef.current.velX = 0;
+    camRef.current.velY = 0;
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  const handleCardPointerLeave = (
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => {
-    event.currentTarget.style.setProperty("--tilt-x", "0deg");
-    event.currentTarget.style.setProperty("--tilt-y", "0deg");
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag.active || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.lastX;
+    const dy = event.clientY - drag.lastY;
+    if (
+      !drag.moved &&
+      Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6
+    ) {
+      drag.moved = true;
+    }
+    const now = performance.now();
+    const dt = Math.max(0.008, (now - drag.lastTs) / 1000);
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
+    drag.lastTs = now;
+
+    const cam = camRef.current;
+    const clamped = clampSpaceCamera(cam.targetX - dx, cam.targetY - dy);
+    cam.targetX = clamped.x;
+    cam.targetY = clamped.y;
+    if (!staticModeRef.current) {
+      cam.velX = (-dx / dt) * 0.42;
+      cam.velY = (-dy / dt) * 0.42;
+    } else {
+      cam.x = clamped.x;
+      cam.y = clamped.y;
+      syncDomPositions();
+      wanderStateRef.current.onManualMove?.();
+    }
   };
 
-  const resetFilters = () => {
-    setCategory("All");
-    setQuery("");
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag.active || drag.pointerId !== event.pointerId) return;
+    drag.active = false;
+    setDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
   };
+
+  const constellationLines = useMemo(() => {
+    const pairs: Array<[number, number]> = [];
+    for (let i = 0; i < starCoords.length; i++) {
+      pairs.push([i, (i + 1) % starCoords.length]);
+    }
+    return pairs;
+  }, [starCoords]);
 
   return (
-    <div className="projects-browser">
-      <div className="projects-toolbar">
-        <div
-          className="filter-group"
-          role="group"
-          aria-label="Filter projects by discipline"
-        >
-          {PROJECT_CATEGORIES.map((item) => {
-            const active = category === item;
-            return (
-              <button
-                key={item}
-                type="button"
-                className={active ? "filter-btn filter-btn-active" : "filter-btn"}
-                aria-pressed={active}
-                onClick={() => setCategory(item)}
-              >
-                {item}
-              </button>
-            );
-          })}
+    <section
+      ref={stageRef}
+      className={
+        dragging ? "space-map-stage space-map-dragging" : "space-map-stage"
+      }
+      aria-label="Interactive deep-space case-study star map"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+    >
+      <div className="space-hud space-hud-top">
+        <div className="space-hud-title">
+          <p className="eyebrow">All Projects / Deep Space Chart</p>
+          <h1>Star-map case studies</h1>
+          <p className="space-hud-hint">
+            Drag or scroll across the galaxy. Click any star coordinate to explore its dossier.
+          </p>
         </div>
-
-        <search className="search-wrap">
-          <label htmlFor="project-search" className="visually-hidden">
-            Search project dossiers
-          </label>
-          <input
-            id="project-search"
-            type="search"
-            className="search-input"
-            value={query}
-            placeholder="Search by title, code, or deliverable"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          {query.trim().length > 0 ? (
-            <button
-              type="button"
-              className="btn-clear"
-              onClick={() => setQuery("")}
-            >
-              Clear
-            </button>
-          ) : null}
-        </search>
       </div>
 
-      <p className="results-meta" role="status" aria-live="polite">
-        Showing {visibleProjects.length} of {PROJECT_SLOTS.length} dossiers
-        {category !== "All" ? ` in ${category}` : ""}
-        {query.trim() ? ` matching "${query.trim()}"` : ""}.
-      </p>
+      {/* Subtle astronomical constellation sightlines anchored to star coordinates */}
+      <svg className="space-constellation-svg" aria-hidden="true">
+        <g ref={constellationRef} className="space-constellation-group">
+          {constellationLines.map(([aIdx, bIdx]) => {
+            const a = starCoords[aIdx];
+            const b = starCoords[bIdx];
+            return (
+              <line
+                key={`${aIdx}-${bIdx}`}
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                className="space-constellation-line"
+              />
+            );
+          })}
+          <circle cx="0" cy="0" r="190" className="space-orbit-guide" />
+          <circle cx="0" cy="0" r="410" className="space-orbit-guide" />
+        </g>
+      </svg>
 
-      {visibleProjects.length === 0 ? (
-        <div className="empty-state">
-          <h2>No project dossiers match this filter</h2>
-          <p>
-            No entries matched{" "}
-            {query.trim() ? <strong>&ldquo;{query.trim()}&rdquo;</strong> : "your search"}
-            {category !== "All" ? ` under ${category}` : ""}. Adjust the search
-            text or reset all filters to inspect every dossier.
-          </p>
-          {hasActiveFilter ? (
-            <button type="button" className="btn btn-primary" onClick={resetFilters}>
-              Reset filters
-            </button>
-          ) : null}
-        </div>
-      ) : (
-        <ol className="space-fleet">
-          {visibleProjects.map((project, idx) => (
-            <li
+      {/* Interactive star / distant-galaxy project nodes */}
+      <div className="space-star-field">
+        {PROJECT_SLOTS.map((project, idx) => {
+          const coord = starCoords[idx];
+          const isNearest = nearestIndex === idx;
+          return (
+            <button
               key={project.id}
-              className={`space-craft-item space-craft-slot-${idx % 4}`}
+              ref={(el) => {
+                nodeRefs.current[idx] = el;
+              }}
+              type="button"
+              className={`space-star-node space-star-tone-${project.starTone}${isNearest ? " is-nearest" : ""}`}
               style={
                 {
-                  "--float-delay": `${(-idx * 1.45).toFixed(2)}s`,
-                  "--float-dur": `${(6.4 + (idx % 3) * 1.1).toFixed(1)}s`,
+                  "--star-ring": `${coord.ringRadius}px`,
+                  "--star-delay": `${(-idx * 1.1).toFixed(2)}s`,
                 } as React.CSSProperties
               }
+              aria-label={`Explore ${project.id}: ${project.title} at ${project.sector}`}
+              onClick={() => {
+                if (dragRef.current.moved) return;
+                openBrief(project.id);
+              }}
             >
-              <button
-                type="button"
-                className="space-craft-card"
-                aria-label={`Inspect ${project.id}: ${project.title}`}
-                onPointerMove={handleCardPointerMove}
-                onPointerLeave={handleCardPointerLeave}
-                onClick={() => openBrief(project.id)}
-              >
-                <span className="space-card-head">
-                  <span className="space-card-id">{project.id}</span>
-                  <span className="space-card-cat">{project.category}</span>
-                  <span className="space-card-status">{project.status}</span>
-                </span>
+              <span className="space-star-visual" aria-hidden="true">
+                <span className="space-star-orbit" />
+                <span className="space-star-halo" />
+                <span className="space-star-spikes" />
+                <span className="space-star-core" />
+              </span>
 
-                <span className="space-preview-stage">
-                  <ProjectBlueprintSvg id={project.id} />
+              <span className="space-star-callout">
+                <span className="space-star-sector">
+                  {project.id} · {project.sector}
                 </span>
-
-                <span className="space-card-body">
-                  <span className="space-card-title">{project.title}</span>
-                  <span className="space-card-summary">{project.summary}</span>
-                </span>
-
-                <span className="space-card-foot">
-                  <span className="space-card-count">
-                    {project.showcaseFrames.length} figures / {project.timeframe}
+                <span className="space-star-title">{project.title}</span>
+                <span className="space-star-role">{project.category}</span>
+                {project.coverSrc ? (
+                  <span className="space-star-thumb-wrap">
+                    <img
+                      src={project.coverSrc}
+                      alt=""
+                      className="space-star-thumb"
+                      draggable={false}
+                    />
                   </span>
-                  <span className="space-card-cta">Open case study</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
+                ) : null}
+                <span className="space-star-cta">Click to explore</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
+      {/* Bottom star coordinate dock + mini space radar */}
+      <div className="space-hud space-hud-bottom">
+        <div className="space-dock" role="navigation" aria-label="Jump to project star">
+          {PROJECT_SLOTS.map((project, idx) => (
+            <button
+              key={project.id}
+              type="button"
+              className={
+                nearestIndex === idx
+                  ? "space-dock-btn space-dock-btn-active"
+                  : "space-dock-btn"
+              }
+              onClick={() => glideToStar(idx)}
+              onDoubleClick={() => openBrief(project.id)}
+            >
+              <span className={`space-dock-dot space-star-tone-${project.starTone}`} aria-hidden="true" />
+              <span>{project.id}</span>
+              <span className="space-dock-label">{project.title.replace("[Draft Slot] ", "")}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className="space-dock-btn space-dock-reset"
+            onClick={recenterSpace}
+          >
+            Center
+          </button>
+        </div>
+
+        <div className="space-radar" aria-hidden="true">
+          <div className="space-radar-grid">
+            {PROJECT_SLOTS.map((project, idx) => {
+              const coord = starCoords[idx];
+              const spanX = SPACE_WORLD_BOUNDS.maxX - SPACE_WORLD_BOUNDS.minX;
+              const spanY = SPACE_WORLD_BOUNDS.maxY - SPACE_WORLD_BOUNDS.minY;
+              const left = ((coord.x - SPACE_WORLD_BOUNDS.minX) / spanX) * 100;
+              const top = ((coord.y - SPACE_WORLD_BOUNDS.minY) / spanY) * 100;
+              return (
+                <span
+                  key={project.id}
+                  className={
+                    nearestIndex === idx
+                      ? `space-radar-star is-active space-star-tone-${project.starTone}`
+                      : `space-radar-star space-star-tone-${project.starTone}`
+                  }
+                  style={{ left: `${left.toFixed(1)}%`, top: `${top.toFixed(1)}%` }}
+                />
+              );
+            })}
+            <div ref={radarViewportRef} className="space-radar-viewport" />
+          </div>
+          <span className="space-radar-readout">{hudCoords}</span>
+        </div>
+      </div>
+
+      {/* Streamlined case-study overlay with unobstructed editorial quotes */}
       <dialog
         ref={dialogRef}
         className="project-overlay-dialog"
@@ -487,24 +816,22 @@ export function ProjectsBrowser() {
             <header className="overlay-topbar">
               <div className="overlay-topbar-inner">
                 <p className="overlay-crumb">
-                  {activeProject.id} / {activeProject.title}
+                  {activeProject.id} / {activeProject.sector} / {activeProject.title}
                 </p>
                 <div className="overlay-topbar-actions">
                   <button
                     type="button"
                     className="btn-inline"
-                    disabled={visibleProjects.length <= 1}
                     onClick={() => showRelative(-1)}
                   >
-                    Prev
+                    Prev star
                   </button>
                   <button
                     type="button"
                     className="btn-inline"
-                    disabled={visibleProjects.length <= 1}
                     onClick={() => showRelative(1)}
                   >
-                    Next
+                    Next star
                   </button>
                   <button type="button" className="btn-inline" onClick={closeBrief}>
                     Close
@@ -518,7 +845,7 @@ export function ProjectsBrowser() {
               <section className="overlay-hero-grid" aria-label="Case study overview">
                 <div className="overlay-hero-meta">
                   <p className="overlay-kicker">
-                    {activeProject.id} / {activeProject.category}
+                    {activeProject.sector} · {activeProject.starCoordLabel}
                   </p>
                   <h2 id="project-dialog-title" className="overlay-title">
                     {activeProject.title}
@@ -535,28 +862,9 @@ export function ProjectsBrowser() {
                       <dd>{activeProject.category}</dd>
                     </div>
                     <div>
-                      <dt>Status</dt>
-                      <dd>{activeProject.status}</dd>
-                    </div>
-                    <div>
-                      <dt>Timeframe</dt>
+                      <dt>Timeline</dt>
                       <dd>{activeProject.timeframe}</dd>
                     </div>
-                    {activeProject.sourceUrl ? (
-                      <div>
-                        <dt>Reference</dt>
-                        <dd>
-                          <a
-                            href={activeProject.sourceUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="overlay-ext-link"
-                          >
-                            {activeProject.sourceUrl.replace(/^https?:\/\//, "")}
-                          </a>
-                        </dd>
-                      </div>
-                    ) : null}
                   </dl>
                 </div>
 
@@ -573,32 +881,25 @@ export function ProjectsBrowser() {
                     )}
                   </div>
                   <figcaption className="editorial-caption">
-                    <span>FIG. 00 / {activeProject.coverSrc ? "PROJECT BANNER" : "COVER DOSSIER PLATE"}</span>
+                    <span>FIG. 00 / OVERVIEW</span>
                     <span>{activeProject.status.toUpperCase()}</span>
                   </figcaption>
                 </figure>
               </section>
 
-              {activeProject.sourceNote ? (
-                <p className="overlay-source-note">{activeProject.sourceNote}</p>
-              ) : null}
-
-              <section className="overlay-brief-section" aria-label="Business analysis breakdown">
+              <section className="overlay-brief-section" aria-label="Business analysis summary">
                 <div className="overlay-section-rule">
-                  <span>(01) Analysis Dossier</span>
-                  <span>Scroll to deepen backdrop contrast</span>
+                  <span>(01) BA Summary</span>
+                  <span>{activeProject.category}</span>
                 </div>
-                <div className="overlay-brief-grid">
+                <div className="overlay-brief-grid overlay-brief-grid-3">
                   <div>
-                    <h3>01 / Problem Framing</h3>
+                    <h3>01 / Challenge</h3>
                     <p>{activeProject.problemContext}</p>
                   </div>
                   <div>
-                    <h3>02 / Analysis &amp; Specification</h3>
+                    <h3>02 / Approach &amp; Deliverables</h3>
                     <p>{activeProject.analysisApproach}</p>
-                  </div>
-                  <div>
-                    <h3>03 / Deliverables</h3>
                     <ul>
                       {activeProject.deliverables.map((line) => (
                         <li key={line}>{line}</li>
@@ -606,16 +907,18 @@ export function ProjectsBrowser() {
                     </ul>
                   </div>
                   <div>
-                    <h3>04 / Outcome &amp; Readiness</h3>
+                    <h3>03 / Outcome</h3>
                     <p>{activeProject.outcome}</p>
                   </div>
                 </div>
               </section>
 
-              <section className="overlay-showcase-section" aria-label="Editorial visual showcase">
+              <section className="overlay-showcase-section" aria-label="Visual showcase">
                 <div className="overlay-section-rule">
-                  <span>(02) Showcase · {String(activeProject.showcaseFrames.length).padStart(2, "0")} Figures</span>
-                  <span>Asymmetric editorial plates</span>
+                  <span>
+                    (02) Showcase · {String(activeProject.showcaseFrames.length).padStart(2, "0")} Figures
+                  </span>
+                  <span>Annotated plates</span>
                 </div>
 
                 <div className="editorial-showcase-grid">
@@ -658,27 +961,25 @@ export function ProjectsBrowser() {
 
               <footer className="overlay-footer">
                 <span>
-                  Dossier {activeIndex + 1} of {visibleProjects.length}
+                  Star {activeIndex + 1} of {PROJECT_SLOTS.length}
                 </span>
                 <div className="overlay-footer-nav">
                   <button
                     type="button"
                     className="btn-inline"
-                    disabled={visibleProjects.length <= 1}
                     onClick={() => showRelative(-1)}
                   >
-                    Previous dossier
+                    Previous star
                   </button>
                   <button
                     type="button"
                     className="btn-inline"
-                    disabled={visibleProjects.length <= 1}
                     onClick={() => showRelative(1)}
                   >
-                    Next dossier
+                    Next star
                   </button>
                   <button type="button" className="btn-inline" onClick={closeBrief}>
-                    Close overlay
+                    Return to star map
                   </button>
                 </div>
               </footer>
@@ -686,6 +987,6 @@ export function ProjectsBrowser() {
           </div>
         ) : null}
       </dialog>
-    </div>
+    </section>
   );
 }

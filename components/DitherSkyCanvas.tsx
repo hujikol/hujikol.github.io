@@ -4,16 +4,19 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import {
+  IMAGINATION_LETTER_COUNT,
+  buildDefaultLetterBounds,
   buildHeroWordmarkAtlas,
   clientToHeroLocalUv,
   computeHeroBoxRect,
-  computeWordHoverProximity,
+  computeLetterHoverTargets,
   uvBoundsToClientRect,
   type UvBounds,
 } from "@/lib/hero-wordmark";
 import { resolveAuroraMode } from "@/lib/sky-easter-egg";
 import {
   DEFAULT_DASHBOARD_PAGES,
+  PAN_START_DELAY_MS,
   computePanEnvelope,
   getRealmCamPages,
   getRealmCamPos,
@@ -57,6 +60,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform float uCamPages;
   uniform float uHorizonTarget;
   uniform float uPaused;
+  uniform float uWindBoost;
   uniform vec2 uPointer;
 
   float hash21(vec2 p) {
@@ -297,10 +301,10 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   }
 
   // Deep outer space galaxy band, off-center spiral galaxy, layered nebulas, and 3-tier stars.
-  vec3 deepSpaceLayer(vec2 rawUv, float aspect, float deepPanY, vec2 parallax, float time) {
+  vec3 deepSpaceLayer(vec2 rawUv, float aspect, float deepPanY, vec2 parallax, vec2 wanderPan, float time) {
     vec2 uv = rawUv;
     vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
-    vec2 sp = p + parallax * 0.22 - vec2(0.0, deepPanY);
+    vec2 sp = p + parallax * 0.22 + vec2(wanderPan.x * 0.26, -wanderPan.y * 0.26 - deepPanY);
 
     // Rich cosmic obsidian-indigo void.
     vec3 col = mix(vec3(0.008, 0.009, 0.032), vec3(0.003, 0.005, 0.016), smoothstep(0.0, 0.95, length(p * vec2(0.8, 1.15))));
@@ -350,12 +354,12 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       col += vec3(1.0, 0.94, 0.82) * gCore * 0.92;
     }
 
-    // Center quiet vignette so translucent flying project cards stay readable.
+    // Center quiet vignette so star-map labels and galaxy beacons stay readable.
     float cardQuiet = exp(-dot(p * vec2(0.75, 1.05), p * vec2(0.75, 1.05)) * 2.8);
-    col *= mix(1.0, 0.72, cardQuiet);
+    col *= mix(1.0, 0.78, cardQuiet);
 
     // 3-tier twinkling starfield + dense dust along the Milky Way band.
-    vec2 sCoord = vec2(uv.x * aspect + parallax.x * 0.32, uv.y - deepPanY * 0.36);
+    vec2 sCoord = vec2(uv.x * aspect + parallax.x * 0.32 + wanderPan.x * 0.48, uv.y - deepPanY * 0.36 - wanderPan.y * 0.48);
     col += starfieldLayer(sCoord * 1.05, time, 1.0) * 0.95;
 
     vec2 gDust = sCoord * 108.0;
@@ -511,12 +515,13 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     // 4. Small iconic lone tree perched cleanly on the central crest (matching reference scale)
     vec2 tRel = vec2((gUv.x - treeBase.x) * aspect, gUv.y - treeBase.y);
     if (abs(tRel.x) < 0.06 && tRel.y > -0.008 && tRel.y < 0.085) {
-      float sway = alive * (sin(time * 1.9) * 0.0012);
+      float gustMul = 1.0 + uWindBoost * 1.45;
+      float sway = alive * (sin(time * (1.9 + uWindBoost * 1.1)) * 0.0012 * gustMul + uWindBoost * 0.0018);
       float dTrunk = segDist(tRel, vec2(0.0, -0.002), vec2(0.001 + sway, 0.028));
       float trunkMask = 1.0 - smoothstep(0.0024, 0.0038, dTrunk);
       col = mix(col, vec3(0.16, 0.11, 0.07), trunkMask);
 
-      float dCan = smallTreeCanopy(tRel, time, alive);
+      float dCan = smallTreeCanopy(tRel - vec2(uWindBoost * 0.0022 * alive, 0.0), time, alive);
       if (dCan > 0.12) {
         float dCanLit = smallTreeCanopy(tRel + vec2(-0.005, -0.006), time, alive);
         float cAlpha = smoothstep(0.12, 0.24, dCan);
@@ -549,21 +554,23 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     float windVis = smoothstep(0.25, 0.95, panT);
     if (windVis > 0.01) {
       float slopeY = -0.22;
+      float boostSpeed = 1.0 + uWindBoost * 0.65;
+      float boostLen = 1.0 + uWindBoost * 0.42;
       for (int k = 0; k < 5; k++) {
         float fk = float(k);
-        float speed = 0.22 + mod(fk, 3.0) * 0.055;
+        float speed = (0.22 + mod(fk, 3.0) * 0.055) * boostSpeed;
         float period = 1.55 + mod(fk, 2.0) * 0.35;
         float headX = mod(time * speed * alive + fk * 0.37, period) - 0.28;
         float baseY = 0.48 + mod(fk * 0.13, 0.36);
         float relX = gUv.x - headX;
-        float streakLen = 0.16 + mod(fk, 3.0) * 0.06;
+        float streakLen = (0.16 + mod(fk, 3.0) * 0.06) * boostLen;
         float inSpan = step(-streakLen, relX) * step(relX, 0.0);
         float taper = smoothstep(-streakLen, -streakLen * 0.65, relX) * smoothstep(0.0, -0.025, relX);
-        float curveY = baseY + relX * slopeY + sin(gUv.x * 16.0 - time * 1.4 * alive + fk * 2.1) * 0.008;
+        float curveY = baseY + relX * slopeY + sin(gUv.x * 16.0 - time * 1.4 * alive + fk * 2.1) * (0.008 + uWindBoost * 0.004);
         float dy = abs(gUv.y - curveY);
-        // Hard razor-thin crisp white streak.
-        float line = (1.0 - smoothstep(0.0009, 0.0019, dy)) * inSpan * taper;
-        col = mix(col, vec3(0.98, 0.99, 1.0), line * 0.88 * windVis);
+        // Hard razor-thin crisp white streak, brighter during interactive breeze bursts.
+        float line = (1.0 - smoothstep(0.0009, 0.0019 + uWindBoost * 0.0005, dy)) * inSpan * taper;
+        col = mix(col, vec3(0.99, 0.995, 1.0), line * clamp(0.88 + uWindBoost * 0.12, 0.0, 1.0) * windVis);
       }
     }
 
@@ -794,7 +801,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     // Deep space galaxy & cosmic nebulas pan smoothly downward from above the hero limb into /projects.
     if (spaceMix > 0.005) {
       float deepPanY = (camPos + 0.38) * 1.25;
-      vec3 deepSpace = deepSpaceLayer(uv, uAspect, deepPanY, parallax, uTime);
+      vec3 deepSpace = deepSpaceLayer(uv, uAspect, deepPanY, parallax, uWanderPan, uTime);
       color = mix(color, deepSpace, spaceMix);
     }
 
@@ -905,6 +912,8 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
   uniform vec4 uImagBounds;
   uniform vec2 uCursorUv;
   uniform float uHoverImagination;
+  uniform float uLetterHover[11];
+  uniform vec2 uLetterRanges[11];
   uniform float uTime;
   uniform vec2 uResolution;
   uniform float uActive;
@@ -975,10 +984,10 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
     // Strict spatial isolation around "imagination" only (zero bleed onto "your ", " is.", or line 1).
     float imagW = max(uImagBounds.z - uImagBounds.x, 0.10);
     float imagH = max(uImagBounds.w - uImagBounds.y, 0.08);
-    float maskX = smoothstep(uImagBounds.x - 0.002, uImagBounds.x + 0.012, localUv.x)
-      * (1.0 - smoothstep(uImagBounds.z - 0.012, uImagBounds.z + 0.002, localUv.x));
-    float maskY = smoothstep(uImagBounds.y - 0.022, uImagBounds.y + 0.020, localUv.y)
-      * (1.0 - smoothstep(uImagBounds.w - 0.012, uImagBounds.w + 0.068, localUv.y));
+    float maskX = smoothstep(uImagBounds.x - 0.014, uImagBounds.x + 0.006, localUv.x)
+      * (1.0 - smoothstep(uImagBounds.z - 0.006, uImagBounds.z + 0.014, localUv.x));
+    float maskY = smoothstep(uImagBounds.y - 0.024, uImagBounds.y + 0.018, localUv.y)
+      * (1.0 - smoothstep(uImagBounds.w - 0.010, uImagBounds.w + 0.072, localUv.y));
     float imagZone = maskX * maskY;
 
     // Keep surrounding copy and "sky" razor-sharp, unwarped, and untinted.
@@ -988,72 +997,83 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
     float baseM = clamp(mClean.r - mClean.g - mClean.b, 0.0, 1.0);
     float neighborM = clamp(baseM + skyM, 0.0, 1.0);
 
-    // Smooth word-wide dissolve driver: 0.0 = solid text, 1.0 = 100% pure flowing aurora.
-    float p = clamp(uHoverImagination, 0.0, 1.0);
-    float easedP = p * p * (3.0 - 2.0 * p);
-
-    // Organic turbulence + gentle horizontal wave seeded from cursor X inside "imagination".
+    // Organic turbulence driving each letter's plasma dissolution and rising aurora curtains.
     float turbN = fbm2(vec2(localUv.x * 16.0 + sin(uTime * 0.45) * 0.25, localUv.y * 9.0 - uTime * 1.15));
     float fineN = fbm2(vec2(localUv.x * 34.0 - cos(uTime * 0.35) * 0.2, localUv.y * 16.0 - uTime * 1.85));
-    float curX = clamp(uCursorUv.x, uImagBounds.x, uImagBounds.z);
-    float distFromCur = clamp(abs(localUv.x - curX) / imagW, 0.0, 1.0);
-    float nMix = clamp(turbN * 0.56 + fineN * 0.24 + distFromCur * 0.20, 0.0, 1.0);
 
-    // Exact endpoint dissolution: easedP=0 keeps 100% of glyphs; easedP=1 dissolves 100% of glyphs to 0.
+    // Per-letter localized hover field: dissolve strictly each hovered letter while aurora merges seamlessly across sweeps.
+    float localHover = 0.0;
+    float auroraField = 0.0;
+    float uxGlyph = localUv.x + (turbN - 0.5) * 0.0065;
+    float uxAur = localUv.x + (turbN - 0.5) * 0.014;
+    for (int k = 0; k < 11; k++) {
+      float h = uLetterHover[k];
+      vec2 span = uLetterRanges[k];
+      float halfW = max((span.y - span.x) * 0.5, 0.004);
+      float gFeather = min(0.006, halfW * 0.55);
+      float gMask = smoothstep(span.x - gFeather, span.x + gFeather * 0.35, uxGlyph)
+        * (1.0 - smoothstep(span.y - gFeather * 0.35, span.y + gFeather, uxGlyph));
+      localHover = max(localHover, h * gMask);
+
+      float aFeather = max(0.015, halfW * 1.25);
+      float aMask = smoothstep(span.x - aFeather, span.x + halfW * 0.28, uxAur)
+        * (1.0 - smoothstep(span.y - halfW * 0.28, span.y + aFeather, uxAur));
+      auroraField = max(auroraField, h * aMask);
+    }
+
+    float localP = clamp(localHover, 0.0, 1.0);
+    float easedP = localP * localP * (3.0 - 2.0 * localP);
+    float aurP = clamp(auroraField, 0.0, 1.0);
+    float easedAur = aurP * aurP * (3.0 - 2.0 * aurP);
+
+    float relX = (localUv.x - uImagBounds.x) / imagW;
+    float relY = (localUv.y - uImagBounds.y) / imagH;
+    float nMix = clamp(turbN * 0.60 + fineN * 0.28 + clamp(relY, 0.0, 1.0) * 0.12, 0.0, 1.0);
+
+    // Exact endpoint dissolution per letter: easedP=0 keeps 100% solid glyph; easedP=1 dissolves glyph cleanly to 0.
     float edgeSoft = 0.22;
     float front = mix(-edgeSoft, 1.0 + edgeSoft, easedP);
     float glyphKeep = smoothstep(front - edgeSoft, front + edgeSoft, nMix);
     float imagSolid = imagOrig * glyphKeep;
 
-    // Luminous ionization edge only while glyphs are dissolving (vanishes cleanly by easedP=1.0).
-    float dissolveBand = imagOrig * (1.0 - smoothstep(0.02, 0.42, glyphKeep))
+    // Luminous ionization rim strictly while a letter is transitioning into aurora.
+    float dissolveBand = imagOrig * (1.0 - smoothstep(0.02, 0.44, glyphKeep))
       * smoothstep(0.0, 0.28, glyphKeep + 0.02)
-      * (1.0 - smoothstep(0.78, 1.0, easedP));
-    float edgeSpark = dissolveBand * (0.7 + 0.6 * fineN);
+      * (1.0 - smoothstep(0.80, 1.0, easedP));
+    float edgeSpark = dissolveBand * (0.72 + 0.58 * fineN);
 
-    // Drop shadow stays crisp on neighboring text, and dissolves away under "imagination".
+    // Drop shadow stays crisp on neighboring text & unhovered letters, dissolving away under hovered letters.
     vec2 shUv = localUv + vec2(0.0, 0.009);
     vec4 shSample = texture2D(uHeroTex, clamp(shUv, 0.0, 1.0)) * boxMask(shUv);
     float shOther = clamp(shSample.r - shSample.b, 0.0, 1.0);
-    float shImagKeep = 1.0 - smoothstep(0.08, 0.88, easedP);
+    float shImagKeep = 1.0 - smoothstep(0.08, 0.85, easedP);
     float shImag = shSample.b * shImagKeep;
     float sh = clamp(shOther + shImag, 0.0, 1.0) * 0.72;
 
-    // Pure procedural polar aurora ribbon with organic baseline, dancing ray spires & tapered ends.
+    // Pure procedural polar aurora ribbon localized smoothly over whichever letters are currently dissolved.
     float trailVal = texture2D(uTrailTex, clamp(localUv, 0.0, 1.0)).r * boxMask(localUv) * imagZone;
-    float relX = (localUv.x - uImagBounds.x) / imagW;
-    float relY = (localUv.y - uImagBounds.y) / imagH;
 
-    // Organic undulating S-curve baseline lifted well clear of maskY bottom so no flat edge ever shows.
-    float waveBase = 0.28 + 0.16 * sin(relX * 7.8 + uTime * 1.15 + turbN * 2.6)
-      + 0.08 * cos(relX * 13.5 - uTime * 0.85) + (turbN - 0.5) * 0.22;
-    float curtainH = 0.88 + 0.36 * sin(relX * 5.6 - uTime * 0.75 + fineN * 2.6);
+    float waveBase = 0.24 + 0.15 * sin(relX * 8.4 + uTime * 1.15 + turbN * 2.6)
+      + 0.07 * cos(relX * 14.5 - uTime * 0.85) + (turbN - 0.5) * 0.20;
+    float curtainH = 0.88 + 0.34 * sin(relX * 6.0 - uTime * 0.75 + fineN * 2.6);
     float yLocal = (relY - waveBase) / max(curtainH, 0.45);
     float lowerEdge = smoothstep(-0.08, 0.22, yLocal);
-    float peakMod = 1.65 + 1.05 * (0.5 + 0.5 * sin(relX * 11.0 + uTime * 0.9 + fineN * 3.8));
+    float peakMod = 1.60 + 1.05 * (0.5 + 0.5 * sin(relX * 11.8 + uTime * 0.9 + fineN * 3.8));
     float upperFade = exp(-max(yLocal - 0.08, 0.0) * peakMod) * (1.0 - smoothstep(0.76, 1.28, relY));
 
-    // Soft organic wavy horizontal taper so left/right edges dissolve delicately into starfield.
-    float edgeWarp = (turbN - 0.5) * 0.09;
-    float sideFade = pow(
-      smoothstep(0.0, 0.22, relX + edgeWarp) * (1.0 - smoothstep(0.78, 1.0, relX + edgeWarp)),
-      1.35
-    );
-
     float rayShift = (trailVal * 0.45 + (turbN - 0.5) * 0.35) * (1.0 - uPaused * 0.6);
-    float raysA = 0.5 + 0.5 * sin(relX * 28.0 + rayShift * 8.0 + uTime * 1.65);
-    float raysB = 0.5 + 0.5 * sin(relX * 68.0 - uTime * 2.25 + fineN * 4.5);
-    float rayDensity = mix(0.22, 1.44, pow(raysA * 0.58 + raysB * 0.42, 1.25));
+    float raysA = 0.5 + 0.5 * sin(relX * 30.0 + rayShift * 8.0 + uTime * 1.65);
+    float raysB = 0.5 + 0.5 * sin(relX * 70.0 - uTime * 2.25 + fineN * 4.5);
+    float rayDensity = mix(0.26, 1.48, pow(raysA * 0.58 + raysB * 0.42, 1.2));
 
-    // Secondary soft inner ribbon slightly offset for depth and natural northern-lights folds.
-    float foldY = (relY - (waveBase + 0.12 - 0.14 * cos(relX * 6.4 - uTime * 0.95))) / max(curtainH * 0.9, 0.42);
-    float foldRibbon = smoothstep(-0.06, 0.20, foldY) * exp(-max(foldY - 0.10, 0.0) * 2.4) * mix(0.35, 1.15, raysB);
+    float foldY = (relY - (waveBase + 0.12 - 0.14 * cos(relX * 6.8 - uTime * 0.95))) / max(curtainH * 0.9, 0.42);
+    float foldRibbon = smoothstep(-0.06, 0.20, foldY) * exp(-max(foldY - 0.10, 0.0) * 2.35) * mix(0.35, 1.15, raysB);
 
     float dither = 0.78 + 0.22 * (bayer4x4(floor(vUv * uResolution)) + 0.5);
-    float auroraPresence = smoothstep(0.04, 0.92, easedP);
-    float curtainShape = (lowerEdge * upperFade * rayDensity + foldRibbon * 0.42) * sideFade * (0.82 + 0.32 * trailVal);
-    float softGlowHalo = mClean.a * (1.0 - smoothstep(0.65, 1.0, easedP)) * easedP * 0.38;
-    float auroraAlpha = clamp((curtainShape * auroraPresence * 0.98 + edgeSpark * 1.1 + softGlowHalo) * imagZone * dither, 0.0, 0.96);
+    float auroraPresence = smoothstep(0.03, 0.88, easedAur);
+    float curtainShape = (lowerEdge * upperFade * rayDensity + foldRibbon * 0.44) * (0.86 + 0.32 * trailVal);
+    float softGlowHalo = mClean.a * (1.0 - smoothstep(0.65, 1.0, easedP)) * easedP * 0.42;
+    float auroraAlpha = clamp((curtainShape * auroraPresence * 1.02 + edgeSpark * 1.15 + softGlowHalo) * imagZone * dither, 0.0, 0.96);
 
     float specT = clamp(yLocal * 0.92 + (turbN - 0.5) * 0.28, 0.0, 1.25);
     vec3 emerald = vec3(0.20, 1.0, 0.70);
@@ -1064,8 +1084,8 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
     aurCol = mix(aurCol, violet, smoothstep(0.50, 1.02, specT));
     float baseRim = smoothstep(-0.02, 0.16, yLocal) * (1.0 - smoothstep(0.16, 0.40, yLocal));
     vec3 auroraRgb = clamp(
-      aurCol * mix(0.90, 1.32, raysA * 0.55 + fineN * 0.45) +
-      starCore * (edgeSpark * 0.55 + baseRim * 0.28),
+      aurCol * mix(0.92, 1.34, raysA * 0.55 + fineN * 0.45) +
+      starCore * (edgeSpark * 0.58 + baseRim * 0.28),
       0.0,
       1.0
     );
@@ -1176,6 +1196,29 @@ function createLeafGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+const PAPER_TRAIL_POINTS = 24;
+
+function createPaperPlaneGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  // Crisp origami paper glider pointing along +X with sunlit white upper wing & sky-tinted fold crease.
+  const vertices = new Float32Array([
+    // Upper sunlit wing
+    -0.048, 0.026, 0, 0.056, 0.0, 0, -0.036, 0.003, 0,
+    // Center shaded fuselage fold
+    -0.036, 0.003, 0, 0.056, 0.0, 0, -0.044, -0.015, 0,
+    // Lower trailing wing fin
+    -0.044, -0.015, 0, 0.056, 0.0, 0, -0.028, -0.028, 0,
+  ]);
+  const colors = new Float32Array([
+    1.0, 1.0, 0.99, 1.0, 1.0, 1.0, 0.93, 0.96, 1.0,
+    0.72, 0.84, 0.98, 0.94, 0.97, 1.0, 0.54, 0.72, 0.94,
+    0.88, 0.94, 1.0, 1.0, 1.0, 1.0, 0.82, 0.90, 0.99,
+  ]);
+  geo.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
+
 function computeScrollMetrics(): { ratio: number; pages: number } {
   const vh = Math.max(window.innerHeight, 1);
   const maxScroll = Math.max(document.documentElement.scrollHeight - vh, 0);
@@ -1275,6 +1318,7 @@ export function DitherSkyCanvas() {
     paused,
     reducedMotion,
     wanderStateRef,
+    meadowEffectRef,
     setCue,
     setWebglFailed,
     setAtmosphere,
@@ -1358,7 +1402,7 @@ export function DitherSkyCanvas() {
       setTransitionState(plan.toRealm, 0, false, 0, 0);
     } else {
       tState.active = true;
-      tState.startMs = performance.now();
+      tState.startMs = performance.now() + PAN_START_DELAY_MS;
       tState.durationMs = plan.durationMs;
       tState.dir = plan.direction;
       tState.panDistance = plan.distance;
@@ -1465,6 +1509,7 @@ export function DitherSkyCanvas() {
       uCamPages: { value: transRef.current.camPagesCurrent },
       uHorizonTarget: { value: transRef.current.horizonTargetCurrent },
       uPaused: { value: 0.0 },
+      uWindBoost: { value: 0.0 },
       uPointer: { value: new THREE.Vector2(0, 0) },
     };
 
@@ -1591,6 +1636,37 @@ export function DitherSkyCanvas() {
       };
     });
 
+    // Interactive white paper glider + slipstream trail launched when sending a brief on /contact.
+    const paperGeo = createPaperPlaneGeometry();
+    const paperMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthTest: false,
+    });
+    const paperPlaneMesh = new THREE.Mesh(paperGeo, paperMat);
+    paperPlaneMesh.scale.setScalar(1.35);
+    paperPlaneMesh.visible = false;
+    scene.add(paperPlaneMesh);
+    disposables.push(paperGeo, paperMat);
+
+    const paperTrailPositions = new Float32Array(PAPER_TRAIL_POINTS * 3);
+    const paperTrailColors = new Float32Array(PAPER_TRAIL_POINTS * 3);
+    const paperTrailGeo = new THREE.BufferGeometry();
+    paperTrailGeo.setAttribute("position", new THREE.BufferAttribute(paperTrailPositions, 3));
+    paperTrailGeo.setAttribute("color", new THREE.BufferAttribute(paperTrailColors, 3));
+    const paperTrailMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+    });
+    const paperTrailLine = new THREE.Line(paperTrailGeo, paperTrailMat);
+    paperTrailLine.visible = false;
+    scene.add(paperTrailLine);
+    disposables.push(paperTrailGeo, paperTrailMat);
+
     const postScene = new THREE.Scene();
     const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const postUniforms = {
@@ -1651,6 +1727,12 @@ export function DitherSkyCanvas() {
     heroTexture.magFilter = THREE.LinearFilter;
     heroTexture.needsUpdate = true;
 
+    const defaultImagBounds: UvBounds = { minX: 0.25, minY: 0.16, maxX: 0.78, maxY: 0.45 };
+    const defaultLetters = buildDefaultLetterBounds(defaultImagBounds);
+    const letterHoverTarget = new Float32Array(IMAGINATION_LETTER_COUNT);
+    const letterHoverCurrent = new Float32Array(IMAGINATION_LETTER_COUNT);
+    const letterRangesUniform = defaultLetters.map((b) => new THREE.Vector2(b.minX, b.maxX));
+
     const heroUniforms = {
       uHeroTex: { value: heroTexture },
       uTrailTex: { value: trailRead.texture },
@@ -1658,6 +1740,8 @@ export function DitherSkyCanvas() {
       uImagBounds: { value: new THREE.Vector4(0.25, 0.16, 0.78, 0.45) },
       uCursorUv: { value: new THREE.Vector2(0.5, 0.3) },
       uHoverImagination: { value: 0 },
+      uLetterHover: { value: new Float32Array(IMAGINATION_LETTER_COUNT) },
+      uLetterRanges: { value: letterRangesUniform },
       uTime: { value: INITIAL_SCENE_TIME },
       uResolution: { value: new THREE.Vector2(initTW, initTH) },
       uActive: { value: isDashboardRef.current ? 1 : 0 },
@@ -1690,7 +1774,8 @@ export function DitherSkyCanvas() {
     let lastAtmoAlt = -1;
     let lastAtmoMs = 0;
     let contextLost = false;
-    let imagBounds: UvBounds = { minX: 0.25, minY: 0.16, maxX: 0.78, maxY: 0.45 };
+    let imagBounds: UvBounds = defaultImagBounds;
+    let imagLetters: UvBounds[] = defaultLetters;
     let lastAtlasKey = "";
     let hoverImagTarget = 0;
     let hoverImagCurrent = 0;
@@ -1769,6 +1854,14 @@ export function DitherSkyCanvas() {
         heroTexture = nextTex;
         heroUniforms.uHeroTex.value = heroTexture;
         imagBounds = atlas.imaginationBounds;
+        imagLetters =
+          atlas.imaginationLetters.length === IMAGINATION_LETTER_COUNT
+            ? atlas.imaginationLetters
+            : buildDefaultLetterBounds(imagBounds);
+        for (let k = 0; k < IMAGINATION_LETTER_COUNT; k++) {
+          const lb = imagLetters[k];
+          letterRangesUniform[k].set(lb.minX, lb.maxX);
+        }
         heroUniforms.uImagBounds.value.set(
           imagBounds.minX,
           imagBounds.minY,
@@ -1789,12 +1882,13 @@ export function DitherSkyCanvas() {
         scrollPagesCurrent < 0.72;
       if (!activeHero) {
         hoverImagTarget = 0;
+        letterHoverTarget.fill(0);
         document.body.classList.remove("cursor-imagination");
         return;
       }
       const rect = computeHeroBoxRect(viewportW, viewportH, Math.max(window.scrollY, 0));
       const uv = clientToHeroLocalUv(clientX, clientY, rect);
-      const prox = computeWordHoverProximity(uv.x, uv.y, imagBounds);
+      const res = computeLetterHoverTargets(uv.x, uv.y, imagLetters, imagBounds);
       cursorUvTarget.set(
         Math.max(0, Math.min(1, uv.x)),
         Math.max(0, Math.min(1, uv.y)),
@@ -1804,8 +1898,11 @@ export function DitherSkyCanvas() {
         prevCursorUv.copy(cursorUvTarget);
         hasPointerPos = true;
       }
-      hoverImagTarget = prox.proximity;
-      document.body.classList.toggle("cursor-imagination", prox.inside);
+      for (let k = 0; k < IMAGINATION_LETTER_COUNT; k++) {
+        letterHoverTarget[k] = res.targets[k] ?? 0;
+      }
+      hoverImagTarget = res.inside ? 1 : 0;
+      document.body.classList.toggle("cursor-imagination", res.inside);
     };
 
     const resize = (w: number, h: number) => {
@@ -1863,11 +1960,13 @@ export function DitherSkyCanvas() {
       setAtmosphere(alt, computeLayerName(scrollVal, auroraOn));
     };
 
-    const updateScene = (t: number) => {
+    const updateScene = (t: number, dt = 0.016) => {
       const wander = wanderStateRef.current;
+      const meadow = meadowEffectRef.current;
       const tState = transRef.current;
       const vh = Math.max(window.innerHeight, 1);
       const wanderActiveNow = wander.active && !tState.active;
+      const galleryWanderActive = wanderActiveNow && wander.mode === "gallery";
       const panX = wanderActiveNow ? wander.camX / vh : 0;
       const panY = wanderActiveNow ? wander.camY / vh : 0;
       const isPaused = motionRef.current.paused || motionRef.current.reducedMotion;
@@ -1885,7 +1984,8 @@ export function DitherSkyCanvas() {
           tState.panVelCurrent = 0;
           setTransitionState(tState.toRealm, 0, false, 0, 0);
         } else {
-          const p = Math.min(1, (performance.now() - tState.startMs) / tState.durationMs);
+          const rawElapsed = performance.now() - tState.startMs;
+          const p = Math.max(0, Math.min(1, rawElapsed / tState.durationMs));
           const env = computePanEnvelope(p);
           tState.camPosCurrent =
             tState.fromCamPos + (tState.toCamPos - tState.fromCamPos) * env.eased;
@@ -1956,16 +2056,23 @@ export function DitherSkyCanvas() {
       const camPos = tState.camPosCurrent;
       const camClamped = Math.max(0, Math.min(1, camPos));
       const spaceMix = smoothstep(-0.02, -0.32, camPos);
-      // Do not jump straight to wander.cloudDensity while panning into /gallery;
-      // keep the cumulus sea driven strictly by camera altitude until the pan lands.
+      // Do not jump straight to wander.cloudDensity while panning into /gallery,
+      // and never turn on the cumulus sea while wandering deep space in /projects.
       const panCloudSea = tState.horizonTargetCurrent * smoothstep(0.58, 0.99, camClamped);
       const cloudSeaMix = tState.active
         ? panCloudSea
-        : Math.max(panCloudSea, wander.active ? wander.cloudDensity : 0);
+        : Math.max(panCloudSea, galleryWanderActive ? wander.cloudDensity : 0);
 
       const heroActive =
         tState.heroOpacityCurrent > 0.01 &&
         (tState.active || (!wander.active && isDashboardRef.current && scrollPagesCurrent < 1.15));
+
+      // Decay interactive meadow wind boost & send burst gracefully.
+      if (!isPaused && dt > 0) {
+        meadow.windBoost = Math.max(0, meadow.windBoost - dt * 0.56);
+        meadow.sendBurst = Math.max(0, meadow.sendBurst - dt * 0.42);
+      }
+      const windBoostNow = isPaused ? 0 : meadow.windBoost;
 
       renderer.domElement.dataset.skyRealm = tState.toRealm;
       renderer.domElement.dataset.panActive = tState.active ? "true" : "false";
@@ -1984,6 +2091,7 @@ export function DitherSkyCanvas() {
       skyUniforms.uCamPages.value = tState.camPagesCurrent;
       skyUniforms.uHorizonTarget.value = tState.horizonTargetCurrent;
       skyUniforms.uPaused.value = isPaused ? 1 : 0;
+      skyUniforms.uWindBoost.value = windBoostNow;
       pointerCurrent.lerp(pointerTarget, 0.04);
       skyUniforms.uPointer.value.copy(pointerCurrent);
 
@@ -1992,25 +2100,48 @@ export function DitherSkyCanvas() {
 
       updateHeroRect();
       prevCursorUv.copy(cursorUvCurrent);
+      let maxLetterHover = 0;
+      let activeLetterCount = 0;
+      const safeDt = Math.max(dt, 0.012);
+      const letterArr = heroUniforms.uLetterHover.value as Float32Array;
       if (isPaused) {
         cursorUvCurrent.copy(cursorUvTarget);
         hoverImagCurrent = hoverImagTarget;
+        for (let k = 0; k < IMAGINATION_LETTER_COUNT; k++) {
+          letterHoverCurrent[k] = letterHoverTarget[k];
+          letterArr[k] = letterHoverCurrent[k];
+          if (letterHoverCurrent[k] > maxLetterHover) maxLetterHover = letterHoverCurrent[k];
+          if (letterHoverCurrent[k] > 0.1) activeLetterCount++;
+        }
       } else {
-        cursorUvCurrent.lerp(cursorUvTarget, 0.32);
-        const hRate = hoverImagTarget > hoverImagCurrent ? 3.2 : 2.8;
-        hoverImagCurrent += (hoverImagTarget - hoverImagCurrent) * (1 - Math.exp(-hRate * 0.025));
+        cursorUvCurrent.lerp(cursorUvTarget, 0.34);
+        const hRate = hoverImagTarget > hoverImagCurrent ? 4.4 : 2.6;
+        hoverImagCurrent += (hoverImagTarget - hoverImagCurrent) * (1 - Math.exp(-hRate * safeDt));
         if (Math.abs(hoverImagTarget - hoverImagCurrent) < 0.002) {
           hoverImagCurrent = hoverImagTarget;
         }
+        for (let k = 0; k < IMAGINATION_LETTER_COUNT; k++) {
+          const target = letterHoverTarget[k];
+          const cur = letterHoverCurrent[k];
+          // Quick silky dissolve-in on hover, gentle aurora linger as pointer sweeps across adjacent letters.
+          const rate = target > cur ? 6.2 : 2.15;
+          let next = cur + (target - cur) * (1 - Math.exp(-rate * safeDt));
+          if (Math.abs(target - next) < 0.002) next = target;
+          letterHoverCurrent[k] = next;
+          letterArr[k] = next;
+          if (next > maxLetterHover) maxLetterHover = next;
+          if (next > 0.1) activeLetterCount++;
+        }
       }
-      renderer.domElement.dataset.imaginationHover = hoverImagCurrent.toFixed(2);
+      renderer.domElement.dataset.imaginationHover = maxLetterHover.toFixed(2);
+      renderer.domElement.dataset.imaginationActiveLetters = String(activeLetterCount);
 
       heroUniforms.uActive.value = heroActive ? 1 : 0;
       heroUniforms.uOpacity.value = tState.heroOpacityCurrent;
       heroUniforms.uTime.value = t;
       heroUniforms.uPaused.value = isPaused ? 1 : 0;
       heroUniforms.uCursorUv.value.copy(cursorUvCurrent);
-      heroUniforms.uHoverImagination.value = hoverImagCurrent;
+      heroUniforms.uHoverImagination.value = maxLetterHover;
 
       trailUniforms.uCursorUv.value.copy(cursorUvCurrent);
       trailUniforms.uPrevCursorUv.value.copy(prevCursorUv);
@@ -2059,11 +2190,11 @@ export function DitherSkyCanvas() {
       }
 
       // Plane cruises strictly above the cumulus horizon and below deep outer space.
-      const plane = computePlanePosition(t, currentAspect, camClamped, wanderActiveNow, panY);
+      const plane = computePlanePosition(t, currentAspect, camClamped, galleryWanderActive, panY);
       const planeX = plane.x - panX * 0.34 * 2.0;
       const planeY = plane.y;
       const planeBand =
-        (wanderActiveNow
+        (galleryWanderActive
           ? 0.88
           : smoothstep(0.16, 0.28, camClamped) * (1.0 - smoothstep(0.64, 0.76, camClamped))) *
         spaceSuppress *
@@ -2102,7 +2233,7 @@ export function DitherSkyCanvas() {
         meteor.active &&
         tState.horizonTargetCurrent < 0.3 &&
         camPos < 0.85 &&
-        !wanderActiveNow;
+        !galleryWanderActive;
       if (meteorMesh.visible) {
         meteorMesh.position.set(meteor.x, meteor.y, 0.05);
         meteorMat.opacity =
@@ -2114,7 +2245,7 @@ export function DitherSkyCanvas() {
         meteorMesh.rotation.z = Math.atan2(dy, dx);
       }
 
-      // Falling leaves drift ONLY around the small lone tree following the rightward cloud/wind direction.
+      // Falling leaves drift around the small lone tree following the rightward cloud/wind direction, swirling livelier on breeze bursts.
       const leafPanT = Math.max(0, Math.min(1, (camPos - 1.0) / 0.62));
       const leafVis = Math.max(0, Math.min(1, (camPos - 1.15) / 0.40));
       const leafRise = -(1.0 - leafPanT) * 1.44;
@@ -2125,20 +2256,75 @@ export function DitherSkyCanvas() {
         const cycle = 5.4;
         const prog = ((t * (0.72 + leaf.speedY * 5.0) + leaf.phase * 1.3) % cycle) / cycle;
         const fadeEnv = smoothstep(0.0, 0.14, prog) * (1.0 - smoothstep(0.76, 1.0, prog));
-        const gustX = Math.sin(t * leaf.swayFreq + leaf.phase) * leaf.swayAmp;
-        const gustY = Math.cos(t * leaf.swayFreq * 0.72 + leaf.phase) * leaf.swayAmp * 0.35;
+        const gustScale = 1 + windBoostNow * 1.65;
+        const gustX = Math.sin(t * leaf.swayFreq * (1 + windBoostNow * 0.4) + leaf.phase) * leaf.swayAmp * gustScale;
+        const gustY = Math.cos(t * leaf.swayFreq * 0.72 + leaf.phase) * leaf.swayAmp * (0.35 + windBoostNow * 0.55);
         const lx =
           leaf.startX -
           pointerCurrent.x * 0.0116 * currentAspect * 2 +
-          prog * (0.14 + leaf.speedX * 1.6) +
+          prog * (0.14 + leaf.speedX * (1.6 + windBoostNow * 2.1)) +
           gustX;
         const ly =
-          leaf.startY - prog * (0.075 + leaf.speedY * 0.9) + gustY + leafRise;
+          leaf.startY -
+          prog * (0.075 + leaf.speedY * 0.9) +
+          windBoostNow * Math.sin(prog * Math.PI) * 0.06 +
+          gustY +
+          leafRise;
         leaf.mesh.position.set(lx, ly, 0.04);
-        leaf.mesh.rotation.z = t * leaf.spinSpeed + leaf.phase + Math.sin(t * leaf.swayFreq) * 0.45;
+        leaf.mesh.rotation.z =
+          t * leaf.spinSpeed * (1 + windBoostNow * 0.85) +
+          leaf.phase +
+          Math.sin(t * leaf.swayFreq) * 0.45;
         const flutter = 0.38 + 0.62 * Math.abs(Math.sin(t * leaf.flutterFreq + leaf.phase));
         leaf.mesh.scale.set(leaf.scale, leaf.scale * flutter, 1);
         leaf.mat.opacity = leaf.baseOpacity * leafVis * fadeEnv;
+      }
+
+      // Celebratory folded paper glider soaring across the open meadow sky when the user dispatches a brief on /contact.
+      const gliderAllowed = meadow.planeActive && camPos > 0.85;
+      if (gliderAllowed && !isPaused && dt > 0) {
+        meadow.planeProgress += dt / 3.1;
+        if (meadow.planeProgress >= 1) {
+          meadow.planeActive = false;
+          meadow.planeProgress = 0;
+        }
+      }
+      const showPaperGlider = meadow.planeActive && camPos > 0.85;
+      paperPlaneMesh.visible = showPaperGlider;
+      paperTrailLine.visible = showPaperGlider;
+      if (showPaperGlider) {
+        const evalGlider = (s: number) => {
+          const x = -0.58 * currentAspect + s * (currentAspect * 1.92);
+          const y =
+            -0.62 +
+            Math.sin(s * Math.PI * 0.76) * 0.74 +
+            s * 0.68 +
+            Math.sin(s * Math.PI * 2.4) * 0.045;
+          return { x, y };
+        };
+        const prog = Math.max(0, Math.min(1, meadow.planeProgress));
+        const curPos = evalGlider(prog);
+        const aheadPos = evalGlider(Math.min(1, prog + 0.012));
+        const envAlpha = smoothstep(0.0, 0.08, prog) * (1.0 - smoothstep(0.86, 1.0, prog));
+        paperPlaneMesh.position.set(curPos.x, curPos.y, 0.08);
+        paperPlaneMesh.rotation.z = Math.atan2(aheadPos.y - curPos.y, aheadPos.x - curPos.x);
+        const bank = 0.88 + 0.16 * Math.cos(prog * Math.PI * 2.6);
+        paperPlaneMesh.scale.set(1.38, 1.38 * bank, 1);
+        paperMat.opacity = envAlpha;
+        paperTrailMat.opacity = 0.78 * envAlpha;
+
+        const pAttr = paperTrailGeo.getAttribute("position") as THREE.BufferAttribute;
+        const cAttr = paperTrailGeo.getAttribute("color") as THREE.BufferAttribute;
+        for (let i = 0; i < PAPER_TRAIL_POINTS; i++) {
+          const frac = i / (PAPER_TRAIL_POINTS - 1);
+          const backS = Math.max(0, prog - frac * 0.24);
+          const pt = evalGlider(backS);
+          const fade = 1.0 - frac;
+          pAttr.setXYZ(i, pt.x, pt.y, 0.06);
+          cAttr.setXYZ(i, 0.74 + 0.26 * fade, 0.86 + 0.14 * fade, 0.98 + 0.02 * fade);
+        }
+        pAttr.needsUpdate = true;
+        cAttr.needsUpdate = true;
       }
 
       if (!wander.active && Math.abs(t - lastCueUpdate) > 0.9) {
@@ -2149,7 +2335,9 @@ export function DitherSkyCanvas() {
               ? "Deep-space meteor"
               : "Galaxy & cosmic nebulas"
             : tState.toRealm === "ground"
-              ? "Breeze & falling leaves"
+              ? showPaperGlider
+                ? "Paper glider riding the breeze"
+                : "Breeze & falling leaves"
               : camClamped >= 0.78
                 ? birdInView && birdVis > 0.25
                   ? "Birds passing"
@@ -2205,7 +2393,7 @@ export function DitherSkyCanvas() {
       sceneTime += dt;
       scrollCurrent = scrollTarget;
       scrollPagesCurrent = scrollPagesTarget;
-      updateScene(sceneTime);
+      updateScene(sceneTime, dt);
       syncAtmosphere(scrollCurrent);
       renderFrame();
     };
@@ -2218,13 +2406,13 @@ export function DitherSkyCanvas() {
         renderer.setAnimationLoop(animate);
       } else {
         renderer.setAnimationLoop(null);
-        updateScene(sceneTime);
+        updateScene(sceneTime, 0);
         renderFrame();
       }
     };
 
     resize(width0, height0);
-    updateScene(sceneTime);
+    updateScene(sceneTime, 0);
     syncAtmosphere(scrollCurrent, true);
     renderFrame();
     syncLoop();
@@ -2236,13 +2424,13 @@ export function DitherSkyCanvas() {
       ]).then(() => {
         if (disposed) return;
         rebuildWordmarkTexture(true);
-        updateScene(sceneTime);
+        updateScene(sceneTime, 0);
         renderFrame();
       });
     }
 
     wanderStateRef.current.onManualMove = () => {
-      updateScene(sceneTime);
+      updateScene(sceneTime, 0);
       renderFrame();
     };
 
@@ -2258,7 +2446,7 @@ export function DitherSkyCanvas() {
         updateHeroRect();
       }
       if (forceRender || !shouldRun()) {
-        updateScene(sceneTime);
+        updateScene(sceneTime, 0);
         syncAtmosphere(scrollCurrent, true);
         renderFrame();
       }
@@ -2293,15 +2481,16 @@ export function DitherSkyCanvas() {
       );
       evaluateHover(event.clientX, event.clientY);
       if (!shouldRun()) {
-        updateScene(sceneTime);
+        updateScene(sceneTime, 0);
         renderFrame();
       }
     };
     const onPointerLeave = () => {
       hoverImagTarget = 0;
+      letterHoverTarget.fill(0);
       document.body.classList.remove("cursor-imagination");
       if (!shouldRun()) {
-        updateScene(sceneTime);
+        updateScene(sceneTime, 0);
         renderFrame();
       }
     };

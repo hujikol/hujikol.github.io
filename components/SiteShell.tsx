@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { SITE_PROFILE } from "@/lib/portfolio-data";
 import { useSky } from "./SkyContext";
 
@@ -22,14 +22,36 @@ function normalizePath(path: string): string {
 }
 
 export function SiteShell({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const pathname = normalizePath(usePathname() || "/");
-  const { paused, reducedMotion, webglFailed, altitudeKm, layerName, togglePaused } =
-    useSky();
+  const {
+    paused,
+    reducedMotion,
+    webglFailed,
+    altitudeKm,
+    layerName,
+    togglePaused,
+    setNavLeaving,
+  } = useSky();
   const [menuOpen, setMenuOpen] = useState(false);
+  const leaveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setMenuOpen(false);
-  }, [pathname]);
+    setNavLeaving(false);
+    if (leaveTimerRef.current !== null) {
+      window.clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+  }, [pathname, setNavLeaving]);
+
+  useEffect(() => {
+    return () => {
+      if (leaveTimerRef.current !== null) {
+        window.clearTimeout(leaveTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -46,6 +68,36 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const isWanderRoute = pathname === "/gallery";
   const isSpaceRoute = pathname === "/projects";
   const isGroundRoute = pathname === "/contact";
+  const isFullStageRoute = isWanderRoute || isSpaceRoute;
+
+  const handleSmoothNav = useCallback(
+    (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      const target = normalizePath(href);
+      if (target === pathname) return;
+      if (motionPaused) return;
+      event.preventDefault();
+      setMenuOpen(false);
+      setNavLeaving(true);
+      if (leaveTimerRef.current !== null) {
+        window.clearTimeout(leaveTimerRef.current);
+      }
+      leaveTimerRef.current = window.setTimeout(() => {
+        leaveTimerRef.current = null;
+        router.push(href);
+      }, 210);
+    },
+    [motionPaused, pathname, router, setNavLeaving],
+  );
 
   const scrollToTop = () => {
     window.scrollTo({
@@ -58,7 +110,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
     "site-layer",
     motionPaused ? "motion-paused" : "",
     isWanderRoute ? "site-layer-wander" : "",
-    isSpaceRoute ? "site-layer-space" : "",
+    isSpaceRoute ? "site-layer-space site-layer-wander" : "",
     isGroundRoute ? "site-layer-ground" : "",
     webglFailed ? "sky-webgl-fallback" : "",
   ]
@@ -77,6 +129,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
             className="beacon-link"
             href="/"
             aria-label="Home, return to Dashboard"
+            onClick={(event) => handleSmoothNav(event, "/")}
           >
             <span className="beacon-wave" aria-hidden="true" />
             <span className="beacon-dot" aria-hidden="true" />
@@ -91,6 +144,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                   href={item.href}
                   className={active ? "nav-link nav-link-active" : "nav-link"}
                   aria-current={active ? "page" : undefined}
+                  onClick={(event) => handleSmoothNav(event, item.href)}
                 >
                   {item.label}
                 </Link>
@@ -130,11 +184,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                 )}
               </svg>
               <span>
-                {reducedMotion
-                  ? "Sky static"
-                  : motionPaused
-                    ? "Play sky"
-                    : "Pause sky"}
+                {reducedMotion ? "Sky static" : motionPaused ? "Play sky" : "Pause sky"}
               </span>
             </button>
 
@@ -184,6 +234,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                     active ? "mobile-nav-link nav-link-active" : "mobile-nav-link"
                   }
                   aria-current={active ? "page" : undefined}
+                  onClick={(event) => handleSmoothNav(event, item.href)}
                 >
                   {item.label}
                 </Link>
@@ -197,7 +248,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {!isWanderRoute ? (
+      {!isFullStageRoute ? (
         <footer className="site-footer">
           <div className="footer-inner footer-minimal">
             <div className="footer-minimal-left">
@@ -227,7 +278,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                 className="footer-ascend-btn"
                 onClick={scrollToTop}
               >
-                {isSpaceRoute ? "Top" : "Ascend"}
+                Ascend
               </button>
             </div>
           </div>
