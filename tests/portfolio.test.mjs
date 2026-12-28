@@ -209,22 +209,39 @@ test("sky-transitions helpers compute scroll-aware dynamic camera pan plans and 
   assert.equal(resolveRouteRealm("/"), "dashboard");
   assert.equal(resolveRouteRealm("/projects/"), "space");
   assert.equal(resolveRouteRealm("/gallery.html"), "horizon");
-  assert.equal(resolveRouteRealm("/contact"), "atmosphere");
+  assert.equal(resolveRouteRealm("/contact"), "ground");
   assert.equal(resolveRouteRealm("/unknown"), "atmosphere");
 
   assert.equal(getRealmCamPos("space"), -0.38);
   assert.equal(getRealmCamPos("dashboard"), 0.0);
   assert.equal(getRealmCamPos("horizon"), 1.0);
+  assert.equal(getRealmCamPos("ground"), 1.62);
   assert.equal(getRealmCamPages("space"), -0.95);
   assert.equal(getRealmCamPages("horizon", DEFAULT_DASHBOARD_PAGES), DEFAULT_DASHBOARD_PAGES);
+  assert.ok(getRealmCamPages("ground", DEFAULT_DASHBOARD_PAGES) > DEFAULT_DASHBOARD_PAGES);
 
-  // Starting from Hero (0.0): Projects is a short upward pan; Gallery is a longer downward pan.
+  // Starting from Hero (0.0): Projects is short UP, Gallery is longer DOWN, Contact (ground) is farthest DOWN.
   const heroToProjects = resolveCameraPanPlan("/", "/projects", 0.0);
   const heroToGallery = resolveCameraPanPlan("/", "/gallery", 0.0);
+  const heroToContact = resolveCameraPanPlan("/", "/contact", 0.0);
   assert.equal(heroToProjects.direction, 1);
   assert.equal(heroToGallery.direction, -1);
+  assert.equal(heroToContact.direction, -1);
   assert.ok(heroToProjects.distance < heroToGallery.distance);
+  assert.ok(heroToGallery.distance < heroToContact.distance);
   assert.ok(heroToProjects.durationMs < heroToGallery.durationMs);
+  assert.ok(heroToGallery.durationMs < heroToContact.durationMs);
+
+  // Gallery (1.0) -> Contact (1.62) is a short downward pan onto Earth's green hills.
+  const galleryToContact = resolveCameraPanPlan("/gallery", "/contact", 1.0);
+  assert.equal(galleryToContact.direction, -1);
+  assert.ok(Math.abs(galleryToContact.distance - 0.62) < 1e-6);
+  assert.ok(galleryToContact.durationMs < heroToContact.durationMs);
+
+  // Contact (1.62) -> Projects (-0.38) spans the full column UP from Earth to deep space.
+  const contactToProjects = resolveCameraPanPlan("/contact", "/projects", 1.62);
+  assert.equal(contactToProjects.direction, 1);
+  assert.ok(Math.abs(contactToProjects.distance - 2.0) < 1e-6);
 
   // Starting from Dashboard footer (1.0): Gallery needs no pan; Projects needs a full upward pan.
   const footerToGallery = resolveCameraPanPlan("/", "/gallery", 1.0);
@@ -236,7 +253,7 @@ test("sky-transitions helpers compute scroll-aware dynamic camera pan plans and 
   assert.ok(footerToProjects.distance > heroToGallery.distance);
   assert.ok(footerToProjects.durationMs > heroToGallery.durationMs);
 
-  // Projects <-> Gallery span the full column.
+  // Projects <-> Gallery span the column.
   const projectsToGallery = resolveCameraPanPlan("/projects", "/gallery");
   assert.equal(projectsToGallery.direction, -1);
   assert.ok(Math.abs(projectsToGallery.distance - 1.38) < 1e-6);

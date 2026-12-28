@@ -1,10 +1,16 @@
-export type SkyRouteRealm = "dashboard" | "space" | "horizon" | "atmosphere";
+export type SkyRouteRealm =
+  | "dashboard"
+  | "space"
+  | "horizon"
+  | "atmosphere"
+  | "ground";
 
 export const DEFAULT_DASHBOARD_PAGES = 2.6;
 export const SPACE_CAM_POS = -0.38;
 export const DASHBOARD_TOP_CAM_POS = 0.0;
 export const ATMOSPHERE_CAM_POS = 0.46;
 export const HORIZON_CAM_POS = 1.0;
+export const GROUND_CAM_POS = 1.62;
 
 export interface CameraPanPlan {
   fromRealm: SkyRouteRealm;
@@ -29,6 +35,7 @@ export function resolveRouteRealm(pathname: string): SkyRouteRealm {
   if (clean === "/") return "dashboard";
   if (clean === "/projects") return "space";
   if (clean === "/gallery") return "horizon";
+  if (clean === "/contact") return "ground";
   return "atmosphere";
 }
 
@@ -42,6 +49,8 @@ export function getRealmCamPos(realm: SkyRouteRealm): number {
       return ATMOSPHERE_CAM_POS;
     case "horizon":
       return HORIZON_CAM_POS;
+    case "ground":
+      return GROUND_CAM_POS;
   }
 }
 
@@ -59,6 +68,8 @@ export function getRealmCamPages(
       return span * ATMOSPHERE_CAM_POS;
     case "horizon":
       return span;
+    case "ground":
+      return span + 1.55;
   }
 }
 
@@ -73,7 +84,7 @@ export function resolveCameraPanPlan(
   const toRealm = resolveRouteRealm(toNorm);
   const fromCamPos =
     typeof fromCamPosOverride === "number" && Number.isFinite(fromCamPosOverride)
-      ? Math.max(-0.5, Math.min(1.0, fromCamPosOverride))
+      ? Math.max(-0.5, Math.min(GROUND_CAM_POS, fromCamPosOverride))
       : getRealmCamPos(fromRealm);
   const toCamPos = getRealmCamPos(toRealm);
 
@@ -105,7 +116,7 @@ export function resolveCameraPanPlan(
 
   // Smaller camPos = higher altitude (panning UP); larger camPos = lower altitude (panning DOWN).
   const direction: -1 | 1 = delta < 0 ? 1 : -1;
-  const durationMs = Math.max(380, Math.min(1480, Math.round(380 + distance * 740)));
+  const durationMs = Math.max(380, Math.min(1680, Math.round(380 + distance * 720)));
 
   return {
     fromRealm,

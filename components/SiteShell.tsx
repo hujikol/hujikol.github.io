@@ -45,6 +45,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const motionPaused = paused || reducedMotion;
   const isWanderRoute = pathname === "/gallery";
   const isSpaceRoute = pathname === "/projects";
+  const isGroundRoute = pathname === "/contact";
 
   const scrollToTop = () => {
     window.scrollTo({
@@ -58,6 +59,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
     motionPaused ? "motion-paused" : "",
     isWanderRoute ? "site-layer-wander" : "",
     isSpaceRoute ? "site-layer-space" : "",
+    isGroundRoute ? "site-layer-ground" : "",
     webglFailed ? "sky-webgl-fallback" : "",
   ]
     .filter(Boolean)

@@ -1143,6 +1143,71 @@ body.cursor-imagination {
   );
 }
 
+/* Open green hills & lone tree ground realm readability scrims */
+.site-layer-ground .page-main {
+  max-inline-size: min(92vw, 84rem);
+}
+
+.site-layer-ground .page-header-open::before {
+  background: radial-gradient(
+    ellipse 86% 88% at 24% 48%,
+    rgba(6, 22, 18, 0.68) 0%,
+    rgba(6, 22, 18, 0.34) 56%,
+    transparent 100%
+  );
+}
+
+.site-layer-ground .page-header-open p {
+  text-shadow: 0 1px 10px rgba(4, 16, 12, 0.65);
+}
+
+.site-layer-ground .contact-direct,
+.site-layer-ground .contact-form-panel {
+  position: relative;
+}
+
+.site-layer-ground .contact-direct::before,
+.site-layer-ground .contact-form-panel::before {
+  content: "";
+  position: absolute;
+  inset: -1.6rem -2rem;
+  z-index: -1;
+  border-radius: 14px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 96% 96% at 50% 48%,
+    rgba(5, 20, 16, 0.68) 0%,
+    rgba(5, 20, 16, 0.48) 62%,
+    rgba(5, 20, 16, 0) 100%
+  );
+}
+
+@media (min-width: 960px) {
+  .site-layer-ground .contact-layout {
+    grid-template-columns: minmax(0, 0.78fr) minmax(13rem, 0.85fr) minmax(0, 1.05fr);
+    gap: clamp(1rem, 2.5vw, 2.2rem);
+  }
+
+  .site-layer-ground .contact-direct {
+    grid-column: 1;
+  }
+
+  .site-layer-ground .contact-form-panel {
+    grid-column: 3;
+    border-inline-start: 0;
+    padding-inline-start: 0;
+  }
+}
+
+.site-layer-ground .site-footer {
+  background: linear-gradient(
+    to top,
+    rgba(5, 18, 14, 0.88) 0%,
+    rgba(5, 18, 14, 0.56) 54%,
+    transparent 100%
+  );
+}
+
 .space-fleet {
   list-style: none;
   margin: 0.75rem 0 1.5rem;
@@ -2141,12 +2206,14 @@ dialog.lightbox-dialog::backdrop {
   margin-block-start: 0.35rem;
 }
 
+.field .radio-option,
+.fieldset .radio-option,
 .radio-option {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
   min-block-size: 2.4rem;
-  padding: 0.3rem 0.75rem;
+  padding: 0.35rem 0.85rem;
   border: 1px solid var(--hairline-strong);
   background-color: var(--control-fill);
   border-radius: var(--radius-sm);
