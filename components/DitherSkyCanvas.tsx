@@ -397,48 +397,36 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   }
 
   float farHillHeight(float x) {
-    return 0.45 + 0.052 * sin(x * 2.15 + 0.55) + 0.022 * cos(x * 4.6 - 0.7);
+    return 0.305 + 0.055 * sin(x * 3.1 - 1.55) + 0.015 * cos(x * 6.0);
   }
 
   float midHillHeight(float x) {
-    return 0.365 + 0.064 * sin(x * 2.45 - 1.05) + 0.024 * sin(x * 5.2 + 0.6);
+    float dx = x - 0.77;
+    return 0.255 + 0.115 * exp(-(dx * dx) * 14.0) + 0.018 * sin(x * 3.6 - 0.4);
   }
 
   float mainHillHeight(float x) {
-    float dx = x - 0.50;
-    return 0.255 + 0.072 * exp(-(dx * dx) * 5.4) + 0.020 * sin(x * 3.8 + 0.4) + 0.012 * cos(x * 7.6 - 0.5);
+    float dx = x - 0.44;
+    return 0.18 + 0.232 * exp(-(dx * dx) * 4.9) + 0.014 * sin(x * 3.2 + 0.5) + 0.008 * cos(x * 6.8 - 0.3);
   }
 
   float foreHillHeight(float x) {
-    return 0.14 + 0.036 * sin(x * 3.4 + 2.1) + 0.014 * cos(x * 8.4 + 0.4);
+    // Sweeping warm golden-amber foreground slope sloping diagonally down-right from lower-left.
+    return max(-0.05, 0.215 - x * 0.36 + 0.018 * sin(x * 5.2 + 0.3));
   }
 
-  float treeCanopyField(vec2 p, vec2 base, float aspect, float time, float alive) {
-    float gust = alive * (sin(time * 1.55) * 0.009 + sin(time * 3.25) * 0.003);
-    float gustTop = gust * 1.65;
-    float s = min(aspect, 1.55);
-    vec2 pa = vec2((p.x - base.x) * aspect, p.y - base.y);
+  float smallTreeCanopy(vec2 pa, float time, float alive) {
+    float sway = alive * (sin(time * 1.9) * 0.0022 + sin(time * 3.4) * 0.0008);
     float d = 0.0;
-    // Clustered high-contrast anime canopy puffs forming one iconic tree crown.
-    vec2 c0 = vec2(-0.088 * s + gust, 0.215);
-    vec2 c1 = vec2(0.084 * s + gust * 1.15, 0.220);
-    vec2 c2 = vec2(0.0 + gustTop, 0.285);
-    vec2 c3 = vec2(-0.056 * s + gust * 1.35, 0.278);
-    vec2 c4 = vec2(0.058 * s + gust * 1.4, 0.275);
-    vec2 c5 = vec2(-0.122 * s + gust * 0.85, 0.185);
-    vec2 c6 = vec2(0.118 * s + gust * 0.95, 0.182);
-    float leafTex = fbm(pa * 18.0 - vec2(time * 0.14 * alive, 1.7));
-    float leafFine = fbm(pa * 38.0 - vec2(time * 0.22 * alive, 4.1));
-    float bump = (leafTex - 0.5) * 0.34 + (leafFine - 0.5) * 0.16;
-
-    d = max(d, 1.0 - length((pa - c0) / vec2(0.072 * s, 0.068)));
-    d = max(d, 1.0 - length((pa - c1) / vec2(0.074 * s, 0.066)));
-    d = max(d, 1.0 - length((pa - c2) / vec2(0.084 * s, 0.078)));
-    d = max(d, 1.0 - length((pa - c3) / vec2(0.064 * s, 0.060)));
-    d = max(d, 1.0 - length((pa - c4) / vec2(0.066 * s, 0.058)));
-    d = max(d, 1.0 - length((pa - c5) / vec2(0.050 * s, 0.044)));
-    d = max(d, 1.0 - length((pa - c6) / vec2(0.052 * s, 0.046)));
-    return d + bump * 0.58;
+    vec2 nUv = pa * 58.0 - vec2(time * 0.35 * alive, 1.3);
+    float leafTex = fbm(nUv);
+    float bump = (leafTex - 0.5) * 0.30;
+    d = max(d, 1.0 - length((pa - vec2(-0.016 + sway, 0.036)) / vec2(0.016, 0.014)));
+    d = max(d, 1.0 - length((pa - vec2(0.014 + sway * 1.1, 0.035)) / vec2(0.015, 0.013)));
+    d = max(d, 1.0 - length((pa - vec2(-0.001 + sway * 1.3, 0.048)) / vec2(0.019, 0.016)));
+    d = max(d, 1.0 - length((pa - vec2(-0.022 + sway * 0.9, 0.028)) / vec2(0.010, 0.009)));
+    d = max(d, 1.0 - length((pa - vec2(0.021 + sway * 0.95, 0.027)) / vec2(0.011, 0.009)));
+    return d + bump * 0.45;
   }
 
   vec3 groundMeadowLayer(
@@ -450,136 +438,133 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     float time,
     float alive
   ) {
-    // Ground physically rises from below the bottom frame as camPos pans 1.04 -> 1.62.
-    float panT = smoothstep(1.04, 1.60, camPos);
-    float groundRise = (1.0 - panT) * 0.96;
+    // Linear continuous vertical rise across 1.00 -> 1.62 with zero dead pause zones.
+    float panT = clamp((camPos - 1.00) / 0.62, 0.0, 1.0);
+    float groundRise = (1.0 - panT) * 0.72;
     vec2 gUv = vec2(uv.x, uv.y + groundRise);
     vec3 col = skyCol;
 
-    // 1. Far misty sage-green hills
-    float fx = gUv.x + par.x * 0.24;
+    // 1. Far misty blue-green hills on the right horizon
+    float fx = gUv.x + par.x * 0.22;
     float fh = farHillHeight(fx);
-    if (gUv.y < fh + 0.01) {
-      float fMask = 1.0 - smoothstep(fh - 0.004, fh + 0.004, gUv.y);
-      float fDepth = clamp((fh - gUv.y) / 0.22, 0.0, 1.0);
-      vec3 fCol = mix(vec3(0.32, 0.59, 0.54), vec3(0.19, 0.42, 0.43), smoothstep(0.0, 0.9, fDepth));
+    if (gUv.y < fh + 0.008) {
+      float fMask = 1.0 - smoothstep(fh - 0.003, fh + 0.003, gUv.y);
+      float fDepth = clamp((fh - gUv.y) / 0.16, 0.0, 1.0);
+      float fFurrow = 0.5 + 0.5 * sin((fh - gUv.y) * 185.0 + fx * 6.0);
+      vec3 fCol = mix(vec3(0.20, 0.50, 0.42), vec3(0.08, 0.24, 0.26), smoothstep(0.0, 0.9, fDepth));
+      fCol = mix(fCol, vec3(0.38, 0.64, 0.34), smoothstep(0.022, 0.0, fh - gUv.y) * 0.48 + fFurrow * 0.06);
       col = mix(col, fCol, fMask);
     }
 
-    // 2. Mid-back rolling emerald hills with drifting cloud shadows
-    float mx = gUv.x + par.x * 0.42;
+    // 2. Mid-right golden-olive rolling hillside
+    float mx = gUv.x + par.x * 0.38;
     float mh = midHillHeight(mx);
-    if (gUv.y < mh + 0.01) {
-      float mMask = 1.0 - smoothstep(mh - 0.004, mh + 0.004, gUv.y);
-      float mDepth = clamp((mh - gUv.y) / 0.24, 0.0, 1.0);
-      float cloudSh = smoothstep(0.42, 0.72, fbm(vec2(mx * 2.1 - time * 0.055 * alive, gUv.y * 2.6 + 1.3)));
-      vec3 mLit = vec3(0.30, 0.61, 0.30);
-      vec3 mSh = vec3(0.15, 0.39, 0.26);
-      vec3 mCol = mix(mLit, mSh, clamp(mDepth * 0.8 + cloudSh * 0.52, 0.0, 1.0));
-      // Warm sunlit ridge rim along the top edge.
-      mCol = mix(mCol, vec3(0.56, 0.80, 0.39), smoothstep(0.025, 0.0, mh - gUv.y) * 0.55);
+    if (gUv.y < mh + 0.008) {
+      float mMask = 1.0 - smoothstep(mh - 0.003, mh + 0.003, gUv.y);
+      float mDepth = clamp((mh - gUv.y) / 0.20, 0.0, 1.0);
+      float mFurrow = pow(0.5 + 0.5 * sin((mh - gUv.y) * 195.0 - mx * 7.0), 2.0);
+      float mSun = smoothstep(0.08, 0.0, mh - gUv.y) * smoothstep(0.56, 0.86, mx);
+      vec3 mCol = mix(vec3(0.32, 0.52, 0.18), vec3(0.11, 0.23, 0.11), smoothstep(0.0, 0.9, mDepth));
+      mCol = mix(mCol, vec3(0.76, 0.72, 0.24), mSun * 0.62 + mFurrow * 0.12 * (1.0 - mDepth));
       col = mix(col, mCol, mMask);
     }
 
-    // 3. Main meadow hill cradling the lone tree in the middle of the field
+    // 3. Main sweeping golden-green hillside with contoured grass furrows
     float tx = 0.50;
-    float gx = gUv.x + par.x * 0.62;
+    float gx = gUv.x + par.x * 0.58;
     float mainH = mainHillHeight(gx);
     float treeBaseY = mainHillHeight(tx);
-    vec2 treeBase = vec2(tx - par.x * 0.62, treeBaseY - 0.012);
+    vec2 treeBase = vec2(tx - par.x * 0.58, treeBaseY - 0.005);
 
-    if (gUv.y < mainH + 0.01) {
-      float hMask = 1.0 - smoothstep(mainH - 0.004, mainH + 0.004, gUv.y);
-      float hDepth = clamp((mainH - gUv.y) / 0.32, 0.0, 1.0);
-      float meadowTex = fbm(vec2(gx * 8.5, gUv.y * 16.0));
-      // Traveling sunlit wind ripples sweeping left-to-right across the open grass.
-      float windBand = pow(
-        0.5 + 0.5 * sin(gx * 9.0 - time * 1.95 * alive + gUv.y * 16.0 + meadowTex * 2.6),
-        3.0
-      );
-      vec3 gSun = vec3(0.42, 0.72, 0.26);
-      vec3 gMid = vec3(0.22, 0.52, 0.22);
-      vec3 gDeep = vec3(0.12, 0.32, 0.19);
-      vec3 gCol = mix(gSun, gMid, smoothstep(0.0, 0.55, hDepth + (meadowTex - 0.5) * 0.25));
-      gCol = mix(gCol, gDeep, smoothstep(0.50, 1.0, hDepth));
-      gCol = mix(gCol, vec3(0.66, 0.88, 0.36), windBand * (0.28 + 0.18 * (1.0 - hDepth)));
-      // Subtle cast shadow falling right-downslope from the lone tree.
-      vec2 shDelta = (vec2(gx, gUv.y) - vec2(tx + 0.078, treeBaseY - 0.020)) * vec2(aspect * 0.82, 5.4);
-      float treeShadow = exp(-dot(shDelta, shDelta) * 52.0);
-      gCol = mix(gCol, vec3(0.10, 0.26, 0.18), treeShadow * 0.46);
+    if (gUv.y < mainH + 0.008) {
+      float hMask = 1.0 - smoothstep(mainH - 0.003, mainH + 0.003, gUv.y);
+      float hDepth = clamp((mainH - gUv.y) / 0.38, 0.0, 1.0);
+      float slope = (mainHillHeight(gx + 0.02) - mainHillHeight(gx - 0.02)) * 25.0;
+      // Iconic contoured parallel grass rows curving over the rolling hill.
+      float furrowWave = 0.5 + 0.5 * sin((mainH - gUv.y) * 215.0 + gx * 9.5 + sin(gx * 4.5) * 1.4);
+      float furrowSharp = smoothstep(0.60, 0.92, furrowWave);
+      // Sunlight strikes the right-facing crest warmly while the left slope sits in deep mossy shadow.
+      float sunSide = smoothstep(0.28, 0.66, gx) * (1.0 - smoothstep(0.0, 0.26, hDepth));
+      float crestRim = smoothstep(0.045, 0.0, mainH - gUv.y) * smoothstep(0.20, 0.85, gx);
+      float shadeSide = clamp((0.52 - gx) * 1.65 + hDepth * 0.85 - slope * 0.15, 0.0, 1.0);
+      // Subtle rightward traveling wind shimmer across the sunlit grass rows.
+      float windPass = pow(0.5 + 0.5 * sin(gx * 8.5 - time * 1.65 * alive + (mainH - gUv.y) * 18.0), 4.0);
+      vec3 gGold = vec3(0.84, 0.72, 0.22);
+      vec3 gOlive = vec3(0.46, 0.56, 0.16);
+      vec3 gMoss = vec3(0.18, 0.31, 0.10);
+      vec3 gDeep = vec3(0.07, 0.16, 0.08);
+      vec3 gCol = mix(gOlive, gMoss, smoothstep(0.12, 0.68, shadeSide));
+      gCol = mix(gCol, gDeep, smoothstep(0.62, 1.0, hDepth));
+      gCol = mix(gCol, gGold, clamp(sunSide * 0.72 + crestRim * 0.65 + windPass * 0.16 * (1.0 - hDepth), 0.0, 0.92));
+      // Furrow ridge contrast + tiny warm sunlit grass tips
+      gCol = mix(gCol * 0.78, gCol * 1.18 + vec3(0.05, 0.04, 0.0), furrowSharp);
+      float seedCell = hash21(floor(vec2(gx * 165.0, (mainH - gUv.y) * 120.0)));
+      float seedSpeck = step(0.962, seedCell) * (1.0 - hDepth * 0.8);
+      gCol = mix(gCol, vec3(0.96, 0.92, 0.62), seedSpeck * 0.72);
+      // Crisp elongated tree shadow trailing LEFT downslope along the crest.
+      vec2 shDelta = (vec2(gx, gUv.y) - vec2(tx - 0.056, treeBaseY - 0.011)) * vec2(aspect * 1.25, 11.5);
+      float treeShadow = exp(-dot(shDelta, shDelta) * 28.0);
+      gCol = mix(gCol, vec3(0.06, 0.14, 0.06), treeShadow * 0.56);
       col = mix(col, gCol, hMask);
     }
 
-    // 4. Lone iconic tree standing in the middle of the field
+    // 4. Small iconic lone tree perched cleanly on the central crest (matching reference scale)
     vec2 tRel = vec2((gUv.x - treeBase.x) * aspect, gUv.y - treeBase.y);
-    if (abs(tRel.x) < 0.34 && tRel.y > -0.025 && tRel.y < 0.42) {
-      float sway = alive * (sin(time * 1.55) * 0.005 + sin(time * 3.1) * 0.002);
-      // Curved main trunk + reaching primary limbs
-      float dTrunk = segDist(tRel, vec2(0.0, -0.008), vec2(0.004 + sway * 0.35, 0.095));
-      float dUpper = segDist(tRel, vec2(0.004 + sway * 0.35, 0.095), vec2(0.008 + sway * 0.7, 0.175));
-      float dLimbL = segDist(tRel, vec2(0.004 + sway * 0.35, 0.105), vec2(-0.048 + sway, 0.185));
-      float dLimbR = segDist(tRel, vec2(0.004 + sway * 0.35, 0.115), vec2(0.052 + sway, 0.188));
-      float dRootL = segDist(tRel, vec2(-0.002, 0.024), vec2(-0.028, -0.006));
-      float dRootR = segDist(tRel, vec2(0.003, 0.022), vec2(0.030, -0.006));
-      float trunkW = mix(0.017, 0.0075, clamp(tRel.y / 0.18, 0.0, 1.0));
-      float dBark = min(min(dTrunk, dUpper), min(min(dLimbL, dLimbR), min(dRootL, dRootR)));
-      float barkW = min(trunkW, dLimbL == dBark || dLimbR == dBark ? 0.0065 : trunkW);
-      float barkMask = 1.0 - smoothstep(barkW - 0.002, barkW + 0.002, dBark);
-      vec3 barkCol = mix(vec3(0.36, 0.26, 0.19), vec3(0.16, 0.11, 0.09), smoothstep(-0.01, 0.018, tRel.x));
-      col = mix(col, barkCol, barkMask);
+    if (abs(tRel.x) < 0.06 && tRel.y > -0.008 && tRel.y < 0.085) {
+      float sway = alive * (sin(time * 1.9) * 0.0012);
+      float dTrunk = segDist(tRel, vec2(0.0, -0.002), vec2(0.001 + sway, 0.028));
+      float trunkMask = 1.0 - smoothstep(0.0024, 0.0038, dTrunk);
+      col = mix(col, vec3(0.16, 0.11, 0.07), trunkMask);
 
-      // Sculpted anime foliage canopy swaying dynamically in wind gusts.
-      float dCan = treeCanopyField(gUv, treeBase, aspect, time, alive);
+      float dCan = smallTreeCanopy(tRel, time, alive);
       if (dCan > 0.12) {
-        float dCanLit = treeCanopyField(gUv + vec2(-0.018, 0.028), treeBase, aspect, time, alive);
-        float cAlpha = smoothstep(0.12, 0.22, dCan);
-        float litVal = clamp((dCan - dCanLit) * 2.1 + (tRel.y - 0.18) * 3.8 + (-tRel.x) * 1.4, -0.5, 1.0);
-        vec3 leafDeep = vec3(0.09, 0.24, 0.16);
-        vec3 leafMid = vec3(0.18, 0.45, 0.21);
-        vec3 leafSun = vec3(0.41, 0.69, 0.24);
-        vec3 leafRim = vec3(0.76, 0.89, 0.40);
-        vec3 leafCol = mix(leafDeep, leafMid, smoothstep(-0.20, 0.18, litVal));
-        leafCol = mix(leafCol, leafSun, smoothstep(0.20, 0.56, litVal));
-        leafCol = mix(leafCol, leafRim, smoothstep(0.62, 0.92, litVal));
+        float dCanLit = smallTreeCanopy(tRel + vec2(-0.005, -0.006), time, alive);
+        float cAlpha = smoothstep(0.12, 0.24, dCan);
+        float litVal = clamp((dCan - dCanLit) * 3.8 + (tRel.y - 0.026) * 22.0 + (tRel.x) * 14.0, -0.5, 1.0);
+        vec3 leafDeep = vec3(0.06, 0.18, 0.09);
+        vec3 leafMid = vec3(0.20, 0.44, 0.14);
+        vec3 leafSun = vec3(0.68, 0.72, 0.22);
+        vec3 leafRim = vec3(0.92, 0.88, 0.36);
+        vec3 leafCol = mix(leafDeep, leafMid, smoothstep(-0.22, 0.18, litVal));
+        leafCol = mix(leafCol, leafSun, smoothstep(0.22, 0.58, litVal));
+        leafCol = mix(leafCol, leafRim, smoothstep(0.66, 0.94, litVal));
         col = mix(col, leafCol, cAlpha);
       }
     }
 
-    // 5. Foreground rolling meadow ridge with wind-bent grass blades
-    float bx = gUv.x + par.x * 0.86;
+    // 5. Foreground lower-left warm golden-amber grass slope with bright grass-seed tips
+    float bx = gUv.x + par.x * 0.84;
     float foreH = foreHillHeight(bx);
-    float grassColId = floor(bx * 185.0);
-    float grassHash = hash21(vec2(grassColId, 4.7));
-    float localGust = alive * (0.35 + 0.65 * (0.5 + 0.5 * sin(bx * 4.4 - time * 2.15)));
-    float grassOffsetX = (gUv.y - foreH) * (0.85 + localGust * 1.45);
-    float bladeH = (0.016 + grassHash * 0.028) * step(0.26, grassHash);
-    float bladePhase = fract((bx - grassOffsetX * 0.25) * 185.0);
-    float bladeMask = step(gUv.y, foreH + bladeH) * step(foreH - 0.002, gUv.y)
-      * (1.0 - smoothstep(0.14, 0.34, abs(bladePhase - 0.5) * (1.0 + clamp((gUv.y - foreH) / max(bladeH, 0.001), 0.0, 1.0))));
-    float fBaseMask = 1.0 - smoothstep(foreH - 0.003, foreH + 0.003, gUv.y);
-    float foreMask = clamp(max(fBaseMask, bladeMask), 0.0, 1.0);
-    if (foreMask > 0.005) {
-      float bDepth = clamp((foreH - gUv.y) / 0.16, 0.0, 1.0);
-      vec3 bCol = mix(vec3(0.32, 0.60, 0.24), vec3(0.10, 0.27, 0.17), smoothstep(0.0, 0.92, bDepth));
-      bCol = mix(bCol, vec3(0.56, 0.82, 0.34), bladeMask * (0.45 + 0.35 * localGust));
-      col = mix(col, bCol, foreMask);
+    if (gUv.y < foreH + 0.03) {
+      float fMask = 1.0 - smoothstep(foreH - 0.004, foreH + 0.006, gUv.y);
+      float fDepth = clamp((foreH - gUv.y) / 0.22, 0.0, 1.0);
+      vec3 fCol = mix(vec3(0.76, 0.56, 0.14), vec3(0.28, 0.22, 0.06), smoothstep(0.0, 0.92, fDepth));
+      float bladeN = hash21(floor(vec2(bx * 210.0, gUv.y * 95.0)));
+      float tip = step(0.89, bladeN) * (1.0 - fDepth * 0.65);
+      fCol = mix(fCol, vec3(0.95, 0.86, 0.42), tip * 0.62);
+      col = mix(col, fCol, fMask);
     }
 
-    // 6. Delicate sunlit wind ribbons streaming across the meadow
-    if (alive > 0.5) {
-      float w0x = mod(time * 0.28 + 0.1, 1.7) - 0.35;
-      float w0y = 0.36 + sin(gUv.x * 7.5 + time * 1.3) * 0.018;
-      float dx0 = (gUv.x - w0x) * 6.5;
-      float dy0 = (gUv.y - w0y) * 180.0;
-      float w0 = exp(-dy0 * dy0) * exp(-dx0 * dx0) * 0.42;
-
-      float w1x = mod(time * 0.22 + 0.82, 1.8) - 0.4;
-      float w1y = 0.23 + sin(gUv.x * 9.0 - time * 1.55 + 1.8) * 0.014;
-      float dx1 = (gUv.x - w1x) * 5.8;
-      float dy1 = (gUv.y - w1y) * 190.0;
-      float w1 = exp(-dy1 * dy1) * exp(-dx1 * dx1) * 0.34;
-
-      col = mix(col, vec3(0.95, 0.99, 0.92), clamp(w0 + w1, 0.0, 0.5));
+    // 6. Thin hard white wind streaks flowing smoothly RIGHTWARD following the diagonal clouds
+    float windVis = smoothstep(0.25, 0.95, panT);
+    if (windVis > 0.01) {
+      float slopeY = -0.22;
+      for (int k = 0; k < 5; k++) {
+        float fk = float(k);
+        float speed = 0.22 + mod(fk, 3.0) * 0.055;
+        float period = 1.55 + mod(fk, 2.0) * 0.35;
+        float headX = mod(time * speed * alive + fk * 0.37, period) - 0.28;
+        float baseY = 0.48 + mod(fk * 0.13, 0.36);
+        float relX = gUv.x - headX;
+        float streakLen = 0.16 + mod(fk, 3.0) * 0.06;
+        float inSpan = step(-streakLen, relX) * step(relX, 0.0);
+        float taper = smoothstep(-streakLen, -streakLen * 0.65, relX) * smoothstep(0.0, -0.025, relX);
+        float curveY = baseY + relX * slopeY + sin(gUv.x * 16.0 - time * 1.4 * alive + fk * 2.1) * 0.008;
+        float dy = abs(gUv.y - curveY);
+        // Hard razor-thin crisp white streak.
+        float line = (1.0 - smoothstep(0.0009, 0.0019, dy)) * inSpan * taper;
+        col = mix(col, vec3(0.98, 0.99, 1.0), line * 0.88 * windVis);
+      }
     }
 
     return col;
@@ -595,12 +580,13 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec2 parallax = uPointer * 0.01;
     float camPos = uCamPos;
     float sc = clamp(camPos, 0.0, 1.0);
-    float entry = smoothstep(0.12, 0.58, sc);
-    float tropo = smoothstep(0.42, 0.98, sc);
-    float spaceMix = smoothstep(-0.02, -0.32, camPos);
-    float groundActive = smoothstep(1.02, 1.18, camPos);
-    float meadowSkyMix = smoothstep(1.02, 1.50, camPos);
-    float horizonMode = clamp(uHorizonTarget, 0.0, 1.0) * smoothstep(0.42, 0.98, sc) * (1.0 - smoothstep(1.08, 1.48, camPos));
+    // Continuous linear-weighted altitude blends avoid flat stalling zones between sky realms.
+    float entry = clamp((camPos - 0.04) / 0.54, 0.0, 1.0);
+    float tropo = clamp((camPos - 0.42) / 0.58, 0.0, 1.0);
+    float spaceMix = clamp((-camPos) / 0.38, 0.0, 1.0);
+    float groundActive = clamp((camPos - 0.96) / 0.08, 0.0, 1.0);
+    float meadowSkyMix = clamp((camPos - 0.92) / 0.68, 0.0, 1.0);
+    float horizonMode = clamp(uHorizonTarget, 0.0, 1.0) * clamp((sc - 0.38) / 0.60, 0.0, 1.0) * (1.0 - meadowSkyMix);
 
     // Outer space (sc = 0) descends into stratosphere (entry), troposphere (tropo), then open meadow sky.
     vec3 spaceZenith = vec3(0.004, 0.006, 0.018);
@@ -628,23 +614,23 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 midTop = mix(baseMid, seaMid, uCloudSea);
     vec3 horizonTop = mix(baseHorizon, seaHorizon, uCloudSea);
 
-    // Warm sunlit daylight sky above the open green hills.
-    zenithTop = mix(zenithTop, vec3(0.10, 0.34, 0.74), meadowSkyMix);
-    midTop = mix(midTop, vec3(0.26, 0.58, 0.88), meadowSkyMix);
-    horizonTop = mix(horizonTop, vec3(0.68, 0.86, 0.95), meadowSkyMix);
+    // Rich saturated cobalt-cerulean sky matching the reference meadow horizon.
+    zenithTop = mix(zenithTop, vec3(0.00, 0.25, 0.66), meadowSkyMix);
+    midTop = mix(midTop, vec3(0.02, 0.39, 0.80), meadowSkyMix);
+    horizonTop = mix(horizonTop, vec3(0.09, 0.50, 0.88), meadowSkyMix);
 
     vec3 sky = mix(horizonTop, midTop, smoothstep(0.02, 0.48, uv.y));
     sky = mix(sky, zenithTop, smoothstep(0.42, 0.98, uv.y));
 
     // Sweeping bottom stratosphere limb pans smoothly down off screen when ascending to space,
     // and up off screen when descending toward the cumulus horizon.
-    float limbActive = (1.0 - smoothstep(0.34, 0.68, sc)) * (1.0 - uCloudSea);
+    float limbActive = (1.0 - clamp((sc - 0.16) / 0.56, 0.0, 1.0)) * (1.0 - uCloudSea);
     float limbY = uv.y - uCamPages * 0.52;
     float limbH = limbHeight(uv.x + parallax.x * 0.25, uTime);
     float limbDy = limbY - limbH;
 
     // Crisp multi-layer starfield strictly in dark outer space above the atmosphere.
-    float starVis = (1.0 - smoothstep(0.10, 0.48, sc)) * (1.0 - uCloudSea) * (1.0 - spaceMix * 0.65);
+    float starVis = (1.0 - clamp((sc - 0.06) / 0.42, 0.0, 1.0)) * (1.0 - uCloudSea) * (1.0 - spaceMix * 0.65);
     if (starVis > 0.005) {
       vec2 sUv = vec2(uv.x * uAspect + parallax.x * 0.15, uv.y - uCamPages * 0.18);
       float heroTextZone = smoothstep(0.20, 0.34, uv.x) * (1.0 - smoothstep(0.66, 0.80, uv.x))
@@ -656,19 +642,19 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
 
     // Velvety obsidian space transitioning into painterly atmosphere grain.
     float brush = fbm(vec2(uv.x * uAspect * 5.2 + uv.y * 1.8 + uTime * 0.004, uv.y * 3.1));
-    sky += (brush - 0.5) * mix(0.006, 0.044, entry) * smoothstep(0.12, 0.95, uv.y);
+    sky += (brush - 0.5) * mix(0.006, 0.044, entry) * smoothstep(0.12, 0.95, uv.y) * (1.0 - meadowSkyMix * 0.65);
 
-    // Off-center warm sunlit horizon bloom emerging inside troposphere, footer valley, and gallery/meadow sky.
-    float footerReveal = smoothstep(0.48, 0.98, sc);
+    // Off-center warm sunlit horizon bloom emerging inside troposphere/footer, subtle above cobalt meadow sky.
+    float footerReveal = clamp((sc - 0.36) / 0.64, 0.0, 1.0);
     float horizonBankReveal = max(footerReveal * (1.0 - meadowSkyMix), horizonMode) * (1.0 - spaceMix);
     vec2 sunPos = mix(
       vec2(0.44 + sin(uTime * 0.06) * 0.03 + parallax.x * 0.35 - uWanderPan.x * 0.08, mix(-0.18, 0.06, horizonBankReveal)),
-      vec2(0.24 + parallax.x * 0.25, 0.78),
+      vec2(0.84 + parallax.x * 0.22, 0.56),
       meadowSkyMix
     );
     vec2 sunDelta = (uv - sunPos) * vec2(uAspect * 0.58, 1.42);
-    float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 3.6, max(horizonBankReveal, meadowSkyMix)));
-    float sunMix = mix(mix(mix(0.24, 0.85, footerReveal) * entry, 0.72, horizonMode), 0.52, meadowSkyMix);
+    float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 3.6, horizonBankReveal));
+    float sunMix = mix(mix(mix(0.24, 0.85, footerReveal) * entry, 0.72, horizonMode), 0.10, meadowSkyMix);
     sky = mix(sky, vec3(1.0, 0.94, 0.76), sunGlow * sunMix * (1.0 - spaceMix));
 
     // High cirrus streaks appear once descending into the stratosphere.
@@ -765,29 +751,25 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       color = mix(color, nearLayer.rgb, nearLayer.a);
     }
 
-    // Subtle fluffy summer clouds drifting gently across the high meadow sky above the hills.
+    // Wispy diagonal cirrus cloud bands sweeping rightward across the cobalt meadow sky.
     if (meadowSkyMix > 0.02) {
-      vec2 mCloudP = vec2(uv.x * uAspect + uTime * 0.015 + parallax.x * 0.20, uv.y + (1.0 - meadowSkyMix) * 0.45);
-      vec4 mClouds = anchoredCloudLayer(
-        mCloudP, uTime,
-        1.35, 0.44,
-        0.14,
-        0.64,
-        1.05,
-        0.54,
-        29.1,
-        meadowSkyMix * 0.86,
-        vec3(1.0, 0.98, 0.90),
-        vec3(0.94, 0.96, 0.97),
-        vec3(0.62, 0.78, 0.92),
-        vec3(0.36, 0.57, 0.80)
-      );
-      color = mix(color, mClouds.rgb, mClouds.a);
+      float mPan = (1.0 - meadowSkyMix) * 0.42;
+      vec2 mUv = vec2(uv.x * uAspect - uTime * 0.024 * idleAlive + parallax.x * 0.18, uv.y + mPan);
+      float diag1 = mUv.y + mUv.x * 0.24;
+      float band1 = exp(-pow(abs(diag1 - 0.80) * 14.0, 1.8));
+      float band2 = exp(-pow(abs(diag1 - 0.68) * 18.0, 1.8));
+      float wispy = fbm(vec2(mUv.x * 3.6 + mUv.y * 1.4, mUv.y * 9.5 - mUv.x * 1.8));
+      float wispyFine = fbm(vec2(mUv.x * 10.5 - 0.8, mUv.y * 22.0));
+      float cShape = smoothstep(0.42, 0.78, wispy * 0.75 + wispyFine * 0.35) * clamp(band1 + band2 * 0.82, 0.0, 1.0);
+      float cMask = smoothstep(0.18, 0.62, cShape) * smoothstep(0.32, 0.48, uv.y + mPan);
+      vec3 cCol = mix(vec3(0.60, 0.82, 0.99), vec3(0.95, 0.98, 1.0), smoothstep(0.35, 0.82, cShape));
+      color = mix(color, cCol, cMask * meadowSkyMix * 0.82);
     }
 
-    // Asymmetric dynamic sculpted anime cumulus horizon range rising into view (and lifting UP off screen when descending to Earth ground).
+    // Asymmetric dynamic sculpted anime cumulus horizon range rising into view and lifting smoothly off screen toward Earth ground.
     if (horizonBankReveal > 0.005) {
-      float riseOffset = (1.0 - horizonBankReveal) * 0.58 - smoothstep(1.04, 1.56, camPos) * 0.92;
+      float groundLift = clamp((camPos - 1.00) / 0.62, 0.0, 1.0) * 0.98;
+      float riseOffset = (1.0 - horizonBankReveal) * 0.58 - groundLift;
       vec2 footUv = vec2(uv.x + parallax.x * 0.6 + uWanderPan.x * 0.22 * horizonMode, uv.y + riseOffset + uWanderPan.y * 0.09 * horizonMode);
       float dBank = footerCumulusRange(footUv, uAspect, uTime);
       float dBankLit = footerCumulusRange(footUv + vec2((0.44 - footUv.x) * 0.055, 0.032), uAspect, uTime);
@@ -1571,14 +1553,13 @@ export function DitherSkyCanvas() {
     scene.add(meteorMesh);
     disposables.push(meteorGeo, meteorMat);
 
-    // Pooled tumbling leaves drifting from the lone tree canopy and across the meadow breeze.
+    // Pooled tumbling leaves drifting ONLY around the small lone tree canopy on /contact.
     const leafGeo = createLeafGeometry();
     disposables.push(leafGeo);
-    const leafPalette = [0x68b846, 0xa8d955, 0x3a8c3c, 0xe6b94c, 0x89cc4d, 0x52a33d];
-    const leafPool: LeafSpec[] = Array.from({ length: 28 }, (_, i) => {
-      const fromTree = i < 18;
-      const frac = ((i * 37 + 13) % 28) / 28;
-      const frac2 = ((i * 19 + 7) % 28) / 28;
+    const leafPalette = [0xd4bd3c, 0x8fb838, 0x558f28, 0xe8cf52, 0x76a830];
+    const leafPool: LeafSpec[] = Array.from({ length: 14 }, (_, i) => {
+      const frac = ((i * 37 + 13) % 14) / 14;
+      const frac2 = ((i * 19 + 7) % 14) / 14;
       const mat = new THREE.MeshBasicMaterial({
         color: leafPalette[i % leafPalette.length],
         transparent: true,
@@ -1588,25 +1569,25 @@ export function DitherSkyCanvas() {
       });
       disposables.push(mat);
       const mesh = new THREE.Mesh(leafGeo, mat);
-      const scale = 0.84 + frac2 * 0.86;
+      const scale = 0.28 + frac2 * 0.24;
       mesh.scale.setScalar(scale);
       mesh.visible = false;
       scene.add(mesh);
       return {
         mesh,
         mat,
-        fromTree,
-        startX: fromTree ? (frac - 0.5) * 0.48 : (frac - 0.5) * 2.2,
-        startY: fromTree ? 0.08 + frac2 * 0.28 : 0.35 + frac2 * 0.72,
-        speedX: 0.14 + frac * 0.13,
-        speedY: 0.085 + frac2 * 0.075,
-        swayFreq: 1.5 + frac2 * 1.4,
-        swayAmp: 0.032 + frac * 0.035,
-        spinSpeed: (i % 2 === 0 ? 1 : -1) * (1.8 + frac * 2.2),
-        flutterFreq: 2.8 + frac2 * 2.4,
-        phase: frac * Math.PI * 2 + i * 0.73,
+        fromTree: true,
+        startX: (frac - 0.5) * 0.065,
+        startY: -0.105 + frac2 * 0.048,
+        speedX: 0.045 + frac * 0.045,
+        speedY: 0.025 + frac2 * 0.025,
+        swayFreq: 1.8 + frac2 * 1.4,
+        swayAmp: 0.012 + frac * 0.010,
+        spinSpeed: (i % 2 === 0 ? 1 : -1) * (2.2 + frac * 2.4),
+        flutterFreq: 3.2 + frac2 * 2.2,
+        phase: frac * Math.PI * 2 + i * 0.87,
         scale,
-        baseOpacity: fromTree ? 0.90 : 0.76,
+        baseOpacity: 0.92,
       };
     });
 
@@ -2133,33 +2114,29 @@ export function DitherSkyCanvas() {
         meteorMesh.rotation.z = Math.atan2(dy, dx);
       }
 
-      // Falling leaves drift off the lone tree canopy and sweep across the meadow wind on /contact.
-      const leafVis = smoothstep(1.16, 1.56, camPos);
-      const leafPanT = smoothstep(1.04, 1.60, camPos);
-      const leafRise = -(1.0 - leafPanT) * 1.92;
+      // Falling leaves drift ONLY around the small lone tree following the rightward cloud/wind direction.
+      const leafPanT = Math.max(0, Math.min(1, (camPos - 1.0) / 0.62));
+      const leafVis = Math.max(0, Math.min(1, (camPos - 1.15) / 0.40));
+      const leafRise = -(1.0 - leafPanT) * 1.44;
       const showLeaves = leafVis > 0.01;
       for (const leaf of leafPool) {
         leaf.mesh.visible = showLeaves;
         if (!showLeaves) continue;
-        const cycle = leaf.fromTree ? 8.5 : 11.0;
-        const prog = ((t * (0.68 + leaf.speedY * 3.0) + leaf.phase * 1.4) % cycle) / cycle;
-        const fadeEnv = smoothstep(0.0, 0.10, prog) * (1.0 - smoothstep(0.84, 1.0, prog));
+        const cycle = 5.4;
+        const prog = ((t * (0.72 + leaf.speedY * 5.0) + leaf.phase * 1.3) % cycle) / cycle;
+        const fadeEnv = smoothstep(0.0, 0.14, prog) * (1.0 - smoothstep(0.76, 1.0, prog));
         const gustX = Math.sin(t * leaf.swayFreq + leaf.phase) * leaf.swayAmp;
         const gustY = Math.cos(t * leaf.swayFreq * 0.72 + leaf.phase) * leaf.swayAmp * 0.35;
-        let lx: number;
-        let ly: number;
-        if (leaf.fromTree) {
-          lx = leaf.startX - pointerCurrent.x * 0.0124 * currentAspect * 2 + prog * (currentAspect * 0.95 + leaf.speedX * 2.2) + gustX;
-          ly = leaf.startY - prog * (0.68 + leaf.speedY * 2.2) + gustY + leafRise;
-        } else {
-          const spanX = currentAspect + 0.32;
-          const rawX = leaf.startX * currentAspect + prog * spanX * 2.2 + gustX;
-          lx = -spanX + ((((rawX + spanX) % (spanX * 2.0)) + spanX * 2.0) % (spanX * 2.0));
-          ly = leaf.startY - prog * 1.45 + gustY + leafRise;
-        }
+        const lx =
+          leaf.startX -
+          pointerCurrent.x * 0.0116 * currentAspect * 2 +
+          prog * (0.14 + leaf.speedX * 1.6) +
+          gustX;
+        const ly =
+          leaf.startY - prog * (0.075 + leaf.speedY * 0.9) + gustY + leafRise;
         leaf.mesh.position.set(lx, ly, 0.04);
-        leaf.mesh.rotation.z = t * leaf.spinSpeed + leaf.phase + Math.sin(t * leaf.swayFreq) * 0.55;
-        const flutter = 0.35 + 0.65 * Math.abs(Math.sin(t * leaf.flutterFreq + leaf.phase));
+        leaf.mesh.rotation.z = t * leaf.spinSpeed + leaf.phase + Math.sin(t * leaf.swayFreq) * 0.45;
+        const flutter = 0.38 + 0.62 * Math.abs(Math.sin(t * leaf.flutterFreq + leaf.phase));
         leaf.mesh.scale.set(leaf.scale, leaf.scale * flutter, 1);
         leaf.mat.opacity = leaf.baseOpacity * leafVis * fadeEnv;
       }

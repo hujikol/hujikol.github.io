@@ -199,58 +199,36 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
       {!isWanderRoute ? (
         <footer className="site-footer">
-          <div className="footer-inner">
-            <div className="footer-top-bar">
-              <p className="footer-telemetry">
+          <div className="footer-inner footer-minimal">
+            <div className="footer-minimal-left">
+              <span className="footer-name">{SITE_PROFILE.name}</span>
+              <span className="footer-meta">
+                {SITE_PROFILE.role} / {SITE_PROFILE.location} / &copy; 2026
+              </span>
+              <span className="footer-telemetry">
                 ALT {altitudeKm.toFixed(1)} KM / {layerName.toUpperCase()}
-              </p>
+              </span>
+            </div>
+
+            <div className="footer-links">
+              <a href={`mailto:${SITE_PROFILE.email}`}>Email</a>
+              <a href={SITE_PROFILE.github} target="_blank" rel="noopener noreferrer">
+                GitHub
+              </a>
+              <a
+                href={SITE_PROFILE.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Instagram
+              </a>
               <button
                 type="button"
                 className="footer-ascend-btn"
                 onClick={scrollToTop}
               >
-                {isSpaceRoute ? "Back to Top" : "Back to Outer Space"}
+                {isSpaceRoute ? "Top" : "Ascend"}
               </button>
-            </div>
-
-            <div className="footer-stage">
-              <h2 className="footer-headline">
-                Ready when the brief is <em>messy.</em>
-              </h2>
-              <div className="footer-cta-group">
-                <Link className="footer-cta" href="/contact">
-                  Let&apos;s work together
-                </Link>
-                <a
-                  className="footer-mail-link"
-                  href={`mailto:${SITE_PROFILE.email}`}
-                >
-                  {SITE_PROFILE.email}
-                </a>
-              </div>
-            </div>
-
-            <div className="footer-colophon">
-              <div className="footer-signature">
-                <span className="footer-name">{SITE_PROFILE.name}</span>
-                <span className="footer-meta">
-                  {SITE_PROFILE.role} / {SITE_PROFILE.location} / &copy; 2026
-                </span>
-              </div>
-              <div className="footer-links">
-                <a href={`mailto:${SITE_PROFILE.email}`}>Email</a>
-                <a href={SITE_PROFILE.github} target="_blank" rel="noopener noreferrer">
-                  GitHub
-                </a>
-                <a
-                  href={SITE_PROFILE.instagram}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Instagram
-                </a>
-                <span className="footer-branch">{SITE_PROFILE.branch}</span>
-              </div>
             </div>
           </div>
         </footer>

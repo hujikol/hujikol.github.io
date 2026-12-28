@@ -26,14 +26,19 @@ export default function HomePage() {
             <li className="dir-item">
               <Link className="dir-link" href="/projects">
                 <span className="dir-title">All Projects</span>
-                <span className="dir-note">{PROJECT_SLOTS.length} draft slots</span>
+                <span className="dir-note">
+                  {PROJECT_SLOTS.filter((p) => !p.status.toLowerCase().includes("template")).length} live case studies +{" "}
+                  {PROJECT_SLOTS.filter((p) => p.status.toLowerCase().includes("template")).length} slots
+                </span>
               </Link>
             </li>
             <li className="dir-item">
               <Link className="dir-link" href="/gallery">
                 <span className="dir-title">Photo Galleries</span>
                 <span className="dir-note">
-                  {realGalleryCount} live study + {slotGalleryCount} slots
+                  {slotGalleryCount > 0
+                    ? `${realGalleryCount} photographs + ${slotGalleryCount} slots`
+                    : `${realGalleryCount} photographs / 5 series`}
                 </span>
               </Link>
             </li>

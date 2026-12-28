@@ -134,9 +134,7 @@ export function computePanEnvelope(progress: number): {
   velocity: number;
 } {
   const p = Math.max(0, Math.min(1, progress));
-  const eased =
-    p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-  const rawDeriv = p < 0.5 ? 12 * p * p : 12 * (1 - p) * (1 - p);
-  const velocity = Math.max(0, Math.min(1, rawDeriv / 3));
+  const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
+  const velocity = Math.max(0, Math.min(1, Math.sin(Math.PI * p)));
   return { eased, velocity };
 }

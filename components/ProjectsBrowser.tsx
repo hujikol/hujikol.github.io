@@ -562,10 +562,18 @@ export function ProjectsBrowser() {
 
                 <figure className="overlay-cover-figure">
                   <div className="editorial-plate">
-                    <ProjectBlueprintSvg id={activeProject.id} />
+                    {activeProject.coverSrc ? (
+                      <img
+                        src={activeProject.coverSrc}
+                        alt={`${activeProject.title} project banner`}
+                        className="editorial-plate-img"
+                      />
+                    ) : (
+                      <ProjectBlueprintSvg id={activeProject.id} />
+                    )}
                   </div>
                   <figcaption className="editorial-caption">
-                    <span>FIG. 00 / COVER DOSSIER PLATE</span>
+                    <span>FIG. 00 / {activeProject.coverSrc ? "PROJECT BANNER" : "COVER DOSSIER PLATE"}</span>
                     <span>{activeProject.status.toUpperCase()}</span>
                   </figcaption>
                 </figure>
@@ -625,7 +633,16 @@ export function ProjectsBrowser() {
                       </div>
 
                       <div className="editorial-plate">
-                        <ShowcasePlateSvg kind={frame.diagramKind} />
+                        {frame.src ? (
+                          <img
+                            src={frame.src}
+                            alt={`${activeProject.title}: ${frame.title}`}
+                            className="editorial-plate-img"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <ShowcasePlateSvg kind={frame.diagramKind} />
+                        )}
                       </div>
 
                       <figcaption className="editorial-caption">

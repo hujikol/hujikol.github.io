@@ -9,19 +9,33 @@ export interface SkyPhotoCoordinate {
 }
 
 export const SKY_WORLD_BOUNDS = {
-  minX: -960,
-  maxX: 1360,
-  minY: -520,
-  maxY: 620,
+  minX: -1240,
+  maxX: 1640,
+  minY: -720,
+  maxY: 780,
 } as const;
 
 export const SKY_PHOTO_COORDS: Record<string, SkyPhotoCoordinate> = {
-  "sky-01": { x: 0, y: 0, depth: 1.0, tiltDeg: -0.6, altKm: 11.4 },
-  "slot-02": { x: 680, y: -190, depth: 0.96, tiltDeg: 1.1, altKm: 13.0 },
-  "slot-03": { x: -720, y: -140, depth: 1.04, tiltDeg: -1.1, altKm: 12.6 },
-  "slot-04": { x: 580, y: 380, depth: 1.03, tiltDeg: 0.8, altKm: 8.6 },
-  "slot-05": { x: 1160, y: 120, depth: 0.95, tiltDeg: -0.9, altKm: 10.5 },
-  "slot-06": { x: -540, y: 410, depth: 0.94, tiltDeg: 1.2, altKm: 8.3 },
+  "hi-01": { x: 0, y: 0, depth: 1.0, tiltDeg: -0.6, altKm: 10.6 },
+  "hi-02": { x: 480, y: -220, depth: 0.96, tiltDeg: 1.1, altKm: 11.8 },
+  "hi-03": { x: -490, y: -170, depth: 1.03, tiltDeg: -1.0, altKm: 11.4 },
+  "hi-04": { x: 410, y: 310, depth: 1.02, tiltDeg: 0.8, altKm: 8.9 },
+  "hi-05": { x: -460, y: 300, depth: 0.95, tiltDeg: 1.2, altKm: 9.0 },
+  "ln-01": { x: 930, y: -60, depth: 0.98, tiltDeg: -0.9, altKm: 10.9 },
+  "ln-02": { x: 1380, y: -280, depth: 0.94, tiltDeg: 1.0, altKm: 12.1 },
+  "ln-03": { x: 980, y: 380, depth: 1.01, tiltDeg: -0.7, altKm: 8.5 },
+  "ln-04": { x: 1420, y: 210, depth: 0.96, tiltDeg: 0.9, altKm: 9.4 },
+  "bd-01": { x: -930, y: -80, depth: 0.97, tiltDeg: -0.8, altKm: 11.0 },
+  "bd-02": { x: -980, y: -470, depth: 1.02, tiltDeg: 1.1, altKm: 13.1 },
+  "bd-03": { x: -1020, y: 410, depth: 0.95, tiltDeg: -1.1, altKm: 8.3 },
+  "bd-04": { x: -120, y: -510, depth: 1.01, tiltDeg: 0.7, altKm: 13.3 },
+  "ex-01": { x: 360, y: -560, depth: 0.95, tiltDeg: -0.9, altKm: 13.6 },
+  "ex-02": { x: 890, y: -520, depth: 1.0, tiltDeg: 1.0, altKm: 13.4 },
+  "ex-03": { x: -140, y: 540, depth: 0.96, tiltDeg: 0.8, altKm: 7.6 },
+  "ph-01": { x: 340, y: 630, depth: 1.02, tiltDeg: -0.7, altKm: 7.1 },
+  "ph-02": { x: 860, y: 660, depth: 0.97, tiltDeg: 0.9, altKm: 6.9 },
+  "ph-03": { x: -640, y: 620, depth: 1.0, tiltDeg: -1.0, altKm: 7.2 },
+  "ph-04": { x: 1390, y: 600, depth: 0.95, tiltDeg: 1.1, altKm: 7.3 },
 };
 
 export function getPhotoCoordinate(

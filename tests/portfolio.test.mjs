@@ -61,9 +61,13 @@ test("filterProjects narrows by category and case-insensitive query", () => {
 test("filterGallery returns matching category frames", () => {
   assert.equal(filterGallery(GALLERY_ITEMS, "All").length, GALLERY_ITEMS.length);
 
-  const sky = filterGallery(GALLERY_ITEMS, "Sky Studies");
-  assert.equal(sky.length, 3);
-  assert.ok(sky.every((item) => item.category === "Sky Studies"));
+  const human = filterGallery(GALLERY_ITEMS, "Human Interest");
+  assert.equal(human.length, 5);
+  assert.ok(human.every((item) => item.category === "Human Interest"));
+
+  const building = filterGallery(GALLERY_ITEMS, "Building");
+  assert.equal(building.length, 4);
+  assert.ok(building.every((item) => item.category === "Building"));
 });
 
 test("validateContactForm catches invalid inputs and passes valid brief", () => {
@@ -151,8 +155,8 @@ test("sky-wander helpers clamp bounds, locate nearest frame, and format coordina
 
   assert.equal(findNearestPhotoIndex([], 0, 0), -1);
   assert.equal(findNearestPhotoIndex(GALLERY_ITEMS, 0, 0), 0);
-  const slot02Index = GALLERY_ITEMS.findIndex((item) => item.id === "slot-02");
-  assert.equal(findNearestPhotoIndex(GALLERY_ITEMS, 680, -190), slot02Index);
+  const hi02Index = GALLERY_ITEMS.findIndex((item) => item.id === "hi-02");
+  assert.equal(findNearestPhotoIndex(GALLERY_ITEMS, 480, -220), hi02Index);
 
   assert.equal(formatSkyCoordinates(0, 0), "ORIGIN / 000");
   assert.equal(formatSkyCoordinates(680, -190), "E 680 / N 190");
@@ -267,7 +271,7 @@ test("sky-transitions helpers compute scroll-aware dynamic camera pan plans and 
   const env1 = computePanEnvelope(1);
   assert.equal(env0.eased, 0);
   assert.equal(env0.velocity, 0);
-  assert.equal(envMid.eased, 0.5);
+  assert.ok(Math.abs(envMid.eased - 0.5) < 1e-6);
   assert.ok(Math.abs(envMid.velocity - 1) < 1e-6);
   assert.equal(env1.eased, 1);
   assert.ok(env1.velocity < 1e-6);
