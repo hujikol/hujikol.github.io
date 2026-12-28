@@ -11,7 +11,7 @@ export const DASHBOARD_TOP_CAM_POS = 0.0;
 export const ATMOSPHERE_CAM_POS = 0.46;
 export const HORIZON_CAM_POS = 1.0;
 export const GROUND_CAM_POS = 1.62;
-export const PAN_START_DELAY_MS = 140;
+export const PAN_START_DELAY_MS = 120;
 
 export interface CameraPanPlan {
   fromRealm: SkyRouteRealm;
@@ -117,7 +117,7 @@ export function resolveCameraPanPlan(
 
   // Smaller camPos = higher altitude (panning UP); larger camPos = lower altitude (panning DOWN).
   const direction: -1 | 1 = delta < 0 ? 1 : -1;
-  const durationMs = Math.max(760, Math.min(2250, Math.round(720 + distance * 780)));
+  const durationMs = Math.max(700, Math.min(1650, Math.round(620 + distance * 510)));
 
   return {
     fromRealm,
@@ -132,7 +132,7 @@ export function resolveCameraPanPlan(
 
 export function computeContentRevealDelaySec(panDurationMs: number): number {
   if (panDurationMs <= 0) return 0;
-  return Number(Math.min(0.56, Math.max(0.22, (panDurationMs / 1000) * 0.34)).toFixed(3));
+  return Number(((PAN_START_DELAY_MS + panDurationMs * 0.92) / 1000).toFixed(3));
 }
 
 export function computePanEnvelope(progress: number): {

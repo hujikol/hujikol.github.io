@@ -60,7 +60,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform float uCamPages;
   uniform float uHorizonTarget;
   uniform float uPaused;
-  uniform float uWindBoost;
+  uniform float uSunBloom;
   uniform vec2 uPointer;
 
   float hash21(vec2 p) {
@@ -383,8 +383,9 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       vec2 pb = vec2(0.22 + 0.56 * hash21(cB + 1.9), 0.22 + 0.56 * hash21(cB + 6.3));
       vec2 delta = fB - pb;
       float db = length(delta);
-      float glint = exp(-abs(delta.x) * 38.0) * exp(-abs(delta.y) * 9.0)
-        + exp(-abs(delta.y) * 38.0) * exp(-abs(delta.x) * 9.0);
+      float cellMask = smoothstep(0.22, 0.04, db);
+      float glint = (exp(-abs(delta.x) * 38.0) * exp(-abs(delta.y) * 9.0)
+        + exp(-abs(delta.y) * 38.0) * exp(-abs(delta.x) * 9.0)) * cellMask;
       float twB = 0.8 + 0.2 * sin(time * (1.3 + sb) + sb * 31.4);
       vec3 bCol = mix(vec3(0.76, 0.92, 1.0), vec3(1.0, 0.95, 0.82), hash21(cB + 83.5));
       col += bCol * (smoothstep(0.10, 0.015, db) + glint * 0.28) * twB * 0.72;
@@ -500,6 +501,8 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       vec3 gCol = mix(gOlive, gMoss, smoothstep(0.12, 0.68, shadeSide));
       gCol = mix(gCol, gDeep, smoothstep(0.62, 1.0, hDepth));
       gCol = mix(gCol, gGold, clamp(sunSide * 0.72 + crestRim * 0.65 + windPass * 0.16 * (1.0 - hDepth), 0.0, 0.92));
+      // Warm sunlit wash across the rolling crest on contact hover (smooth, never repeating).
+      gCol = mix(gCol, vec3(0.98, 0.91, 0.50), clamp((sunSide * 0.55 + crestRim * 0.72) * uSunBloom * 0.44, 0.0, 0.48));
       // Furrow ridge contrast + tiny warm sunlit grass tips
       gCol = mix(gCol * 0.78, gCol * 1.18 + vec3(0.05, 0.04, 0.0), furrowSharp);
       float seedCell = hash21(floor(vec2(gx * 165.0, (mainH - gUv.y) * 120.0)));
@@ -512,16 +515,15 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       col = mix(col, gCol, hMask);
     }
 
-    // 4. Small iconic lone tree perched cleanly on the central crest (matching reference scale)
+    // 4. Small iconic lone tree perched cleanly on the central crest (calm, natural sway)
     vec2 tRel = vec2((gUv.x - treeBase.x) * aspect, gUv.y - treeBase.y);
     if (abs(tRel.x) < 0.06 && tRel.y > -0.008 && tRel.y < 0.085) {
-      float gustMul = 1.0 + uWindBoost * 1.45;
-      float sway = alive * (sin(time * (1.9 + uWindBoost * 1.1)) * 0.0012 * gustMul + uWindBoost * 0.0018);
+      float sway = alive * (sin(time * 1.55) * 0.0012 + sin(time * 2.6) * 0.0004);
       float dTrunk = segDist(tRel, vec2(0.0, -0.002), vec2(0.001 + sway, 0.028));
       float trunkMask = 1.0 - smoothstep(0.0024, 0.0038, dTrunk);
       col = mix(col, vec3(0.16, 0.11, 0.07), trunkMask);
 
-      float dCan = smallTreeCanopy(tRel - vec2(uWindBoost * 0.0022 * alive, 0.0), time, alive);
+      float dCan = smallTreeCanopy(tRel, time, alive);
       if (dCan > 0.12) {
         float dCanLit = smallTreeCanopy(tRel + vec2(-0.005, -0.006), time, alive);
         float cAlpha = smoothstep(0.12, 0.24, dCan);
@@ -533,6 +535,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
         vec3 leafCol = mix(leafDeep, leafMid, smoothstep(-0.22, 0.18, litVal));
         leafCol = mix(leafCol, leafSun, smoothstep(0.22, 0.58, litVal));
         leafCol = mix(leafCol, leafRim, smoothstep(0.66, 0.94, litVal));
+        leafCol = mix(leafCol, vec3(1.0, 0.96, 0.66), smoothstep(0.45, 0.92, litVal) * uSunBloom * 0.42);
         col = mix(col, leafCol, cAlpha);
       }
     }
@@ -550,27 +553,24 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       col = mix(col, fCol, fMask);
     }
 
-    // 6. Thin hard white wind streaks flowing smoothly RIGHTWARD following the diagonal clouds
+    // 6. Thin crisp white wind streaks drifting at a calm, unhurried constant velocity
     float windVis = smoothstep(0.25, 0.95, panT);
     if (windVis > 0.01) {
       float slopeY = -0.22;
-      float boostSpeed = 1.0 + uWindBoost * 0.65;
-      float boostLen = 1.0 + uWindBoost * 0.42;
       for (int k = 0; k < 5; k++) {
         float fk = float(k);
-        float speed = (0.22 + mod(fk, 3.0) * 0.055) * boostSpeed;
-        float period = 1.55 + mod(fk, 2.0) * 0.35;
-        float headX = mod(time * speed * alive + fk * 0.37, period) - 0.28;
+        float speed = 0.15 + mod(fk, 3.0) * 0.038;
+        float period = 1.75 + mod(fk, 2.0) * 0.40;
+        float headX = mod(time * speed * alive + fk * 0.41, period) - 0.30;
         float baseY = 0.48 + mod(fk * 0.13, 0.36);
         float relX = gUv.x - headX;
-        float streakLen = (0.16 + mod(fk, 3.0) * 0.06) * boostLen;
+        float streakLen = 0.15 + mod(fk, 3.0) * 0.05;
         float inSpan = step(-streakLen, relX) * step(relX, 0.0);
         float taper = smoothstep(-streakLen, -streakLen * 0.65, relX) * smoothstep(0.0, -0.025, relX);
-        float curveY = baseY + relX * slopeY + sin(gUv.x * 16.0 - time * 1.4 * alive + fk * 2.1) * (0.008 + uWindBoost * 0.004);
+        float curveY = baseY + relX * slopeY + sin(gUv.x * 14.0 - time * 1.05 * alive + fk * 2.1) * 0.007;
         float dy = abs(gUv.y - curveY);
-        // Hard razor-thin crisp white streak, brighter during interactive breeze bursts.
-        float line = (1.0 - smoothstep(0.0009, 0.0019 + uWindBoost * 0.0005, dy)) * inSpan * taper;
-        col = mix(col, vec3(0.99, 0.995, 1.0), line * clamp(0.88 + uWindBoost * 0.12, 0.0, 1.0) * windVis);
+        float line = (1.0 - smoothstep(0.0009, 0.0018, dy)) * inSpan * taper;
+        col = mix(col, vec3(0.99, 0.995, 1.0), line * 0.82 * windVis);
       }
     }
 
@@ -578,11 +578,9 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    // Subtle continuous rest glide & breath inspired by primero.com hero motion.
+    // Lock sky sampling cleanly to stationary screen coordinates so the Bayer dither never slips.
     float idleAlive = 1.0 - step(0.5, uPaused);
-    float idleScale = 1.0 - idleAlive * (0.012 * (0.5 + 0.5 * sin(uTime * 0.24)));
-    vec2 idleShift = idleAlive * vec2(sin(uTime * 0.14) * 0.005, cos(uTime * 0.11) * 0.003);
-    vec2 uv = (vUv - 0.5) * idleScale + 0.5 + idleShift;
+    vec2 uv = vUv;
 
     vec2 parallax = uPointer * 0.01;
     float camPos = uCamPos;
@@ -651,18 +649,19 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     float brush = fbm(vec2(uv.x * uAspect * 5.2 + uv.y * 1.8 + uTime * 0.004, uv.y * 3.1));
     sky += (brush - 0.5) * mix(0.006, 0.044, entry) * smoothstep(0.12, 0.95, uv.y) * (1.0 - meadowSkyMix * 0.65);
 
-    // Off-center warm sunlit horizon bloom emerging inside troposphere/footer, subtle above cobalt meadow sky.
+    // Off-center warm sunlit horizon bloom emerging inside troposphere/footer and warming softly on meadow link hover.
     float footerReveal = clamp((sc - 0.36) / 0.64, 0.0, 1.0);
     float horizonBankReveal = max(footerReveal * (1.0 - meadowSkyMix), horizonMode) * (1.0 - spaceMix);
     vec2 sunPos = mix(
       vec2(0.44 + sin(uTime * 0.06) * 0.03 + parallax.x * 0.35 - uWanderPan.x * 0.08, mix(-0.18, 0.06, horizonBankReveal)),
-      vec2(0.84 + parallax.x * 0.22, 0.56),
+      vec2(0.74 + parallax.x * 0.18, 0.52),
       meadowSkyMix
     );
     vec2 sunDelta = (uv - sunPos) * vec2(uAspect * 0.58, 1.42);
-    float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 3.6, horizonBankReveal));
-    float sunMix = mix(mix(mix(0.24, 0.85, footerReveal) * entry, 0.72, horizonMode), 0.10, meadowSkyMix);
-    sky = mix(sky, vec3(1.0, 0.94, 0.76), sunGlow * sunMix * (1.0 - spaceMix));
+    float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 3.4, max(horizonBankReveal, meadowSkyMix * uSunBloom)));
+    float meadowSunStrength = 0.10 + uSunBloom * 0.24;
+    float sunMix = mix(mix(mix(0.24, 0.85, footerReveal) * entry, 0.72, horizonMode), meadowSunStrength, meadowSkyMix);
+    sky = mix(sky, vec3(1.0, 0.95, 0.78), sunGlow * sunMix * (1.0 - spaceMix));
 
     // High cirrus streaks appear once descending into the stratosphere.
     float cirrusWorldY = uv.y - (uCamPages + uWanderPan.y) * 0.24;
@@ -818,8 +817,8 @@ const BAYER_FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
 
   float bayer4x4(vec2 coord) {
-    int x = int(mod(coord.x, 4.0));
-    int y = int(mod(coord.y, 4.0));
+    int x = int(floor(mod(coord.x + 0.01, 4.0)));
+    int y = int(floor(mod(coord.y + 0.01, 4.0)));
     int idx = x + y * 4;
     if (idx == 0) return 0.0 / 16.0;
     if (idx == 1) return 8.0 / 16.0;
@@ -949,8 +948,8 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
   }
 
   float bayer4x4(vec2 coord) {
-    int x = int(mod(coord.x, 4.0));
-    int y = int(mod(coord.y, 4.0));
+    int x = int(floor(mod(coord.x + 0.01, 4.0)));
+    int y = int(floor(mod(coord.y + 0.01, 4.0)));
     int idx = x + y * 4;
     if (idx == 0) return 0.0 / 16.0;
     if (idx == 1) return 8.0 / 16.0;
@@ -1196,6 +1195,35 @@ function createLeafGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+interface MeadowSeedSpec {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  active: boolean;
+  age: number;
+  life: number;
+  startX: number;
+  startY: number;
+  vx: number;
+  vy: number;
+  driftPhase: number;
+  driftAmp: number;
+  scale: number;
+}
+
+const MEADOW_SEED_POOL_COUNT = 16;
+
+function createDandelionSeedGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  // Delicate soft diamond seed tuft + fine stem filament.
+  const vertices = new Float32Array([
+    0, 0.011, 0, -0.009, 0.003, 0, 0.009, 0.003, 0,
+    -0.009, 0.003, 0, 0, -0.004, 0, 0.009, 0.003, 0,
+    -0.0014, -0.003, 0, 0.0014, -0.003, 0, 0.0, -0.014, 0,
+  ]);
+  geo.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
+  return geo;
+}
+
 const PAPER_TRAIL_POINTS = 24;
 
 function createPaperPlaneGeometry(): THREE.BufferGeometry {
@@ -1317,6 +1345,7 @@ export function DitherSkyCanvas() {
   const {
     paused,
     reducedMotion,
+    currentCamPosRef,
     wanderStateRef,
     meadowEffectRef,
     setCue,
@@ -1373,6 +1402,7 @@ export function DitherSkyCanvas() {
       prevPath === pathname ? undefined : originCamPos,
     );
     if (prevPath === pathname) {
+      currentCamPosRef.current = tState.camPosCurrent;
       setTransitionState(plan.toRealm, 0, false, 0, 0);
       return;
     }
@@ -1399,6 +1429,7 @@ export function DitherSkyCanvas() {
       tState.horizonTargetCurrent = toHorizonTarget;
       tState.heroOpacityCurrent = plan.toRealm === "dashboard" ? 1 : 0;
       tState.panVelCurrent = 0;
+      currentCamPosRef.current = plan.toCamPos;
       setTransitionState(plan.toRealm, 0, false, 0, 0);
     } else {
       tState.active = true;
@@ -1417,6 +1448,7 @@ export function DitherSkyCanvas() {
       tState.camPosCurrent = originCamPos;
       tState.camPagesCurrent = originCamPages;
       tState.panVelCurrent = 0;
+      currentCamPosRef.current = originCamPos;
       setTransitionState(
         plan.toRealm,
         plan.direction,
@@ -1426,7 +1458,7 @@ export function DitherSkyCanvas() {
       );
     }
     window.dispatchEvent(new Event("sky-motion-sync"));
-  }, [pathname, setTransitionState]);
+  }, [pathname, setTransitionState, currentCamPosRef]);
 
   useEffect(() => {
     motionRef.current = { paused, reducedMotion };
@@ -1509,7 +1541,7 @@ export function DitherSkyCanvas() {
       uCamPages: { value: transRef.current.camPagesCurrent },
       uHorizonTarget: { value: transRef.current.horizonTargetCurrent },
       uPaused: { value: 0.0 },
-      uWindBoost: { value: 0.0 },
+      uSunBloom: { value: 0.0 },
       uPointer: { value: new THREE.Vector2(0, 0) },
     };
 
@@ -1635,6 +1667,42 @@ export function DitherSkyCanvas() {
         baseOpacity: 0.92,
       };
     });
+
+    // Pooled one-shot luminous dandelion seeds drifting lazily on contact link hover.
+    const seedGeo = createDandelionSeedGeometry();
+    disposables.push(seedGeo);
+    const meadowSeedPool: MeadowSeedSpec[] = Array.from(
+      { length: MEADOW_SEED_POOL_COUNT },
+      () => {
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0xfffce6,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          depthTest: false,
+        });
+        disposables.push(mat);
+        const mesh = new THREE.Mesh(seedGeo, mat);
+        mesh.visible = false;
+        scene.add(mesh);
+        return {
+          mesh,
+          mat,
+          active: false,
+          age: 0,
+          life: 4.4,
+          startX: 0,
+          startY: -0.22,
+          vx: 0.09,
+          vy: 0.07,
+          driftPhase: 0,
+          driftAmp: 0.03,
+          scale: 0.72,
+        };
+      },
+    );
+    let lastSeedPulseSeq = meadowEffectRef.current.seedPulseSeq;
+    let seedCursor = 0;
 
     // Interactive white paper glider + slipstream trail launched when sending a brief on /contact.
     const paperGeo = createPaperPlaneGeometry();
@@ -2054,6 +2122,7 @@ export function DitherSkyCanvas() {
       }
 
       const camPos = tState.camPosCurrent;
+      currentCamPosRef.current = camPos;
       const camClamped = Math.max(0, Math.min(1, camPos));
       const spaceMix = smoothstep(-0.02, -0.32, camPos);
       // Do not jump straight to wander.cloudDensity while panning into /gallery,
@@ -2067,12 +2136,17 @@ export function DitherSkyCanvas() {
         tState.heroOpacityCurrent > 0.01 &&
         (tState.active || (!wander.active && isDashboardRef.current && scrollPagesCurrent < 1.15));
 
-      // Decay interactive meadow wind boost & send burst gracefully.
+      // Smoothly ease warm golden meadow sunlight bloom (serene rise on hover, slow fade on leave).
       if (!isPaused && dt > 0) {
-        meadow.windBoost = Math.max(0, meadow.windBoost - dt * 0.56);
         meadow.sendBurst = Math.max(0, meadow.sendBurst - dt * 0.42);
+        const bloomTarget = camPos > 0.95 ? Math.max(meadow.sunBloomTarget, meadow.sendBurst * 0.85) : 0;
+        const rate = bloomTarget > meadow.sunBloom ? 2.4 : 1.15;
+        meadow.sunBloom += (bloomTarget - meadow.sunBloom) * (1 - Math.exp(-rate * dt));
+        if (Math.abs(bloomTarget - meadow.sunBloom) < 0.002) {
+          meadow.sunBloom = bloomTarget;
+        }
       }
-      const windBoostNow = isPaused ? 0 : meadow.windBoost;
+      const sunBloomNow = isPaused ? 0 : meadow.sunBloom;
 
       renderer.domElement.dataset.skyRealm = tState.toRealm;
       renderer.domElement.dataset.panActive = tState.active ? "true" : "false";
@@ -2091,7 +2165,7 @@ export function DitherSkyCanvas() {
       skyUniforms.uCamPages.value = tState.camPagesCurrent;
       skyUniforms.uHorizonTarget.value = tState.horizonTargetCurrent;
       skyUniforms.uPaused.value = isPaused ? 1 : 0;
-      skyUniforms.uWindBoost.value = windBoostNow;
+      skyUniforms.uSunBloom.value = sunBloomNow;
       pointerCurrent.lerp(pointerTarget, 0.04);
       skyUniforms.uPointer.value.copy(pointerCurrent);
 
@@ -2245,7 +2319,7 @@ export function DitherSkyCanvas() {
         meteorMesh.rotation.z = Math.atan2(dy, dx);
       }
 
-      // Falling leaves drift around the small lone tree following the rightward cloud/wind direction, swirling livelier on breeze bursts.
+      // Falling leaves drift serenely around the small lone tree at a natural constant breeze pace.
       const leafPanT = Math.max(0, Math.min(1, (camPos - 1.0) / 0.62));
       const leafVis = Math.max(0, Math.min(1, (camPos - 1.15) / 0.40));
       const leafRise = -(1.0 - leafPanT) * 1.44;
@@ -2253,31 +2327,82 @@ export function DitherSkyCanvas() {
       for (const leaf of leafPool) {
         leaf.mesh.visible = showLeaves;
         if (!showLeaves) continue;
-        const cycle = 5.4;
-        const prog = ((t * (0.72 + leaf.speedY * 5.0) + leaf.phase * 1.3) % cycle) / cycle;
+        const cycle = 6.2;
+        const prog = ((t * (0.62 + leaf.speedY * 4.2) + leaf.phase * 1.3) % cycle) / cycle;
         const fadeEnv = smoothstep(0.0, 0.14, prog) * (1.0 - smoothstep(0.76, 1.0, prog));
-        const gustScale = 1 + windBoostNow * 1.65;
-        const gustX = Math.sin(t * leaf.swayFreq * (1 + windBoostNow * 0.4) + leaf.phase) * leaf.swayAmp * gustScale;
-        const gustY = Math.cos(t * leaf.swayFreq * 0.72 + leaf.phase) * leaf.swayAmp * (0.35 + windBoostNow * 0.55);
+        const gustX = Math.sin(t * leaf.swayFreq + leaf.phase) * leaf.swayAmp;
+        const gustY = Math.cos(t * leaf.swayFreq * 0.72 + leaf.phase) * leaf.swayAmp * 0.38;
         const lx =
           leaf.startX -
           pointerCurrent.x * 0.0116 * currentAspect * 2 +
-          prog * (0.14 + leaf.speedX * (1.6 + windBoostNow * 2.1)) +
+          prog * (0.14 + leaf.speedX * 1.5) +
           gustX;
         const ly =
           leaf.startY -
-          prog * (0.075 + leaf.speedY * 0.9) +
-          windBoostNow * Math.sin(prog * Math.PI) * 0.06 +
+          prog * (0.072 + leaf.speedY * 0.85) +
           gustY +
           leafRise;
         leaf.mesh.position.set(lx, ly, 0.04);
         leaf.mesh.rotation.z =
-          t * leaf.spinSpeed * (1 + windBoostNow * 0.85) +
+          t * leaf.spinSpeed +
           leaf.phase +
-          Math.sin(t * leaf.swayFreq) * 0.45;
+          Math.sin(t * leaf.swayFreq) * 0.42;
         const flutter = 0.38 + 0.62 * Math.abs(Math.sin(t * leaf.flutterFreq + leaf.phase));
         leaf.mesh.scale.set(leaf.scale, leaf.scale * flutter, 1);
         leaf.mat.opacity = leaf.baseOpacity * leafVis * fadeEnv;
+      }
+
+      // One-shot luminous dandelion seeds drifting lazily upward from the sunlit crest on contact link hover.
+      if (meadow.seedPulseSeq !== lastSeedPulseSeq) {
+        lastSeedPulseSeq = meadow.seedPulseSeq;
+        if (!isPaused && camPos > 1.05) {
+          for (let j = 0; j < 4; j++) {
+            const seed = meadowSeedPool[seedCursor % MEADOW_SEED_POOL_COUNT];
+            seedCursor += 1;
+            const spread = (j - 1.5) * 0.08 + (Math.sin(t * 3.1 + j * 1.9) * 0.03);
+            seed.active = true;
+            seed.age = 0;
+            seed.life = 3.8 + j * 0.38;
+            seed.startX = spread * currentAspect * 0.42;
+            seed.startY = -0.22 + j * 0.028;
+            seed.vx = 0.065 + j * 0.016;
+            seed.vy = 0.062 + (j % 2) * 0.022;
+            seed.driftPhase = t + j * 1.7;
+            seed.driftAmp = 0.026 + (j % 3) * 0.008;
+            seed.scale = 0.58 + (j % 3) * 0.16;
+          }
+        }
+      }
+      for (const seed of meadowSeedPool) {
+        if (!seed.active || camPos <= 0.95) {
+          seed.mesh.visible = false;
+          if (camPos <= 0.95) seed.active = false;
+          continue;
+        }
+        if (!isPaused && dt > 0) {
+          seed.age += dt;
+        }
+        if (seed.age >= seed.life) {
+          seed.active = false;
+          seed.mesh.visible = false;
+          continue;
+        }
+        const p = seed.age / seed.life;
+        const alpha = smoothstep(0.0, 0.18, p) * (1.0 - smoothstep(0.62, 1.0, p)) * leafVis;
+        const sx =
+          seed.startX +
+          seed.vx * seed.age +
+          Math.sin(seed.age * 1.35 + seed.driftPhase) * seed.driftAmp;
+        const sy =
+          seed.startY +
+          seed.vy * seed.age +
+          Math.cos(seed.age * 1.05 + seed.driftPhase) * (seed.driftAmp * 0.55) +
+          leafRise;
+        seed.mesh.visible = alpha > 0.01;
+        seed.mesh.position.set(sx, sy, 0.06);
+        seed.mesh.rotation.z = -0.22 + Math.sin(seed.age * 1.2 + seed.driftPhase) * 0.18;
+        seed.mesh.scale.setScalar(seed.scale);
+        seed.mat.opacity = alpha * 0.92;
       }
 
       // Celebratory folded paper glider soaring across the open meadow sky when the user dispatches a brief on /contact.
@@ -2568,7 +2693,16 @@ export function DitherSkyCanvas() {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [setCue, setWebglFailed, setAtmosphere, setAuroraActive, setTransitionState, wanderStateRef]);
+  }, [
+    setCue,
+    setWebglFailed,
+    setAtmosphere,
+    setAuroraActive,
+    setTransitionState,
+    wanderStateRef,
+    meadowEffectRef,
+    currentCamPosRef,
+  ]);
 
   useEffect(() => {
     window.dispatchEvent(new Event("sky-motion-sync"));

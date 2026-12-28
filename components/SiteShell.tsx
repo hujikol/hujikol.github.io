@@ -31,19 +31,19 @@ export function SiteShell({ children }: { children: ReactNode }) {
     altitudeKm,
     layerName,
     togglePaused,
-    setNavLeaving,
+    setLeavingPath,
   } = useSky();
   const [menuOpen, setMenuOpen] = useState(false);
   const leaveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setMenuOpen(false);
-    setNavLeaving(false);
+    setLeavingPath(null);
     if (leaveTimerRef.current !== null) {
       window.clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
     }
-  }, [pathname, setNavLeaving]);
+  }, [pathname, setLeavingPath]);
 
   useEffect(() => {
     return () => {
@@ -87,7 +87,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       if (motionPaused) return;
       event.preventDefault();
       setMenuOpen(false);
-      setNavLeaving(true);
+      setLeavingPath(pathname);
       if (leaveTimerRef.current !== null) {
         window.clearTimeout(leaveTimerRef.current);
       }
@@ -96,7 +96,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         router.push(href);
       }, 210);
     },
-    [motionPaused, pathname, router, setNavLeaving],
+    [motionPaused, pathname, router, setLeavingPath],
   );
 
   const scrollToTop = () => {
@@ -249,7 +249,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
       </main>
 
       {!isFullStageRoute ? (
-        <footer className="site-footer">
+        <footer
+          className={
+            isGroundRoute
+              ? "site-footer site-footer-ground"
+              : "site-footer"
+          }
+        >
           <div className="footer-inner footer-minimal">
             <div className="footer-minimal-left">
               <span className="footer-name">{SITE_PROFILE.name}</span>
@@ -261,26 +267,35 @@ export function SiteShell({ children }: { children: ReactNode }) {
               </span>
             </div>
 
-            <div className="footer-links">
-              <a href={`mailto:${SITE_PROFILE.email}`}>Email</a>
-              <a href={SITE_PROFILE.github} target="_blank" rel="noopener noreferrer">
-                GitHub
-              </a>
-              <a
-                href={SITE_PROFILE.instagram}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Instagram
-              </a>
-              <button
-                type="button"
-                className="footer-ascend-btn"
-                onClick={scrollToTop}
-              >
-                Ascend
-              </button>
-            </div>
+            {!isGroundRoute ? (
+              <div className="footer-links">
+                <a href={`mailto:${SITE_PROFILE.email}`}>Email</a>
+                <a
+                  href={SITE_PROFILE.linkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  LinkedIn
+                </a>
+                <a href={SITE_PROFILE.github} target="_blank" rel="noopener noreferrer">
+                  GitHub
+                </a>
+                <a
+                  href={SITE_PROFILE.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Instagram
+                </a>
+                <button
+                  type="button"
+                  className="footer-ascend-btn"
+                  onClick={scrollToTop}
+                >
+                  Ascend
+                </button>
+              </div>
+            ) : null}
           </div>
         </footer>
       ) : null}

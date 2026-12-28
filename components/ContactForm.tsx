@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   buildContactBody,
   buildContactSubject,
@@ -50,7 +50,7 @@ function PaperPlaneIcon() {
 }
 
 export function ContactForm() {
-  const { triggerMeadowWind, triggerContactSend } = useSky();
+  const { setMeadowSunBloom, pulseMeadowSeeds, triggerContactSend } = useSky();
   const [values, setValues] = useState<ContactFormValues>(INITIAL_VALUES);
   const [touched, setTouched] = useState<
     Partial<Record<keyof ContactFormValues, boolean>>
@@ -69,6 +69,21 @@ export function ContactForm() {
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    return () => {
+      setMeadowSunBloom(false);
+    };
+  }, [setMeadowSunBloom]);
+
+  const handleChannelEnter = () => {
+    setMeadowSunBloom(true);
+    pulseMeadowSeeds();
+  };
+
+  const handleChannelLeave = () => {
+    setMeadowSunBloom(false);
+  };
 
   const updateField = <K extends keyof ContactFormValues>(
     field: K,
@@ -124,7 +139,7 @@ export function ContactForm() {
     try {
       await navigator.clipboard.writeText(text);
       onStatus("Copied");
-      triggerMeadowWind(0.85);
+      pulseMeadowSeeds();
     } catch {
       onStatus("Copy manually");
     }
@@ -132,15 +147,14 @@ export function ContactForm() {
 
   return (
     <div className="contact-meadow-layout">
-      {/* Left open-sky column: airy title + playful breeze-blended direct channels */}
+      {/* Left open-sky column: airy title + calm sunlit channel links */}
       <div className="contact-sky-column">
         <header className="contact-open-header">
           <p className="eyebrow contact-eyebrow">Contact / Open Meadow</p>
           <h1>Let&apos;s work together</h1>
           <p className="contact-open-lead">
-            Open for IT Business Analyst roles, workflow discovery, and clear
-            system specifications. Hover a breeze link or send a note into the
-            wind.
+            Open for IT Business Analyst, Systems Analyst, and Technical BA roles
+            in Jakarta or remote. Reach out directly or send a short note.
           </p>
         </header>
 
@@ -148,22 +162,22 @@ export function ContactForm() {
           className="breeze-channels"
           aria-label="Direct contact channels"
         >
-          <div
-            className="breeze-channel-row"
-            onPointerEnter={() => triggerMeadowWind(0.68)}
-          >
+          <div className="breeze-channel-row">
             <span className="breeze-channel-tag">01 / Email</span>
             <div className="breeze-channel-action">
               <a
                 href={`mailto:${SITE_PROFILE.email}`}
                 className="breeze-link"
-                onFocus={() => triggerMeadowWind(0.6)}
+                onPointerEnter={handleChannelEnter}
+                onPointerLeave={handleChannelLeave}
+                onFocus={handleChannelEnter}
+                onBlur={handleChannelLeave}
               >
                 <span className="breeze-link-text">{SITE_PROFILE.email}</span>
                 <span className="breeze-link-arrow" aria-hidden="true">
-                  -&gt;
+                  &#8599;
                 </span>
-                <span className="breeze-wind-line" aria-hidden="true" />
+                <span className="breeze-sun-filament" aria-hidden="true" />
               </a>
               <button
                 type="button"
@@ -175,63 +189,69 @@ export function ContactForm() {
             </div>
           </div>
 
-          <div
-            className="breeze-channel-row"
-            onPointerEnter={() => triggerMeadowWind(0.68)}
-          >
-            <span className="breeze-channel-tag">02 / GitHub</span>
+          <div className="breeze-channel-row">
+            <span className="breeze-channel-tag">02 / LinkedIn</span>
+            <a
+              href={SITE_PROFILE.linkedin}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="breeze-link"
+              onPointerEnter={handleChannelEnter}
+              onPointerLeave={handleChannelLeave}
+              onFocus={handleChannelEnter}
+              onBlur={handleChannelLeave}
+            >
+              <span className="breeze-link-text">in/nicholasnandasulaksana</span>
+              <span className="breeze-link-arrow" aria-hidden="true">
+                &#8599;
+              </span>
+              <span className="breeze-sun-filament" aria-hidden="true" />
+            </a>
+          </div>
+
+          <div className="breeze-channel-row">
+            <span className="breeze-channel-tag">03 / GitHub</span>
             <a
               href={SITE_PROFILE.github}
               target="_blank"
               rel="noopener noreferrer"
               className="breeze-link"
-              onFocus={() => triggerMeadowWind(0.6)}
+              onPointerEnter={handleChannelEnter}
+              onPointerLeave={handleChannelLeave}
+              onFocus={handleChannelEnter}
+              onBlur={handleChannelLeave}
             >
               <span className="breeze-link-text">github.com/hujikol</span>
               <span className="breeze-link-arrow" aria-hidden="true">
-                -&gt;
+                &#8599;
               </span>
-              <span className="breeze-wind-line" aria-hidden="true" />
+              <span className="breeze-sun-filament" aria-hidden="true" />
             </a>
           </div>
 
-          <div
-            className="breeze-channel-row"
-            onPointerEnter={() => triggerMeadowWind(0.68)}
-          >
-            <span className="breeze-channel-tag">03 / Instagram</span>
+          <div className="breeze-channel-row">
+            <span className="breeze-channel-tag">04 / Instagram</span>
             <a
               href={SITE_PROFILE.instagram}
               target="_blank"
               rel="noopener noreferrer"
               className="breeze-link"
-              onFocus={() => triggerMeadowWind(0.6)}
+              onPointerEnter={handleChannelEnter}
+              onPointerLeave={handleChannelLeave}
+              onFocus={handleChannelEnter}
+              onBlur={handleChannelLeave}
             >
               <span className="breeze-link-text">@nicholas_nanda</span>
               <span className="breeze-link-arrow" aria-hidden="true">
-                -&gt;
+                &#8599;
               </span>
-              <span className="breeze-wind-line" aria-hidden="true" />
+              <span className="breeze-sun-filament" aria-hidden="true" />
             </a>
-          </div>
-
-          <div className="breeze-channel-row breeze-channel-meta">
-            <span className="breeze-channel-tag">04 / Based in</span>
-            <div className="breeze-location-row">
-              <span className="breeze-location-text">{SITE_PROFILE.location}</span>
-              <button
-                type="button"
-                className="breeze-chip breeze-gust-btn"
-                onClick={() => triggerMeadowWind(1.15)}
-              >
-                Rustle breeze
-              </button>
-            </div>
           </div>
         </nav>
       </div>
 
-      {/* Right seamless frameless brief composer leaving the central hill & lone tree wide open */}
+      {/* Right seamless translucent composer leaving the hill & lone tree visible */}
       <section
         className="contact-open-composer"
         aria-labelledby="contact-form-heading"
@@ -239,8 +259,8 @@ export function ContactForm() {
         <div className="composer-head">
           <h2 id="contact-form-heading">Send a note</h2>
           <p className="composer-sub">
-            Prepares an instant email draft client-side and launches a paper
-            glider across the field.
+            Folds an instant email draft client-side and launches a paper glider
+            across the meadow.
           </p>
         </div>
 
@@ -254,7 +274,7 @@ export function ContactForm() {
             <div className="draft-sky-head">
               <span className="draft-sky-badge">
                 <PaperPlaneIcon />
-                In the wind
+                In flight
               </span>
               <button
                 type="button"
@@ -281,7 +301,6 @@ export function ContactForm() {
               <a
                 className="btn-meadow-primary"
                 href={submittedDraft.mailto}
-                onPointerEnter={() => triggerMeadowWind(0.75)}
               >
                 <PaperPlaneIcon />
                 Open in email app
@@ -397,7 +416,6 @@ export function ContactForm() {
                           ? "composer-topic-pill is-selected"
                           : "composer-topic-pill"
                       }
-                      onPointerEnter={() => triggerMeadowWind(0.42)}
                     >
                       <input
                         id={id}
@@ -405,10 +423,7 @@ export function ContactForm() {
                         name="topic"
                         value={topic}
                         checked={selected}
-                        onChange={() => {
-                          updateField("topic", topic);
-                          triggerMeadowWind(0.55);
-                        }}
+                        onChange={() => updateField("topic", topic)}
                       />
                       <span>{topic}</span>
                     </label>
@@ -430,7 +445,7 @@ export function ContactForm() {
                 ref={messageRef}
                 id="contact-message"
                 name="message"
-                rows={4}
+                rows={3}
                 placeholder="Share your timeline, workflow challenge, or role details..."
                 value={values.message}
                 required
@@ -463,10 +478,9 @@ export function ContactForm() {
               <button
                 type="submit"
                 className="btn-meadow-primary"
-                onPointerEnter={() => triggerMeadowWind(0.75)}
               >
                 <PaperPlaneIcon />
-                Send into the breeze
+                Send note
               </button>
             </div>
           </form>

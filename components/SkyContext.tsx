@@ -25,7 +25,9 @@ export interface SkyWanderBridge {
 }
 
 export interface MeadowEffectBridge {
-  windBoost: number;
+  sunBloomTarget: number;
+  sunBloom: number;
+  seedPulseSeq: number;
   sendBurst: number;
   planeActive: boolean;
   planeProgress: number;
@@ -44,7 +46,8 @@ export interface SkyState {
   panDistance: number;
   panDurationMs: number;
   isTransitioning: boolean;
-  navLeaving: boolean;
+  leavingPath: string | null;
+  currentCamPosRef: MutableRefObject<number>;
   wanderStateRef: MutableRefObject<SkyWanderBridge>;
   meadowEffectRef: MutableRefObject<MeadowEffectBridge>;
   togglePaused: () => void;
@@ -52,8 +55,9 @@ export interface SkyState {
   setWebglFailed: (failed: boolean) => void;
   setAtmosphere: (altitudeKm: number, layerName: string) => void;
   setAuroraActive: (active: boolean) => void;
-  setNavLeaving: (leaving: boolean) => void;
-  triggerMeadowWind: (boost?: number) => void;
+  setLeavingPath: (path: string | null) => void;
+  setMeadowSunBloom: (active: boolean) => void;
+  pulseMeadowSeeds: () => void;
   triggerContactSend: () => void;
   setTransitionState: (
     realm: SkyRouteRealm,
@@ -79,7 +83,10 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [panDistance, setPanDistance] = useState(0);
   const [panDurationMs, setPanDurationMs] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
-  const [navLeaving, setNavLeaving] = useState(false);
+  const [leavingPath, setLeavingPath] = useState<string | null>(null);
+
+  const currentCamPosRef = useRef<number>(0);
+  const lastSeedPulseMsRef = useRef<number>(0);
 
   const wanderStateRef = useRef<SkyWanderBridge>({
     active: false,
@@ -91,7 +98,9 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   });
 
   const meadowEffectRef = useRef<MeadowEffectBridge>({
-    windBoost: 0,
+    sunBloomTarget: 0,
+    sunBloom: 0,
+    seedPulseSeq: 0,
     sendBurst: 0,
     planeActive: false,
     planeProgress: 0,
@@ -116,17 +125,21 @@ export function SkyProvider({ children }: { children: ReactNode }) {
     setLayerName((prev) => (prev === nextLayer ? prev : nextLayer));
   }, []);
 
-  const triggerMeadowWind = useCallback((boost = 0.65) => {
-    const clamped = Math.max(0, Math.min(1.4, boost));
-    meadowEffectRef.current.windBoost = Math.max(
-      meadowEffectRef.current.windBoost,
-      clamped,
-    );
+  const setMeadowSunBloom = useCallback((active: boolean) => {
+    meadowEffectRef.current.sunBloomTarget = active ? 1 : 0;
+  }, []);
+
+  const pulseMeadowSeeds = useCallback(() => {
+    const now = performance.now();
+    if (now - lastSeedPulseMsRef.current < 420) return;
+    lastSeedPulseMsRef.current = now;
+    meadowEffectRef.current.seedPulseSeq += 1;
   }, []);
 
   const triggerContactSend = useCallback(() => {
-    meadowEffectRef.current.windBoost = 1.4;
     meadowEffectRef.current.sendBurst = 1.0;
+    meadowEffectRef.current.sunBloom = Math.max(meadowEffectRef.current.sunBloom, 0.85);
+    meadowEffectRef.current.seedPulseSeq += 1;
     meadowEffectRef.current.planeActive = true;
     meadowEffectRef.current.planeProgress = 0;
   }, []);
@@ -162,7 +175,8 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       panDistance,
       panDurationMs,
       isTransitioning,
-      navLeaving,
+      leavingPath,
+      currentCamPosRef,
       wanderStateRef,
       meadowEffectRef,
       togglePaused,
@@ -170,8 +184,9 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       setWebglFailed,
       setAtmosphere,
       setAuroraActive,
-      setNavLeaving,
-      triggerMeadowWind,
+      setLeavingPath,
+      setMeadowSunBloom,
+      pulseMeadowSeeds,
       triggerContactSend,
       setTransitionState,
     }),
@@ -188,10 +203,11 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       panDistance,
       panDurationMs,
       isTransitioning,
-      navLeaving,
+      leavingPath,
       togglePaused,
       setAtmosphere,
-      triggerMeadowWind,
+      setMeadowSunBloom,
+      pulseMeadowSeeds,
       triggerContactSend,
       setTransitionState,
     ],

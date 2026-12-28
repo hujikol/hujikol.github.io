@@ -203,17 +203,19 @@ export interface SpaceStarCoordinate {
 }
 
 export const SPACE_WORLD_BOUNDS = {
-  minX: -920,
-  maxX: 920,
-  minY: -540,
-  maxY: 540,
+  minX: -980,
+  maxX: 980,
+  minY: -600,
+  maxY: 600,
 } as const;
 
 export const SPACE_PROJECT_COORDS: Record<string, SpaceStarCoordinate> = {
-  "BA-01": { x: -330, y: -115, depth: 1.0, ringRadius: 56 },
-  "BA-02": { x: 315, y: -145, depth: 1.04, ringRadius: 54 },
-  "BA-03": { x: 430, y: 235, depth: 0.96, ringRadius: 46 },
-  "BA-04": { x: -410, y: 215, depth: 0.98, ringRadius: 46 },
+  "BA-01": { x: -350, y: -150, depth: 1.0, ringRadius: 42 },
+  "BA-02": { x: 310, y: -170, depth: 1.03, ringRadius: 42 },
+  "BA-03": { x: 430, y: 120, depth: 0.98, ringRadius: 40 },
+  "BA-04": { x: -400, y: 145, depth: 1.01, ringRadius: 40 },
+  "BA-05": { x: 30, y: 285, depth: 0.97, ringRadius: 40 },
+  "BA-06": { x: -15, y: -340, depth: 0.96, ringRadius: 40 },
 };
 
 export function clampSpaceCamera(x: number, y: number): { x: number; y: number } {
@@ -231,12 +233,12 @@ export function getProjectStarCoordinate(
   if (mapped) {
     return mapped;
   }
-  const angle = index * 1.5707963267948966 + 0.5;
+  const angle = index * 1.0471975511965976 + 0.4;
   return {
     x: Math.round(Math.cos(angle) * 420),
-    y: Math.round(Math.sin(angle) * 240),
+    y: Math.round(Math.sin(angle) * 250),
     depth: 0.98,
-    ringRadius: 48,
+    ringRadius: 40,
   };
 }
 
@@ -264,10 +266,12 @@ export function findNearestProjectIndex(
 }
 
 export function formatSpaceCoordinates(x: number, y: number): string {
-  const ra = ((12 + x / 160) % 24 + 24) % 24;
-  const raH = Math.floor(ra);
-  const raM = Math.floor((ra - raH) * 60);
-  const dec = Math.max(-85, Math.min(85, Math.round(-y / 14)));
-  const decSign = dec >= 0 ? "+" : "-";
-  return `RA ${String(raH).padStart(2, "0")}h ${String(raM).padStart(2, "0")}m / ${decSign}${Math.abs(dec)} deg`;
+  const rx = Math.round(x);
+  const ry = Math.round(-y);
+  if (Math.abs(rx) < 8 && Math.abs(ry) < 8) {
+    return "CENTER / 0, 0";
+  }
+  const sx = rx >= 0 ? `+${rx}` : `${rx}`;
+  const sy = ry >= 0 ? `+${ry}` : `${ry}`;
+  return `DRIFT ${sx}, ${sy}`;
 }

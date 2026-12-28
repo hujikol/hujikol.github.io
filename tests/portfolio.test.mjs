@@ -9,7 +9,16 @@ import {
   validateContactForm,
 } from "../lib/contact.ts";
 import { filterGallery, filterProjects } from "../lib/filters.ts";
-import { GALLERY_ALBUMS, GALLERY_ITEMS, PROJECT_SLOTS } from "../lib/portfolio-data.ts";
+import {
+  CAREER_EDUCATION,
+  CAREER_EXPERIENCE,
+  CAREER_METRICS,
+  CORE_COMPETENCIES,
+  GALLERY_ALBUMS,
+  GALLERY_ITEMS,
+  PROJECT_SLOTS,
+  SITE_PROFILE,
+} from "../lib/portfolio-data.ts";
 import {
   AURORA_EASTER_EGG_CHANCE,
   resolveAuroraMode,
@@ -54,35 +63,55 @@ import {
   resolveRouteRealm,
 } from "../lib/sky-transitions.ts";
 
-test("filterProjects narrows by category and case-insensitive query", () => {
-  assert.equal(filterProjects(PROJECT_SLOTS, "All", "").length, PROJECT_SLOTS.length);
+test("filterProjects narrows 6 verified projects by category and case-insensitive query", () => {
+  assert.equal(PROJECT_SLOTS.length, 6);
+  assert.equal(filterProjects(PROJECT_SLOTS, "All", "").length, 6);
 
   const discovery = filterProjects(PROJECT_SLOTS, "Process & Discovery", "");
   assert.equal(discovery.length, 2);
   assert.ok(discovery.every((p) => p.category === "Process & Discovery"));
 
-  const apiMatch = filterProjects(PROJECT_SLOTS, "All", "serangkai");
-  assert.equal(apiMatch.length, 1);
-  assert.equal(apiMatch[0].id, "BA-02");
+  const serangkai = filterProjects(PROJECT_SLOTS, "All", "serangkai");
+  assert.equal(serangkai.length, 1);
+  assert.equal(serangkai[0].id, "BA-03");
 
   const sunflower = filterProjects(PROJECT_SLOTS, "Requirements & Systems", "sunflower");
   assert.equal(sunflower.length, 1);
-  assert.equal(sunflower[0].id, "BA-01");
+  assert.equal(sunflower[0].id, "BA-04");
+
+  const ielts = filterProjects(PROJECT_SLOTS, "UAT & Delivery", "ielts");
+  assert.equal(ielts.length, 1);
+  assert.equal(ielts[0].id, "BA-06");
+
   assert.ok(PROJECT_SLOTS.every((p) => p.showcaseFrames.length >= 3));
 
   const empty = filterProjects(PROJECT_SLOTS, "UAT & Delivery", "nonexistent-xyz");
   assert.equal(empty.length, 0);
 });
 
-test("project dossiers contain zero Notion archive notes or Reference fields", () => {
+test("project dossiers and dashboard data satisfy career profile hygiene and contain zero sector/planet labels", () => {
+  assert.equal(CAREER_METRICS.length, 4);
+  assert.equal(CORE_COMPETENCIES.length, 6);
+  assert.equal(CAREER_EXPERIENCE.length, 3);
+  assert.equal(CAREER_EDUCATION.length, 3);
+  assert.ok(SITE_PROFILE.linkedin.includes("linkedin.com/in/"));
+
   for (const project of PROJECT_SLOTS) {
     assert.equal("sourceNote" in project, false);
     assert.equal("sourceUrl" in project, false);
-    assert.ok(project.sector.length > 0);
-    assert.ok(project.starCoordLabel.length > 0);
+    assert.equal("sector" in project, false);
+    assert.equal("starCoordLabel" in project, false);
+    assert.equal(project.title.includes("[Draft Slot]"), false);
   }
-  const serialized = JSON.stringify(PROJECT_SLOTS) + JSON.stringify(GALLERY_ITEMS);
+  const serialized =
+    JSON.stringify(PROJECT_SLOTS) +
+    JSON.stringify(GALLERY_ITEMS) +
+    JSON.stringify(CORE_COMPETENCIES) +
+    JSON.stringify(CAREER_EXPERIENCE);
   assert.equal(/Imported from Notion/i.test(serialized), false);
+  assert.equal(/check_specification\.py|MASTER\.md|PandasClean\.py|ScrapPostal\.py/i.test(serialized), false);
+  assert.equal(/\bPortal IRK\b|\bPDDN\b/i.test(serialized), false);
+  assert.equal(/SECTOR 0|HELIOS|VELA|LYRA|ORION/.test(serialized), false);
 });
 
 test("filterGallery returns matching category frames and GALLERY_ALBUMS groups all 20 photos", () => {
@@ -178,7 +207,7 @@ test("resolveAuroraMode respects query overrides and random probability threshol
   assert.equal(resolveAuroraMode("", AURORA_EASTER_EGG_CHANCE + 0.01), false);
 });
 
-test("sky-wander helpers support infinite album wrap and deep-space star-map coordinates", () => {
+test("sky-wander helpers support infinite album wrap and 6 deep-space project coordinates", () => {
   assert.deepEqual(clampSkyCamera(-5000, -5000), {
     x: SKY_WORLD_BOUNDS.minX,
     y: SKY_WORLD_BOUNDS.minY,
@@ -226,14 +255,15 @@ test("sky-wander helpers support infinite album wrap and deep-space star-map coo
   );
   assert.ok(computeInfiniteCloudAltitudeKm(0) >= 6 && computeInfiniteCloudAltitudeKm(0) <= 15);
 
-  // Deep-space star-map helpers
+  // Deep-space project map helpers
   assert.deepEqual(clampSpaceCamera(-9999, 9999), {
     x: SPACE_WORLD_BOUNDS.minX,
     y: SPACE_WORLD_BOUNDS.maxY,
   });
-  const ba02 = getProjectStarCoordinate("BA-02", 1);
-  assert.equal(findNearestProjectIndex(PROJECT_SLOTS, ba02.x, ba02.y), 1);
-  assert.match(formatSpaceCoordinates(0, 0), /^RA \d{2}h \d{2}m \/ [+-]\d+ deg$/);
+  const ba06 = getProjectStarCoordinate("BA-06", 5);
+  assert.equal(findNearestProjectIndex(PROJECT_SLOTS, ba06.x, ba06.y), 5);
+  assert.equal(formatSpaceCoordinates(0, 0), "CENTER / 0, 0");
+  assert.equal(formatSpaceCoordinates(120, -45), "DRIFT +120, +45");
 });
 
 test("hero-wordmark helpers compute responsive rect, UV mapping, and per-letter hover targets", () => {
@@ -289,7 +319,7 @@ test("hero-wordmark helpers compute responsive rect, UV mapping, and per-letter 
   assert.equal(clientRect.height, 0.25 * desktop.height);
 });
 
-test("sky-transitions helpers compute scroll-aware dynamic camera pan plans, delay, and envelope", () => {
+test("sky-transitions helpers synchronize camera pan arrival and content reveal delay", () => {
   assert.equal(resolveRouteRealm("/"), "dashboard");
   assert.equal(resolveRouteRealm("/projects/"), "space");
   assert.equal(resolveRouteRealm("/gallery.html"), "horizon");
@@ -298,9 +328,9 @@ test("sky-transitions helpers compute scroll-aware dynamic camera pan plans, del
 
   assert.ok(PAN_START_DELAY_MS >= 100);
   assert.equal(computeContentRevealDelaySec(0), 0);
-  assert.ok(computeContentRevealDelaySec(800) >= 0.22);
-  assert.ok(computeContentRevealDelaySec(1600) > computeContentRevealDelaySec(800));
-  assert.ok(computeContentRevealDelaySec(3000) <= 0.56);
+  assert.ok(computeContentRevealDelaySec(800) >= 0.8);
+  assert.ok(computeContentRevealDelaySec(1640) > 1.55);
+  assert.ok(computeContentRevealDelaySec(1640) < (PAN_START_DELAY_MS + 1640) / 1000);
 
   assert.equal(getRealmCamPos("space"), -0.38);
   assert.equal(getRealmCamPos("dashboard"), 0.0);
@@ -332,6 +362,10 @@ test("sky-transitions helpers compute scroll-aware dynamic camera pan plans, del
   const contactToProjects = resolveCameraPanPlan("/contact", "/projects", 1.62);
   assert.equal(contactToProjects.direction, 1);
   assert.ok(Math.abs(contactToProjects.distance - 2.0) < 1e-6);
+  assert.ok(
+    computeContentRevealDelaySec(contactToProjects.durationMs) >=
+      (PAN_START_DELAY_MS + contactToProjects.durationMs * 0.88) / 1000,
+  );
 
   // Starting from Dashboard footer (1.0): Gallery needs no pan; Projects needs a full upward pan.
   const footerToGallery = resolveCameraPanPlan("/", "/gallery", 1.0);
