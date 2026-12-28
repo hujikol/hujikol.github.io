@@ -51,6 +51,7 @@ export interface SkyState {
   wanderStateRef: MutableRefObject<SkyWanderBridge>;
   meadowEffectRef: MutableRefObject<MeadowEffectBridge>;
   togglePaused: () => void;
+  toggleAurora: () => void;
   setCue: (cue: string) => void;
   setWebglFailed: (failed: boolean) => void;
   setAtmosphere: (altitudeKm: number, layerName: string) => void;
@@ -74,7 +75,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [paused, setPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
-  const [cue, setCue] = useState("Starfield & stratosphere limb");
+  const [cue, setCue] = useState("Starfield and stratosphere limb");
   const [altitudeKm, setAltitudeKm] = useState(85.0);
   const [layerName, setLayerName] = useState("Outer Space");
   const [auroraActive, setAuroraActive] = useState(false);
@@ -118,6 +119,10 @@ export function SkyProvider({ children }: { children: ReactNode }) {
 
   const togglePaused = useCallback(() => {
     setPaused((current) => !current);
+  }, []);
+
+  const toggleAurora = useCallback(() => {
+    setAuroraActive((current) => !current);
   }, []);
 
   const setAtmosphere = useCallback((nextAlt: number, nextLayer: string) => {
@@ -180,6 +185,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       wanderStateRef,
       meadowEffectRef,
       togglePaused,
+      toggleAurora,
       setCue,
       setWebglFailed,
       setAtmosphere,
@@ -205,6 +211,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       isTransitioning,
       leavingPath,
       togglePaused,
+      toggleAurora,
       setAtmosphere,
       setMeadowSunBloom,
       pulseMeadowSeeds,

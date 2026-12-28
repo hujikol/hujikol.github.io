@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, JetBrains_Mono, Newsreader } from "next/font/google";
+import {
+  IBM_Plex_Sans,
+  JetBrains_Mono,
+  Plus_Jakarta_Sans,
+  Roboto,
+} from "next/font/google";
 import { DitherSkyCanvas } from "@/components/DitherSkyCanvas";
 import { MotionShell } from "@/components/MotionShell";
 import { SiteShell } from "@/components/SiteShell";
@@ -7,10 +12,17 @@ import { SkyProvider } from "@/components/SkyContext";
 import { SITE_PROFILE } from "@/lib/portfolio-data";
 import "./globals.css";
 
-const newsreader = Newsreader({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   style: ["normal", "italic"],
   variable: "--font-serif",
+  display: "swap",
+});
+
+const roboto = Roboto({
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  variable: "--font-roboto",
   display: "swap",
 });
 
@@ -30,11 +42,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: `${SITE_PROFILE.name}: IT Business Analyst Portfolio`,
+    default: `${SITE_PROFILE.name}: Information Technology Business Analyst Portfolio`,
     template: `%s | ${SITE_PROFILE.name}`,
   },
   description:
-    "Portfolio of Nicholas Nanda, an IT Business Analyst based in Indonesia. Dashboard, project case-study slots, photo gallery, and contact brief.",
+    "Portfolio of Nicholas Nanda, an Information Technology Business Analyst based in Indonesia. Dashboard, project case studies, photo galleries, and contact brief.",
 };
 
 export default function RootLayout({
@@ -45,7 +57,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${newsreader.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
+      className={`${plusJakartaSans.variable} ${roboto.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
     >
       <body>
         <SkyProvider>

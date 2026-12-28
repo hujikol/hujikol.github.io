@@ -1,11 +1,10 @@
 import Link from "next/link";
+import { DashboardHero } from "@/components/DashboardHero";
+import { DashboardMetrics } from "@/components/DashboardMetrics";
 import { SloganShowcase } from "@/components/SloganShowcase";
-import { SkyStatusStrip } from "@/components/SkyStatusStrip";
-import { HERO_TAGLINE } from "@/lib/hero-wordmark";
 import {
   CAREER_EDUCATION,
   CAREER_EXPERIENCE,
-  CAREER_METRICS,
   CORE_COMPETENCIES,
   GALLERY_ALBUMS,
   GALLERY_ITEMS,
@@ -17,42 +16,38 @@ export default function HomePage() {
 
   return (
     <div className="dashboard-flow">
-      <section className="hero-stage" aria-labelledby="hero-title">
-        <h1 id="hero-title" className="hero-canvas-sr">
-          {HERO_TAGLINE}
-        </h1>
-      </section>
+      <DashboardHero />
 
       <SloganShowcase />
 
-      <section className="dash-section" aria-labelledby="metrics-heading">
+      <section
+        className="dash-section dash-reveal"
+        aria-labelledby="metrics-heading"
+      >
         <div className="dash-section-head">
-          <p className="eyebrow">02 / Verified Scale &amp; Impact</p>
+          <p className="eyebrow">02 / Verified Scale and Impact</p>
           <h2 id="metrics-heading">Enterprise delivery by the numbers</h2>
           <p className="dash-lead">
-            IT Business Analyst and Systems Analyst bridging business stakeholders and
-            engineering teams across HRMS, attendance, API gateways, and security governance.
+            Information Technology Business Analyst and Systems Analyst bridging
+            business stakeholders and engineering teams across human resources
+            systems, attendance, integration gateways, and security governance.
           </p>
         </div>
 
-        <dl className="metrics-ribbon">
-          {CAREER_METRICS.map((item) => (
-            <div key={item.label} className="metric-cell">
-              <dt className="metric-label">{item.label}</dt>
-              <dd className="metric-value">{item.value}</dd>
-              <dd className="metric-detail">{item.detail}</dd>
-            </div>
-          ))}
-        </dl>
+        <DashboardMetrics />
       </section>
 
-      <section className="dash-section" aria-labelledby="competencies-heading">
+      <section
+        className="dash-section dash-reveal"
+        aria-labelledby="competencies-heading"
+      >
         <div className="dash-section-head">
           <p className="eyebrow">03 / Six Core Competencies</p>
           <h2 id="competencies-heading">How I align business and engineering</h2>
           <p className="dash-lead">
-            BABOK-grounded deliverables from executive policy translation through API
-            contract verification, schema parity audits, and release sign-off.
+            Industry-standard business analysis deliverables from executive
+            policy translation through integration contract verification, schema
+            parity audits, and release sign-off.
           </p>
         </div>
 
@@ -68,9 +63,12 @@ export default function HomePage() {
         </ol>
       </section>
 
-      <section className="dash-section" aria-labelledby="experience-heading">
+      <section
+        className="dash-section dash-reveal"
+        aria-labelledby="experience-heading"
+      >
         <div className="dash-section-head">
-          <p className="eyebrow">04 / Experience &amp; Education</p>
+          <p className="eyebrow">04 / Experience and Education</p>
           <h2 id="experience-heading">Career trajectory</h2>
         </div>
 
@@ -89,7 +87,7 @@ export default function HomePage() {
           </ol>
 
           <div className="credentials-col">
-            <p className="eyebrow">Education &amp; Credentials</p>
+            <p className="eyebrow">Education and Credentials</p>
             <ul className="credentials-list">
               {CAREER_EDUCATION.map((edu) => (
                 <li key={edu.credential} className="credential-item">
@@ -103,37 +101,54 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="flow-section flow-section-split" aria-labelledby="directory-heading">
-        <div className="directory-col">
+      <section
+        className="dash-section dash-directory-section dash-reveal"
+        aria-labelledby="directory-heading"
+      >
+        <div className="dash-section-head">
           <p className="eyebrow">05 / Directory</p>
           <h2 id="directory-heading">Explore the archive</h2>
-          <ul className="dir-list">
-            <li className="dir-item">
-              <Link className="dir-link" href="/projects">
-                <span className="dir-title">All Projects</span>
+        </div>
+
+        <ul className="dir-list">
+          <li className="dir-item">
+            <Link className="dir-link" href="/projects">
+              <span className="dir-title">All Projects</span>
+              <span className="dir-right">
                 <span className="dir-note">
                   {PROJECT_SLOTS.length} verified case studies
                 </span>
-              </Link>
-            </li>
-            <li className="dir-item">
-              <Link className="dir-link" href="/gallery">
-                <span className="dir-title">Photo Galleries</span>
-                <span className="dir-note">
-                  {GALLERY_ALBUMS.length} albums / {realGalleryCount} photographs
+                <span className="dir-arrow" aria-hidden="true">
+                  &#8599;
                 </span>
-              </Link>
-            </li>
-            <li className="dir-item">
-              <Link className="dir-link" href="/contact">
-                <span className="dir-title">Let&apos;s Work Together</span>
-                <span className="dir-note">Direct links &amp; brief composer</span>
-              </Link>
-            </li>
-          </ul>
-        </div>
-
-        <SkyStatusStrip />
+              </span>
+            </Link>
+          </li>
+          <li className="dir-item">
+            <Link className="dir-link" href="/gallery">
+              <span className="dir-title">Photo Galleries</span>
+              <span className="dir-right">
+                <span className="dir-note">
+                  {GALLERY_ALBUMS.length} albums · {realGalleryCount} photographs
+                </span>
+                <span className="dir-arrow" aria-hidden="true">
+                  &#8599;
+                </span>
+              </span>
+            </Link>
+          </li>
+          <li className="dir-item">
+            <Link className="dir-link" href="/contact">
+              <span className="dir-title">Let&apos;s Work Together</span>
+              <span className="dir-right">
+                <span className="dir-note">Direct links and inquiry composer</span>
+                <span className="dir-arrow" aria-hidden="true">
+                  &#8599;
+                </span>
+              </span>
+            </Link>
+          </li>
+        </ul>
       </section>
     </div>
   );

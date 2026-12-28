@@ -4,9 +4,11 @@ import { LazyMotion, MotionConfig, domAnimation, m } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import {
+  LAND_SEAMLESS_THRESHOLD,
   computeContentRevealDelaySec,
   normalizeRoutePath,
   resolveCameraPanPlan,
+  resolveRouteRealm,
 } from "@/lib/sky-transitions";
 import { useSky } from "./SkyContext";
 
@@ -25,18 +27,24 @@ export function MotionShell({ children }: { children: ReactNode }) {
     dir: -1 | 0 | 1;
     distance: number;
     durationMs: number;
-  }>({ dir: 0, distance: 0, durationMs: 0 });
+    seamlessGround: boolean;
+  }>({ dir: 0, distance: 0, durationMs: 0, seamlessGround: false });
 
   if (lastPathRef.current !== pathname) {
+    const fromCam = currentCamPosRef.current;
     const plan = resolveCameraPanPlan(
       lastPathRef.current,
       pathname,
-      currentCamPosRef.current,
+      fromCam,
     );
     entryPlanRef.current = {
       dir: plan.direction,
       distance: plan.distance,
       durationMs: plan.durationMs,
+      seamlessGround:
+        plan.direction === 0 &&
+        resolveRouteRealm(pathname) === "ground" &&
+        fromCam >= LAND_SEAMLESS_THRESHOLD,
     };
     lastPathRef.current = pathname;
   }
@@ -47,7 +55,7 @@ export function MotionShell({ children }: { children: ReactNode }) {
 
   const staticMode = paused || reducedMotion;
   const isLeavingThisRoute = leavingPath === pathname;
-  const { dir, distance, durationMs } = entryPlanRef.current;
+  const { dir, distance, durationMs, seamlessGround } = entryPlanRef.current;
 
   const yOffset = staticMode
     ? 0
@@ -55,13 +63,15 @@ export function MotionShell({ children }: { children: ReactNode }) {
 
   const initial = staticMode
     ? { opacity: 1, y: 0 }
-    : dir > 0
-      ? { opacity: 0, y: -yOffset }
-      : dir < 0
-        ? { opacity: 0, y: yOffset }
-        : { opacity: 0, y: 10 };
+    : seamlessGround
+      ? { opacity: 0, y: 0 }
+      : dir > 0
+        ? { opacity: 0, y: -yOffset }
+        : dir < 0
+          ? { opacity: 0, y: yOffset }
+          : { opacity: 0, y: 10 };
 
-  const revealDelay = staticMode
+  const revealDelay = staticMode || seamlessGround
     ? 0
     : dir === 0
       ? 0.06
@@ -71,9 +81,11 @@ export function MotionShell({ children }: { children: ReactNode }) {
     ? 0.14
     : isLeavingThisRoute
       ? 0.22
-      : dir === 0
-        ? 0.44
-        : 0.56;
+      : seamlessGround
+        ? 0.26
+        : dir === 0
+          ? 0.44
+          : 0.56;
 
   const animate = isLeavingThisRoute
     ? { opacity: 0, y: staticMode ? 0 : -8 }

@@ -54,8 +54,11 @@ import {
 } from "../lib/hero-wordmark.ts";
 import {
   DEFAULT_DASHBOARD_PAGES,
+  GROUND_CAM_POS,
+  LAND_SEAMLESS_THRESHOLD,
   PAN_START_DELAY_MS,
   computeContentRevealDelaySec,
+  computeFooterLandingCamera,
   computePanEnvelope,
   getRealmCamPages,
   getRealmCamPos,
@@ -67,25 +70,32 @@ test("filterProjects narrows 6 verified projects by category and case-insensitiv
   assert.equal(PROJECT_SLOTS.length, 6);
   assert.equal(filterProjects(PROJECT_SLOTS, "All", "").length, 6);
 
-  const discovery = filterProjects(PROJECT_SLOTS, "Process & Discovery", "");
+  const discovery = filterProjects(PROJECT_SLOTS, "Process and Discovery", "");
   assert.equal(discovery.length, 2);
-  assert.ok(discovery.every((p) => p.category === "Process & Discovery"));
+  assert.ok(discovery.every((p) => p.category === "Process and Discovery"));
 
   const serangkai = filterProjects(PROJECT_SLOTS, "All", "serangkai");
   assert.equal(serangkai.length, 1);
-  assert.equal(serangkai[0].id, "BA-03");
+  assert.equal(serangkai[0].id, "project-03");
 
-  const sunflower = filterProjects(PROJECT_SLOTS, "Requirements & Systems", "sunflower");
+  const sunflower = filterProjects(PROJECT_SLOTS, "Requirements and Systems", "sunflower");
   assert.equal(sunflower.length, 1);
-  assert.equal(sunflower[0].id, "BA-04");
+  assert.equal(sunflower[0].id, "project-04");
 
-  const ielts = filterProjects(PROJECT_SLOTS, "UAT & Delivery", "ielts");
-  assert.equal(ielts.length, 1);
-  assert.equal(ielts[0].id, "BA-06");
+  const englishExam = filterProjects(PROJECT_SLOTS, "User Acceptance Testing and Delivery", "english");
+  assert.equal(englishExam.length, 1);
+  assert.equal(englishExam[0].id, "project-06");
 
   assert.ok(PROJECT_SLOTS.every((p) => p.showcaseFrames.length >= 3));
+  assert.ok(PROJECT_SLOTS.every((p) => !p.id.startsWith("BA-")));
+  assert.ok(PROJECT_SLOTS.every((p) => p.displayCode.startsWith("Project ")));
+  assert.ok(
+    PROJECT_SLOTS.every((p) =>
+      p.showcaseFrames.every((frame) => frame.fig.startsWith("Figure ")),
+    ),
+  );
 
-  const empty = filterProjects(PROJECT_SLOTS, "UAT & Delivery", "nonexistent-xyz");
+  const empty = filterProjects(PROJECT_SLOTS, "User Acceptance Testing and Delivery", "nonexistent-xyz");
   assert.equal(empty.length, 0);
 });
 
@@ -260,8 +270,20 @@ test("sky-wander helpers support infinite album wrap and 6 deep-space project co
     x: SPACE_WORLD_BOUNDS.minX,
     y: SPACE_WORLD_BOUNDS.maxY,
   });
-  const ba06 = getProjectStarCoordinate("BA-06", 5);
-  assert.equal(findNearestProjectIndex(PROJECT_SLOTS, ba06.x, ba06.y), 5);
+  const proj06 = getProjectStarCoordinate("project-06", 5);
+  assert.equal(findNearestProjectIndex(PROJECT_SLOTS, proj06.x, proj06.y), 5);
+  for (let i = 0; i < PROJECT_SLOTS.length; i++) {
+    const a = getProjectStarCoordinate(PROJECT_SLOTS[i].id, i);
+    assert.ok(a.x >= SPACE_WORLD_BOUNDS.minX && a.x <= SPACE_WORLD_BOUNDS.maxX);
+    assert.ok(a.y >= SPACE_WORLD_BOUNDS.minY && a.y <= SPACE_WORLD_BOUNDS.maxY);
+    for (let j = i + 1; j < PROJECT_SLOTS.length; j++) {
+      const b = getProjectStarCoordinate(PROJECT_SLOTS[j].id, j);
+      const dx = Math.abs(a.x - b.x);
+      const dy = Math.abs(a.y - b.y);
+      assert.ok(dx >= 200 || dy >= 150, `Projects ${i} and ${j} too close`);
+      assert.ok(Math.hypot(dx, dy) >= 300, `Projects ${i} and ${j} Euclidean distance < 300`);
+    }
+  }
   assert.equal(formatSpaceCoordinates(0, 0), "CENTER / 0, 0");
   assert.equal(formatSpaceCoordinates(120, -45), "DRIFT +120, +45");
 });
@@ -395,6 +417,33 @@ test("sky-transitions helpers synchronize camera pan arrival and content reveal 
   assert.ok(Math.abs(envMid.velocity - 1) < 1e-6);
   assert.equal(env1.eased, 1);
   assert.ok(env1.velocity < 1e-6);
+
+  // Land footer camera descent and seamless /contact navigation
+  const topCam = computeFooterLandingCamera(0, 3600, 900, 0.0, 1.0);
+  assert.equal(topCam.camPos, 0.0);
+  assert.equal(topCam.landProgress, 0);
+
+  const midCam = computeFooterLandingCamera(1300, 3600, 900, 0.0, 1.0);
+  assert.ok(midCam.camPos > 0 && midCam.camPos < 1);
+  assert.equal(midCam.landProgress, 0);
+
+  const footCam = computeFooterLandingCamera(3550, 3600, 900, 0.0, 1.0);
+  assert.equal(footCam.camPos, GROUND_CAM_POS);
+  assert.equal(footCam.landProgress, 1);
+
+  const fromLandFull = resolveCameraPanPlan("/", "/contact", GROUND_CAM_POS);
+  assert.equal(fromLandFull.direction, 0);
+  assert.equal(fromLandFull.distance, 0);
+  assert.equal(fromLandFull.durationMs, 0);
+
+  const fromLandThreshold = resolveCameraPanPlan("/", "/contact", LAND_SEAMLESS_THRESHOLD + 0.04);
+  assert.equal(fromLandThreshold.direction, 0);
+  assert.equal(fromLandThreshold.distance, 0);
+  assert.equal(fromLandThreshold.durationMs, 0);
+
+  const fromMidSky = resolveCameraPanPlan("/", "/contact", 0.5);
+  assert.equal(fromMidSky.direction, -1);
+  assert.ok(fromMidSky.durationMs > 0);
 });
 
 

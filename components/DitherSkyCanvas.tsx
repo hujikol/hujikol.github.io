@@ -15,8 +15,12 @@ import {
 } from "@/lib/hero-wordmark";
 import { resolveAuroraMode } from "@/lib/sky-easter-egg";
 import {
+  ATMOSPHERE_CAM_POS,
   DEFAULT_DASHBOARD_PAGES,
+  GROUND_CAM_POS,
+  LAND_SEAMLESS_THRESHOLD,
   PAN_START_DELAY_MS,
+  computeFooterLandingCamera,
   computePanEnvelope,
   getRealmCamPages,
   getRealmCamPos,
@@ -1257,11 +1261,13 @@ function computeScrollMetrics(): { ratio: number; pages: number } {
   };
 }
 
-function computeLayerName(scroll: number, auroraOn: boolean): string {
-  if (scroll < 0.18) return auroraOn ? "Orbital Aurora" : "Outer Space";
-  if (scroll < 0.44) return auroraOn ? "Polar Stratosphere" : "Stratosphere";
-  if (scroll < 0.78) return "Troposphere";
-  return "Cumulus Horizon";
+function computeLayerName(camPos: number, auroraOn: boolean): string {
+  if (camPos < -0.15) return "Deep Space";
+  if (camPos < 0.18) return auroraOn ? "Orbital Aurora" : "Outer Space";
+  if (camPos < 0.44) return auroraOn ? "Polar Stratosphere" : "Stratosphere";
+  if (camPos < 0.78) return "Troposphere";
+  if (camPos < 1.24) return "Cumulus Horizon";
+  return "Open Meadow";
 }
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -1330,6 +1336,7 @@ interface TransitionAnimState {
   heroOpacityCurrent: number;
   panVelCurrent: number;
   dashboardSpanPages: number;
+  seamlessHoldUntil: number;
 }
 
 export function DitherSkyCanvas() {
@@ -1345,6 +1352,7 @@ export function DitherSkyCanvas() {
   const {
     paused,
     reducedMotion,
+    auroraActive,
     currentCamPosRef,
     wanderStateRef,
     meadowEffectRef,
@@ -1355,6 +1363,7 @@ export function DitherSkyCanvas() {
     setTransitionState,
   } = useSky();
   const motionRef = useRef({ paused, reducedMotion });
+  const auroraTargetRef = useRef<number>(auroraActive ? 1 : 0);
   const transRef = useRef<TransitionAnimState>({
     active: false,
     startMs: 0,
@@ -1375,7 +1384,13 @@ export function DitherSkyCanvas() {
     heroOpacityCurrent: initialRealm === "dashboard" ? 1 : 0,
     panVelCurrent: 0,
     dashboardSpanPages: DEFAULT_DASHBOARD_PAGES,
+    seamlessHoldUntil: 0,
   });
+
+  useEffect(() => {
+    auroraTargetRef.current = auroraActive ? 1 : 0;
+    window.dispatchEvent(new Event("sky-motion-sync"));
+  }, [auroraActive]);
 
   useEffect(() => {
     isDashboardRef.current = pathname === "/";
@@ -1386,6 +1401,7 @@ export function DitherSkyCanvas() {
     prevPathRef.current = pathname;
 
     const tState = transRef.current;
+    tState.seamlessHoldUntil = 0;
     const pending = pendingOriginRef.current;
     pendingOriginRef.current = null;
     const usePending =
@@ -1410,6 +1426,10 @@ export function DitherSkyCanvas() {
     const toHorizonTarget = plan.toRealm === "horizon" ? 1 : 0;
     const toCamPages = getRealmCamPages(plan.toRealm, tState.dashboardSpanPages);
     const staticMode = motionRef.current.paused || motionRef.current.reducedMotion;
+    const isSeamlessGround =
+      plan.direction === 0 &&
+      plan.toRealm === "ground" &&
+      originCamPos >= LAND_SEAMLESS_THRESHOLD;
 
     if (staticMode || plan.direction === 0) {
       tState.active = false;
@@ -1418,18 +1438,18 @@ export function DitherSkyCanvas() {
       tState.durationMs = 0;
       tState.fromRealm = plan.toRealm;
       tState.toRealm = plan.toRealm;
-      tState.fromCamPos = plan.toCamPos;
+      tState.fromCamPos = isSeamlessGround ? originCamPos : plan.toCamPos;
       tState.toCamPos = plan.toCamPos;
-      tState.fromCamPages = toCamPages;
+      tState.fromCamPages = isSeamlessGround ? originCamPages : toCamPages;
       tState.toCamPages = toCamPages;
       tState.fromHorizonTarget = toHorizonTarget;
       tState.toHorizonTarget = toHorizonTarget;
-      tState.camPosCurrent = plan.toCamPos;
-      tState.camPagesCurrent = toCamPages;
+      tState.camPosCurrent = isSeamlessGround && !staticMode ? originCamPos : plan.toCamPos;
+      tState.camPagesCurrent = isSeamlessGround && !staticMode ? originCamPages : toCamPages;
       tState.horizonTargetCurrent = toHorizonTarget;
       tState.heroOpacityCurrent = plan.toRealm === "dashboard" ? 1 : 0;
       tState.panVelCurrent = 0;
-      currentCamPosRef.current = plan.toCamPos;
+      currentCamPosRef.current = tState.camPosCurrent;
       setTransitionState(plan.toRealm, 0, false, 0, 0);
     } else {
       tState.active = true;
@@ -1469,6 +1489,7 @@ export function DitherSkyCanvas() {
     if (!container) return;
 
     const auroraOn = resolveAuroraMode(window.location.search);
+    auroraTargetRef.current = auroraOn ? 1 : 0;
     setAuroraActive(auroraOn);
 
     let renderer: THREE.WebGLRenderer;
@@ -1889,8 +1910,17 @@ export function DitherSkyCanvas() {
       const sansFont =
         rootStyle.getPropertyValue("--font-sans").trim() ||
         'system-ui, -apple-system, sans-serif';
-      const serifFont =
-        rootStyle.getPropertyValue("--font-serif").trim() || "Georgia, serif";
+      const serifVar = rootStyle.getPropertyValue("--font-serif").trim();
+      const robotoVar = rootStyle.getPropertyValue("--font-roboto").trim();
+      const serifFont = [
+        serifVar,
+        robotoVar,
+        '"Plus Jakarta Sans"',
+        '"Roboto"',
+        "sans-serif",
+      ]
+        .filter(Boolean)
+        .join(", ");
       const key = `${Math.round(rect.width)}x${Math.round(rect.height)}:${isMobile ? "m" : "d"}:${sansFont}:${serifFont}`;
       if (!force && key === lastAtlasKey) {
         updateHeroRect();
@@ -1995,7 +2025,7 @@ export function DitherSkyCanvas() {
       rebuildWordmarkTexture();
     };
 
-    const syncAtmosphere = (scrollVal: number, force = false) => {
+    const syncAtmosphere = (camPosVal: number, force = false) => {
       const realm = transRef.current.toRealm;
       if (realm === "horizon" || wanderStateRef.current.active) {
         return;
@@ -2010,22 +2040,29 @@ export function DitherSkyCanvas() {
         setAtmosphere(420.0, "Deep Space");
         return;
       }
-      if (realm === "ground") {
-        if (!force && now - lastAtmoMs < 180 && lastAtmoAlt === 0.0) {
-          return;
-        }
-        lastAtmoMs = now;
-        lastAtmoAlt = 0.0;
-        setAtmosphere(0.0, "Open Meadow");
-        return;
-      }
-      const alt = Number((85.0 - scrollVal * 83.0).toFixed(1));
-      if (!force && now - lastAtmoMs < 180 && Math.abs(alt - lastAtmoAlt) < 0.4) {
+      const alt =
+        camPosVal <= 1
+          ? Number(Math.max(2, 85.0 - Math.max(0, camPosVal) * 83.0).toFixed(1))
+          : Number(
+              Math.max(
+                0,
+                2.0 * (1 - (camPosVal - 1) / (GROUND_CAM_POS - 1)),
+              ).toFixed(1),
+            );
+      const nextLayer = computeLayerName(
+        camPosVal,
+        auroraTargetRef.current > 0.5,
+      );
+      if (
+        !force &&
+        now - lastAtmoMs < 180 &&
+        Math.abs(alt - lastAtmoAlt) < 0.4
+      ) {
         return;
       }
       lastAtmoMs = now;
       lastAtmoAlt = alt;
-      setAtmosphere(alt, computeLayerName(scrollVal, auroraOn));
+      setAtmosphere(alt, nextLayer);
     };
 
     const updateScene = (t: number, dt = 0.016) => {
@@ -2038,6 +2075,7 @@ export function DitherSkyCanvas() {
       const panX = wanderActiveNow ? wander.camX / vh : 0;
       const panY = wanderActiveNow ? wander.camY / vh : 0;
       const isPaused = motionRef.current.paused || motionRef.current.reducedMotion;
+      const nowMs = performance.now();
 
       if (tState.active) {
         if (isPaused || tState.durationMs <= 0) {
@@ -2052,7 +2090,7 @@ export function DitherSkyCanvas() {
           tState.panVelCurrent = 0;
           setTransitionState(tState.toRealm, 0, false, 0, 0);
         } else {
-          const rawElapsed = performance.now() - tState.startMs;
+          const rawElapsed = nowMs - tState.startMs;
           const p = Math.max(0, Math.min(1, rawElapsed / tState.durationMs));
           const env = computePanEnvelope(p);
           tState.camPosCurrent =
@@ -2085,16 +2123,24 @@ export function DitherSkyCanvas() {
         }
       } else {
         if (tState.toRealm === "dashboard") {
-          const maxScroll = Math.max(document.documentElement.scrollHeight - vh, 0);
-          tState.dashboardSpanPages = Math.max(
-            1.8,
-            Math.min(4.2, maxScroll / vh || DEFAULT_DASHBOARD_PAGES),
-          );
-          tState.camPosCurrent = scrollCurrent;
-          tState.camPagesCurrent = scrollPagesCurrent;
-          tState.horizonTargetCurrent = 0;
-          tState.heroOpacityCurrent =
-            1 - smoothstep(0.75, 1.12, scrollPagesCurrent);
+          if (nowMs >= tState.seamlessHoldUntil) {
+            const maxScroll = Math.max(document.documentElement.scrollHeight - vh, 0);
+            const y = Math.max(window.scrollY, 0);
+            const landing = computeFooterLandingCamera(
+              y,
+              maxScroll,
+              vh,
+              0.0,
+              1.0,
+              tState.dashboardSpanPages,
+            );
+            tState.dashboardSpanPages = landing.contentSpanPages;
+            tState.camPosCurrent = landing.camPos;
+            tState.camPagesCurrent = landing.camPages;
+            tState.horizonTargetCurrent = 0;
+            tState.heroOpacityCurrent =
+              1 - smoothstep(0.75, 1.12, scrollPagesCurrent);
+          }
         } else if (tState.toRealm === "space") {
           tState.camPosCurrent = getRealmCamPos("space");
           tState.camPagesCurrent = getRealmCamPages("space", tState.dashboardSpanPages);
@@ -2106,19 +2152,49 @@ export function DitherSkyCanvas() {
           tState.horizonTargetCurrent = 1;
           tState.heroOpacityCurrent = 0;
         } else if (tState.toRealm === "ground") {
-          tState.camPosCurrent = getRealmCamPos("ground");
-          tState.camPagesCurrent = getRealmCamPages("ground", tState.dashboardSpanPages);
+          const targetCamPos = getRealmCamPos("ground");
+          const targetCamPages = getRealmCamPages("ground", tState.dashboardSpanPages);
+          if (
+            isPaused ||
+            dt <= 0 ||
+            Math.abs(targetCamPos - tState.camPosCurrent) < 0.002
+          ) {
+            tState.camPosCurrent = targetCamPos;
+            tState.camPagesCurrent = targetCamPages;
+          } else {
+            const ease = 1 - Math.exp(-4.0 * dt);
+            tState.camPosCurrent += (targetCamPos - tState.camPosCurrent) * ease;
+            tState.camPagesCurrent += (targetCamPages - tState.camPagesCurrent) * ease;
+          }
           tState.horizonTargetCurrent = 0;
           tState.heroOpacityCurrent = 0;
         } else {
-          tState.camPosCurrent = getRealmCamPos("atmosphere") + scrollCurrent * 0.14;
-          tState.camPagesCurrent =
-            getRealmCamPages("atmosphere", tState.dashboardSpanPages) +
-            scrollPagesCurrent * 0.45;
-          tState.horizonTargetCurrent = 0;
-          tState.heroOpacityCurrent = 0;
+          if (nowMs >= tState.seamlessHoldUntil) {
+            const maxScroll = Math.max(document.documentElement.scrollHeight - vh, 0);
+            const y = Math.max(window.scrollY, 0);
+            const landing = computeFooterLandingCamera(
+              y,
+              maxScroll,
+              vh,
+              ATMOSPHERE_CAM_POS,
+              0.72,
+              tState.dashboardSpanPages,
+            );
+            tState.camPosCurrent = landing.camPos;
+            tState.camPagesCurrent = landing.camPages;
+            tState.horizonTargetCurrent = 0;
+            tState.heroOpacityCurrent = 0;
+          }
         }
         tState.panVelCurrent = 0;
+      }
+
+      const auroraTarget = auroraTargetRef.current;
+      if (isPaused || dt <= 0 || Math.abs(auroraTarget - skyUniforms.uAurora.value) < 0.002) {
+        skyUniforms.uAurora.value = auroraTarget;
+      } else {
+        skyUniforms.uAurora.value +=
+          (auroraTarget - skyUniforms.uAurora.value) * (1 - Math.exp(-3.2 * dt));
       }
 
       const camPos = tState.camPosCurrent;
@@ -2454,15 +2530,16 @@ export function DitherSkyCanvas() {
 
       if (!wander.active && Math.abs(t - lastCueUpdate) > 0.9) {
         lastCueUpdate = t;
+        const auroraNow = auroraTargetRef.current > 0.5;
         const nextCue =
           tState.toRealm === "space"
             ? meteor.active
               ? "Deep-space meteor"
-              : "Galaxy & cosmic nebulas"
-            : tState.toRealm === "ground"
+              : "Galaxy and cosmic nebulas"
+            : tState.toRealm === "ground" || camPos >= 1.24
               ? showPaperGlider
                 ? "Paper glider riding the breeze"
-                : "Breeze & falling leaves"
+                : "Breeze and falling leaves"
               : camClamped >= 0.78
                 ? birdInView && birdVis > 0.25
                   ? "Birds passing"
@@ -2470,10 +2547,10 @@ export function DitherSkyCanvas() {
                 : meteor.active
                   ? "Meteor streak"
                   : camClamped < 0.18
-                    ? auroraOn
+                    ? auroraNow
                       ? "Stratospheric aurora limb"
-                      : "Starfield & stratosphere limb"
-                    : auroraOn && camClamped < 0.44
+                      : "Starfield and stratosphere limb"
+                    : auroraNow && camClamped < 0.44
                       ? "Stratospheric aurora"
                       : showPlane && planeBand > 0.25 && Math.abs(planeX) < currentAspect * 0.9 && Math.abs(planeY) < 0.95
                         ? "Distant plane"
@@ -2519,7 +2596,7 @@ export function DitherSkyCanvas() {
       scrollCurrent = scrollTarget;
       scrollPagesCurrent = scrollPagesTarget;
       updateScene(sceneTime, dt);
-      syncAtmosphere(scrollCurrent);
+      syncAtmosphere(transRef.current.camPosCurrent);
       renderFrame();
     };
 
@@ -2532,21 +2609,31 @@ export function DitherSkyCanvas() {
       } else {
         renderer.setAnimationLoop(null);
         updateScene(sceneTime, 0);
+        syncAtmosphere(transRef.current.camPosCurrent, true);
         renderFrame();
       }
     };
 
     resize(width0, height0);
     updateScene(sceneTime, 0);
-    syncAtmosphere(scrollCurrent, true);
+    syncAtmosphere(transRef.current.camPosCurrent, true);
     renderFrame();
     syncLoop();
 
     if ("fonts" in document) {
-      Promise.allSettled([
-        document.fonts.load('italic 500 64px "Newsreader"'),
-        document.fonts.ready,
-      ]).then(() => {
+      const rootStyle = getComputedStyle(document.documentElement);
+      const primaryDisplay = rootStyle
+        .getPropertyValue("--font-serif")
+        .split(",")[0]
+        ?.trim();
+      const fontLoads: Array<Promise<FontFace[]>> = [
+        document.fonts.load('italic 500 64px "Plus Jakarta Sans"'),
+        document.fonts.load('italic 500 64px "Roboto"'),
+      ];
+      if (primaryDisplay) {
+        fontLoads.unshift(document.fonts.load(`italic 500 64px ${primaryDisplay}`));
+      }
+      Promise.allSettled([...fontLoads, document.fonts.ready]).then(() => {
         if (disposed) return;
         rebuildWordmarkTexture(true);
         updateScene(sceneTime, 0);
@@ -2572,7 +2659,7 @@ export function DitherSkyCanvas() {
       }
       if (forceRender || !shouldRun()) {
         updateScene(sceneTime, 0);
-        syncAtmosphere(scrollCurrent, true);
+        syncAtmosphere(transRef.current.camPosCurrent, true);
         renderFrame();
       }
     };
@@ -2642,6 +2729,13 @@ export function DitherSkyCanvas() {
       const rawHref = anchor.getAttribute("href") || "";
       if (!rawHref.startsWith("/") || rawHref.startsWith("//")) return;
       const tState = transRef.current;
+      const cleanHref = normalizeRoutePath(rawHref.split("?")[0]?.split("#")[0] || "/");
+      if (
+        resolveRouteRealm(cleanHref) === "ground" &&
+        tState.camPosCurrent >= LAND_SEAMLESS_THRESHOLD
+      ) {
+        tState.seamlessHoldUntil = performance.now() + 1200;
+      }
       pendingOriginRef.current = {
         camPos: tState.camPosCurrent,
         camPages: tState.camPagesCurrent,
@@ -2663,7 +2757,10 @@ export function DitherSkyCanvas() {
     const onMotionPrefChange = () => syncLoop();
     mq.addEventListener("change", onMotionPrefChange);
 
-    const onPauseSync = () => syncLoop();
+    const onPauseSync = () => {
+      syncAtmosphere(transRef.current.camPosCurrent, true);
+      syncLoop();
+    };
     window.addEventListener("sky-motion-sync", onPauseSync);
 
     return () => {

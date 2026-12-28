@@ -210,12 +210,12 @@ export const SPACE_WORLD_BOUNDS = {
 } as const;
 
 export const SPACE_PROJECT_COORDS: Record<string, SpaceStarCoordinate> = {
-  "BA-01": { x: -350, y: -150, depth: 1.0, ringRadius: 42 },
-  "BA-02": { x: 310, y: -170, depth: 1.03, ringRadius: 42 },
-  "BA-03": { x: 430, y: 120, depth: 0.98, ringRadius: 40 },
-  "BA-04": { x: -400, y: 145, depth: 1.01, ringRadius: 40 },
-  "BA-05": { x: 30, y: 285, depth: 0.97, ringRadius: 40 },
-  "BA-06": { x: -15, y: -340, depth: 0.96, ringRadius: 40 },
+  "project-01": { x: 195, y: -275, depth: 1.02, ringRadius: 44 },
+  "project-02": { x: 495, y: -100, depth: 0.96, ringRadius: 40 },
+  "project-03": { x: -15, y: -30, depth: 1.04, ringRadius: 42 },
+  "project-04": { x: -465, y: 85, depth: 0.99, ringRadius: 44 },
+  "project-05": { x: 405, y: 225, depth: 0.95, ringRadius: 38 },
+  "project-06": { x: -150, y: 245, depth: 1.01, ringRadius: 42 },
 };
 
 export function clampSpaceCamera(x: number, y: number): { x: number; y: number } {

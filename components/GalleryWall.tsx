@@ -713,7 +713,7 @@ export function GalleryWall() {
             className="btn-inline"
             onClick={() => flyToAlbum(0)}
           >
-            Origin
+            Center sky
           </button>
         </div>
       </div>
@@ -725,7 +725,7 @@ export function GalleryWall() {
           className="btn-inline"
           onClick={() => traverseRelative(-1)}
         >
-          Prev
+          Previous
         </button>
         <div className="wander-station">
           <span className="wander-station-count">
@@ -777,7 +777,7 @@ export function GalleryWall() {
                     className="btn-inline"
                     onClick={() => showRelativeAlbum(-1)}
                   >
-                    Prev album
+                    Previous album
                   </button>
                   <button
                     type="button"

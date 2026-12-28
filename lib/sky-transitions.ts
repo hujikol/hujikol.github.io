@@ -11,6 +11,7 @@ export const DASHBOARD_TOP_CAM_POS = 0.0;
 export const ATMOSPHERE_CAM_POS = 0.46;
 export const HORIZON_CAM_POS = 1.0;
 export const GROUND_CAM_POS = 1.62;
+export const LAND_SEAMLESS_THRESHOLD = GROUND_CAM_POS - 0.16;
 export const PAN_START_DELAY_MS = 120;
 
 export interface CameraPanPlan {
@@ -21,6 +22,13 @@ export interface CameraPanPlan {
   distance: number;
   direction: -1 | 0 | 1;
   durationMs: number;
+}
+
+export interface FooterLandingCamera {
+  camPos: number;
+  camPages: number;
+  contentSpanPages: number;
+  landProgress: number;
 }
 
 export function normalizeRoutePath(path: string): string {
@@ -74,6 +82,59 @@ export function getRealmCamPages(
   }
 }
 
+export function computeFooterLandingCamera(
+  scrollY: number,
+  maxScrollPx: number,
+  viewportPx: number,
+  contentStartCamPos: number,
+  contentEndCamPos: number,
+  dashboardSpanPages = DEFAULT_DASHBOARD_PAGES,
+): FooterLandingCamera {
+  const vh = Math.max(viewportPx, 1);
+  const clampedFallbackSpan = Math.max(1.8, Math.min(4.2, dashboardSpanPages));
+  if (maxScrollPx <= 1) {
+    return {
+      camPos: contentStartCamPos,
+      camPages: contentStartCamPos * clampedFallbackSpan,
+      contentSpanPages: clampedFallbackSpan,
+      landProgress: 0,
+    };
+  }
+  const y = Math.max(0, Math.min(maxScrollPx, scrollY));
+  const landScrollSpan = Math.min(maxScrollPx * 0.42, vh * 1.12);
+  const contentScrollSpan = Math.max(maxScrollPx - landScrollSpan, 1);
+  const contentSpanPages = Math.max(
+    1.8,
+    Math.min(4.2, contentScrollSpan / vh || clampedFallbackSpan),
+  );
+
+  if (y <= contentScrollSpan) {
+    const t = y / contentScrollSpan;
+    return {
+      camPos: contentStartCamPos + (contentEndCamPos - contentStartCamPos) * t,
+      camPages: y / vh,
+      contentSpanPages,
+      landProgress: 0,
+    };
+  }
+
+  const rawLandT = Math.max(
+    0,
+    Math.min(1, (y - contentScrollSpan) / Math.max(landScrollSpan, 1)),
+  );
+  const settledT = Math.min(1, rawLandT / 0.82);
+  const eased = settledT * settledT * (3 - 2 * settledT);
+  const startPages = contentScrollSpan / vh;
+  const endPages = getRealmCamPages("ground", contentSpanPages);
+
+  return {
+    camPos: contentEndCamPos + (GROUND_CAM_POS - contentEndCamPos) * eased,
+    camPages: startPages + (endPages - startPages) * eased,
+    contentSpanPages,
+    landProgress: eased,
+  };
+}
+
 export function resolveCameraPanPlan(
   fromPath: string,
   toPath: string,
@@ -103,7 +164,9 @@ export function resolveCameraPanPlan(
 
   const delta = toCamPos - fromCamPos;
   const distance = Math.abs(delta);
-  if (distance < 0.03) {
+  const isSeamlessGround =
+    toRealm === "ground" && fromCamPos >= LAND_SEAMLESS_THRESHOLD;
+  if (distance < 0.03 || isSeamlessGround) {
     return {
       fromRealm,
       toRealm,

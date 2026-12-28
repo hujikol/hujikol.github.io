@@ -153,7 +153,7 @@ export function ContactForm() {
           <p className="eyebrow contact-eyebrow">Contact / Open Meadow</p>
           <h1>Let&apos;s work together</h1>
           <p className="contact-open-lead">
-            Open for IT Business Analyst, Systems Analyst, and Technical BA roles
+            Open for Business Analyst, Systems Analyst, and Technical Analyst roles
             in Jakarta or remote. Reach out directly or send a short note.
           </p>
         </header>
