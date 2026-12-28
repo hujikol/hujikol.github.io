@@ -1578,8 +1578,9 @@ export function DitherSkyCanvas() {
       const wander = wanderStateRef.current;
       const tState = transRef.current;
       const vh = Math.max(window.innerHeight, 1);
-      const panX = wander.active ? wander.camX / vh : 0;
-      const panY = wander.active ? wander.camY / vh : 0;
+      const wanderActiveNow = wander.active && !tState.active;
+      const panX = wanderActiveNow ? wander.camX / vh : 0;
+      const panY = wanderActiveNow ? wander.camY / vh : 0;
       const isPaused = motionRef.current.paused || motionRef.current.reducedMotion;
 
       if (tState.active) {
@@ -1661,15 +1662,16 @@ export function DitherSkyCanvas() {
       const camPos = tState.camPosCurrent;
       const camClamped = Math.max(0, Math.min(1, camPos));
       const spaceMix = smoothstep(-0.02, -0.32, camPos);
-      const cloudSeaMix = Math.max(
-        tState.horizonTargetCurrent * smoothstep(0.48, 0.98, camClamped),
-        wander.active ? wander.cloudDensity : 0,
-      );
+      // Do not jump straight to wander.cloudDensity while panning into /gallery;
+      // keep the cumulus sea driven strictly by camera altitude until the pan lands.
+      const panCloudSea = tState.horizonTargetCurrent * smoothstep(0.58, 0.99, camClamped);
+      const cloudSeaMix = tState.active
+        ? panCloudSea
+        : Math.max(panCloudSea, wander.active ? wander.cloudDensity : 0);
 
       const heroActive =
-        !wander.active &&
         tState.heroOpacityCurrent > 0.01 &&
-        (tState.active || (isDashboardRef.current && scrollPagesCurrent < 1.15));
+        (tState.active || (!wander.active && isDashboardRef.current && scrollPagesCurrent < 1.15));
 
       renderer.domElement.dataset.skyRealm = tState.toRealm;
       renderer.domElement.dataset.panActive = tState.active ? "true" : "false";
@@ -1677,6 +1679,7 @@ export function DitherSkyCanvas() {
       renderer.domElement.dataset.panDistance = tState.panDistance.toFixed(2);
       renderer.domElement.dataset.panDuration = String(tState.durationMs);
       renderer.domElement.dataset.camPos = camPos.toFixed(3);
+      renderer.domElement.dataset.cloudSea = cloudSeaMix.toFixed(3);
 
       skyUniforms.uTime.value = t;
       skyUniforms.uScroll.value = camClamped;
@@ -1722,16 +1725,18 @@ export function DitherSkyCanvas() {
       trailUniforms.uTime.value = t;
       trailUniforms.uPaused.value = isPaused ? 1 : 0;
 
-      // Birds appear strictly around the cumulus horizon (Dashboard footer & Gallery horizon, never deep space).
+      // Birds appear strictly around the cumulus horizon (Dashboard footer & Gallery horizon, never deep space or upper pan).
       const spaceSuppress = Math.max(0, 1 - spaceMix * 1.4);
       const birdVis =
         Math.max(
           smoothstep(0.65, 0.78, camClamped) * (1 - tState.horizonTargetCurrent),
-          smoothstep(0.25, 0.75, tState.horizonTargetCurrent) * 0.85,
+          smoothstep(0.55, 0.95, camClamped) *
+            smoothstep(0.25, 0.75, tState.horizonTargetCurrent) *
+            0.85,
         ) * spaceSuppress;
       const horizonT = Math.max(
         Math.max(0, Math.min(1, (camClamped - 0.65) / 0.35)),
-        tState.horizonTargetCurrent,
+        smoothstep(0.55, 0.98, camClamped) * tState.horizonTargetCurrent,
       );
       const horizonRise = (1.0 - horizonT) * -0.95;
       birdMat.opacity = birdVis;
@@ -1757,11 +1762,11 @@ export function DitherSkyCanvas() {
       }
 
       // Plane cruises strictly above the cumulus horizon and below deep outer space.
-      const plane = computePlanePosition(t, currentAspect, camClamped, wander.active, panY);
+      const plane = computePlanePosition(t, currentAspect, camClamped, wanderActiveNow, panY);
       const planeX = plane.x - panX * 0.34 * 2.0;
       const planeY = plane.y;
       const planeBand =
-        (wander.active
+        (wanderActiveNow
           ? 0.88
           : smoothstep(0.16, 0.28, camClamped) * (1.0 - smoothstep(0.64, 0.76, camClamped))) *
         spaceSuppress;
@@ -1796,7 +1801,7 @@ export function DitherSkyCanvas() {
         spaceMix > 0.5 ? 0 : tState.camPagesCurrent,
       );
       meteorMesh.visible =
-        meteor.active && tState.horizonTargetCurrent < 0.3 && !wander.active;
+        meteor.active && tState.horizonTargetCurrent < 0.3 && !wanderActiveNow;
       if (meteorMesh.visible) {
         meteorMesh.position.set(meteor.x, meteor.y, 0.05);
         meteorMat.opacity =
