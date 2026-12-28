@@ -134,9 +134,13 @@ summary:focus-visible {
   flex-direction: column;
 }
 
-/* Unboxed edge-free header floating directly over the sky */
+/* Unboxed edge-free header pinned to the top of the viewport */
 .site-header {
-  position: sticky;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  inset-inline: 0;
   inset-block-start: 0;
   z-index: 20;
   padding-inline: clamp(1rem, 4vw, 3rem);
@@ -352,7 +356,7 @@ summary:focus-visible {
   max-inline-size: var(--max-width);
   margin-inline: auto;
   padding-inline: clamp(1rem, 4vw, 3rem);
-  padding-block: var(--main-top-pad) clamp(3rem, 8dvh, 5.5rem);
+  padding-block: calc(var(--header-h) + var(--main-top-pad)) clamp(3rem, 8dvh, 5.5rem);
 }
 
 /* Shared editorial typography over sky */
@@ -498,21 +502,21 @@ h3 {
 .dashboard-flow {
   display: flex;
   flex-direction: column;
-  margin-block-start: calc(-1 * var(--main-top-pad));
+  margin-block-start: calc(-1 * (var(--header-h) + var(--main-top-pad)));
 }
 
 .hero-stage {
   position: relative;
   isolation: isolate;
   inline-size: 100%;
-  min-block-size: calc(100dvh - 4.25rem);
+  min-block-size: 100dvh;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   text-align: center;
   margin-inline: auto;
-  padding-block: clamp(1.25rem, 3.5dvh, 3.25rem) clamp(9.5rem, 25dvh, 20rem);
+  padding-block: calc(var(--header-h) + clamp(1.25rem, 3.5dvh, 3.25rem)) clamp(9.5rem, 25dvh, 20rem);
   max-inline-size: 64rem;
 }
 
@@ -2507,8 +2511,8 @@ dialog.lightbox-dialog::backdrop {
 
 @media (max-width: 36rem) {
   .hero-stage {
-    min-block-size: calc(100dvh - 4.25rem);
-    padding-block: clamp(1.25rem, 4dvh, 2.5rem) clamp(8.5rem, 22dvh, 14rem);
+    min-block-size: 100dvh;
+    padding-block: calc(var(--header-h) + clamp(1.25rem, 4dvh, 2.5rem)) clamp(8.5rem, 22dvh, 14rem);
   }
 
   .gallery-grid {
