@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { SITE_PROFILE } from "@/lib/portfolio-data";
 import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath } from "@/lib/sky-transitions";
+import { MeadowContactCallout } from "./MeadowContactCallout";
 import { useSky } from "./SkyContext";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard" },
   { href: "/projects", label: "Projects" },
   { href: "/gallery", label: "Gallery" },
   { href: "/contact", label: "Let's Work Together" },
@@ -21,14 +20,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
     paused,
     reducedMotion,
     webglFailed,
-    cue,
-    altitudeKm,
-    layerName,
     currentCamPosRef,
     togglePaused,
     setLeavingPath,
     setMeadowSunBloom,
-    pulseMeadowSeeds,
   } = useSky();
   const [menuOpen, setMenuOpen] = useState(false);
   const [showAscend, setShowAscend] = useState(false);
@@ -60,7 +55,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   }, [setMeadowSunBloom]);
 
   useEffect(() => {
-    if (isFullStageRoute) {
+    if (isFullStageRoute || isGroundRoute) {
       setShowAscend(false);
       return;
     }
@@ -75,7 +70,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       window.removeEventListener("scroll", checkScroll);
       window.removeEventListener("resize", checkScroll);
     };
-  }, [isFullStageRoute, pathname]);
+  }, [isFullStageRoute, isGroundRoute, pathname]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -101,7 +96,12 @@ export function SiteShell({ children }: { children: ReactNode }) {
         return;
       }
       const target = normalizeRoutePath(href);
-      if (target === pathname) return;
+      // Close any open non-top-layer project detail overlay whenever header nav is clicked.
+      window.dispatchEvent(new Event("close-project-detail"));
+      if (target === pathname) {
+        setMenuOpen(false);
+        return;
+      }
       const isSeamlessGroundNav =
         target === "/contact" &&
         currentCamPosRef.current >= LAND_SEAMLESS_THRESHOLD;
@@ -128,15 +128,6 @@ export function SiteShell({ children }: { children: ReactNode }) {
     },
     [currentCamPosRef, motionPaused, pathname, router, setLeavingPath],
   );
-
-  const handleMeadowEnter = () => {
-    setMeadowSunBloom(true);
-    pulseMeadowSeeds();
-  };
-
-  const handleMeadowLeave = () => {
-    setMeadowSunBloom(false);
-  };
 
   const scrollToTop = () => {
     window.scrollTo({
@@ -192,25 +183,6 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="header-controls">
-            <div
-              className="header-telemetry"
-              title={`${layerName}, ${altitudeKm.toFixed(1)} kilometers altitude, ${cue}`}
-            >
-              <span
-                className={
-                  motionPaused ? "status-dot status-dot-idle" : "status-dot"
-                }
-                aria-hidden="true"
-              />
-              <span className="header-telemetry-zone">{layerName}</span>
-              <span className="header-telemetry-sep" aria-hidden="true">
-                ·
-              </span>
-              <span className="header-telemetry-alt">
-                {Math.round(altitudeKm)} kilometers
-              </span>
-            </div>
-
             <button
               type="button"
               className="sky-toggle"
@@ -305,7 +277,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {!isFullStageRoute ? (
+      {!isFullStageRoute && !isGroundRoute ? (
         <button
           type="button"
           className={showAscend ? "floating-ascend is-visible" : "floating-ascend"}
@@ -332,126 +304,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
         </button>
       ) : null}
 
-      {!isFullStageRoute ? (
-        isGroundRoute ? (
-          <footer className="site-footer site-footer-ground">
-            <div className="footer-inner footer-minimal">
-              <div className="footer-minimal-left">
-                <span className="footer-name">{SITE_PROFILE.name}</span>
-                <span className="footer-meta">
-                  {SITE_PROFILE.role} / {SITE_PROFILE.location} / &copy; 2026
-                </span>
-              </div>
-            </div>
-          </footer>
-        ) : (
-          <footer className="site-footer site-footer-land">
-            <div className="land-footer-main">
-              <p className="eyebrow contact-eyebrow">
-                Open Meadow · Back on solid ground
-              </p>
-              <h2 className="land-footer-heading">Let&apos;s work together</h2>
-              <p className="land-footer-lead">
-                Available for Business Analyst, Systems Analyst, and Technical
-                Analyst roles in Jakarta or remote.
-              </p>
-
-              <div className="land-footer-actions">
-                <Link
-                  href="/contact"
-                  className="btn-meadow-primary"
-                  onPointerEnter={handleMeadowEnter}
-                  onPointerLeave={handleMeadowLeave}
-                  onFocus={handleMeadowEnter}
-                  onBlur={handleMeadowLeave}
-                  onClick={(event) => handleSmoothNav(event, "/contact")}
-                >
-                  Start a conversation
-                  <span aria-hidden="true">&#8599;</span>
-                </Link>
-              </div>
-
-              <nav
-                className="land-footer-channels"
-                aria-label="Direct contact channels"
-              >
-                <a
-                  href={`mailto:${SITE_PROFILE.email}`}
-                  className="breeze-link land-breeze-link"
-                  onPointerEnter={handleMeadowEnter}
-                  onPointerLeave={handleMeadowLeave}
-                  onFocus={handleMeadowEnter}
-                  onBlur={handleMeadowLeave}
-                >
-                  <span className="breeze-link-text">Email</span>
-                  <span className="breeze-link-arrow" aria-hidden="true">
-                    &#8599;
-                  </span>
-                  <span className="breeze-sun-filament" aria-hidden="true" />
-                </a>
-                <a
-                  href={SITE_PROFILE.linkedin}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="breeze-link land-breeze-link"
-                  onPointerEnter={handleMeadowEnter}
-                  onPointerLeave={handleMeadowLeave}
-                  onFocus={handleMeadowEnter}
-                  onBlur={handleMeadowLeave}
-                >
-                  <span className="breeze-link-text">LinkedIn</span>
-                  <span className="breeze-link-arrow" aria-hidden="true">
-                    &#8599;
-                  </span>
-                  <span className="breeze-sun-filament" aria-hidden="true" />
-                </a>
-                <a
-                  href={SITE_PROFILE.github}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="breeze-link land-breeze-link"
-                  onPointerEnter={handleMeadowEnter}
-                  onPointerLeave={handleMeadowLeave}
-                  onFocus={handleMeadowEnter}
-                  onBlur={handleMeadowLeave}
-                >
-                  <span className="breeze-link-text">GitHub</span>
-                  <span className="breeze-link-arrow" aria-hidden="true">
-                    &#8599;
-                  </span>
-                  <span className="breeze-sun-filament" aria-hidden="true" />
-                </a>
-                <a
-                  href={SITE_PROFILE.instagram}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="breeze-link land-breeze-link"
-                  onPointerEnter={handleMeadowEnter}
-                  onPointerLeave={handleMeadowLeave}
-                  onFocus={handleMeadowEnter}
-                  onBlur={handleMeadowLeave}
-                >
-                  <span className="breeze-link-text">Instagram</span>
-                  <span className="breeze-link-arrow" aria-hidden="true">
-                    &#8599;
-                  </span>
-                  <span className="breeze-sun-filament" aria-hidden="true" />
-                </a>
-              </nav>
-            </div>
-
-            <div className="land-footer-bar">
-              <div className="footer-inner footer-minimal">
-                <div className="footer-minimal-left">
-                  <span className="footer-name">{SITE_PROFILE.name}</span>
-                  <span className="footer-meta">
-                    {SITE_PROFILE.role} / {SITE_PROFILE.location} / &copy; 2026
-                  </span>
-                </div>
-              </div>
-            </div>
-          </footer>
-        )
+      {!isFullStageRoute && !isGroundRoute ? (
+        <footer id="lets-work-together" className="site-footer site-footer-land">
+          <MeadowContactCallout />
+        </footer>
       ) : null}
     </div>
   );

@@ -1,5 +1,5 @@
 export const SITE_PROFILE = {
-  name: "Nicholas Nanda",
+  name: "Nicholas Nanda Sulaksana",
   fullName: "Nicholas Nanda Sulaksana",
   role: "Information Technology Business Analyst",
   location: "Jakarta, Indonesia",
@@ -7,6 +7,8 @@ export const SITE_PROFILE = {
   linkedin: "https://linkedin.com/in/nicholasnandasulaksana",
   github: "https://github.com/hujikol",
   instagram: "https://www.instagram.com/nicholas_nanda",
+  resumeHref: "/Resume_Nicholas_Nanda_Sulaksana_IT_BA_ATS.pdf",
+  resumeFileName: "Resume_Nicholas_Nanda_Sulaksana_IT_BA_ATS.pdf",
 } as const;
 
 export interface CareerMetric {

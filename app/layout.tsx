@@ -42,11 +42,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: `${SITE_PROFILE.name}: Information Technology Business Analyst Portfolio`,
-    template: `%s | ${SITE_PROFILE.name}`,
+    default: `${SITE_PROFILE.fullName}: Information Technology Business Analyst Portfolio`,
+    template: `%s | ${SITE_PROFILE.fullName}`,
   },
   description:
-    "Portfolio of Nicholas Nanda, an Information Technology Business Analyst based in Indonesia. Dashboard, project case studies, photo galleries, and contact brief.",
+    "Portfolio of Nicholas Nanda Sulaksana, Information Technology Business Analyst and Systems Analyst in Jakarta, Indonesia.",
 };
 
 export default function RootLayout({

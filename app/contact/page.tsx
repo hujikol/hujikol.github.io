@@ -1,16 +1,12 @@
 import type { Metadata } from "next";
-import { ContactForm } from "@/components/ContactForm";
+import { MeadowContactCallout } from "@/components/MeadowContactCallout";
 
 export const metadata: Metadata = {
   title: "Let's Work Together",
   description:
-    "Direct channels and a playful client-side inquiry composer over the open meadow.",
+    "Direct social links and resume download for Nicholas Nanda Sulaksana.",
 };
 
 export default function ContactPage() {
-  return (
-    <div className="route-section contact-meadow-route">
-      <ContactForm />
-    </div>
-  );
+  return <MeadowContactCallout asPage />;
 }

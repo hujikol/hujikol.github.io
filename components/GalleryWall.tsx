@@ -6,41 +6,22 @@ import {
   SKY_ALBUM_TILE,
   computeInfiniteCloudAltitudeKm,
   findNearestAlbumIndex,
-  formatSkyCoordinates,
   getAlbumCoordinate,
-  wrapDelta,
   wrapSkyOffset,
 } from "@/lib/sky-wander";
 import { useSky } from "./SkyContext";
 
-const DRAG_THRESHOLD_PX = 6;
-
-function radarPercentX(x: number): number {
-  const wrapped = wrapDelta(x, SKY_ALBUM_TILE.width);
-  return 10 + ((wrapped + SKY_ALBUM_TILE.width * 0.5) / SKY_ALBUM_TILE.width) * 80;
-}
-
-function radarPercentY(y: number): number {
-  const wrapped = wrapDelta(y, SKY_ALBUM_TILE.height);
-  return 16 + ((wrapped + SKY_ALBUM_TILE.height * 0.5) / SKY_ALBUM_TILE.height) * 68;
-}
+const DRAG_THRESHOLD_PX = 8;
 
 export function GalleryWall() {
-  const {
-    paused,
-    reducedMotion,
-    wanderStateRef,
-    setAtmosphere,
-    setCue,
-  } = useSky();
-
+  const { paused, reducedMotion, wanderStateRef, setAtmosphere, setCue } =
+    useSky();
   const [activeAlbumIdx, setActiveAlbumIdx] = useState<number | null>(null);
+  const [selectedFilterId, setSelectedFilterId] = useState<string>("all");
   const [nearestIndex, setNearestIndex] = useState(0);
-  const [coordLabel, setCoordLabel] = useState("ORIGIN / 000");
 
   const stageRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const radarDotRef = useRef<HTMLSpanElement>(null);
   const albumElsRef = useRef<Map<string, HTMLElement>>(new Map());
 
   const camRef = useRef({ x: 0, y: 0 });
@@ -59,63 +40,52 @@ export function GalleryWall() {
   });
   const suppressClickUntilRef = useRef(0);
   const idlePhaseRef = useRef(0);
-  const lastHudMsRef = useRef(0);
-  const lastAtmoMsRef = useRef(0);
-  const lastCoordRef = useRef("ORIGIN / 000");
-  const lastNearestRef = useRef(0);
-
-  const activeAlbumIdxRef = useRef(activeAlbumIdx);
+  const nearestRef = useRef(0);
+  const lastAltSyncRef = useRef(0);
+  const activeAlbumIdxRef = useRef<number | null>(null);
+  const selectedFilterRef = useRef<string>("all");
   const pausedRef = useRef(paused);
   const reducedMotionRef = useRef(reducedMotion);
 
-  useEffect(() => {
-    activeAlbumIdxRef.current = activeAlbumIdx;
-  }, [activeAlbumIdx]);
-
-  useEffect(() => {
-    pausedRef.current = paused;
-  }, [paused]);
-
-  useEffect(() => {
-    reducedMotionRef.current = reducedMotion;
-  }, [reducedMotion]);
+  pausedRef.current = paused;
+  reducedMotionRef.current = reducedMotion;
+  activeAlbumIdxRef.current = activeAlbumIdx;
+  selectedFilterRef.current = selectedFilterId;
 
   const activeAlbum =
     activeAlbumIdx !== null ? GALLERY_ALBUMS[activeAlbumIdx] ?? null : null;
 
   const applyWorldTransforms = useCallback(
-    (syncSky: boolean) => {
+    (syncCanvas: boolean) => {
       const cam = camRef.current;
       const staticMode = pausedRef.current || reducedMotionRef.current;
       const phase = idlePhaseRef.current;
       const halfW = SKY_ALBUM_TILE.width * 0.5;
       const halfH = SKY_ALBUM_TILE.height * 0.5;
+      const filterId = selectedFilterRef.current;
 
-      for (let i = 0; i < GALLERY_ALBUMS.length; i++) {
-        const album = GALLERY_ALBUMS[i];
+      GALLERY_ALBUMS.forEach((album, idx) => {
         const el = albumElsRef.current.get(album.id);
-        if (!el) continue;
-        const coord = getAlbumCoordinate(album.id, i);
+        if (!el) return;
+        const coord = getAlbumCoordinate(album.id, idx);
         const { dx, dy } = wrapSkyOffset(coord.x, coord.y, cam.x, cam.y);
-        const bobY = staticMode ? 0 : Math.sin(phase * 0.85 + i * 1.55) * 6;
-        const sx = dx * coord.depth;
-        const sy = dy * coord.depth + bobY;
+        const screenX = dx * coord.depth;
+        const screenY = dy * coord.depth;
+        const bobY = staticMode ? 0 : Math.sin(phase * 0.85 + idx * 1.55) * 6;
         const edgeFadeX = Math.max(0, Math.min(1, (halfW - Math.abs(dx)) / 180));
         const edgeFadeY = Math.max(0, Math.min(1, (halfH - Math.abs(dy)) / 140));
-        const opacity = edgeFadeX * edgeFadeY;
-        el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) rotate(${coord.tiltDeg}deg)`;
-        el.style.opacity = opacity.toFixed(3);
-      }
+        const matchesFilter = filterId === "all" || album.id === filterId;
+        const alpha = (edgeFadeX * edgeFadeY) * (matchesFilter ? 1 : 0.25);
 
-      if (radarDotRef.current) {
-        radarDotRef.current.style.left = `${radarPercentX(cam.x).toFixed(2)}%`;
-        radarDotRef.current.style.top = `${radarPercentY(cam.y).toFixed(2)}%`;
-      }
+        el.style.transform = `translate3d(${screenX.toFixed(1)}px, ${(screenY + bobY).toFixed(1)}px, 0) rotate(${coord.tiltDeg}deg)`;
+        el.style.opacity = alpha.toFixed(3);
+      });
 
-      wanderStateRef.current.camX = cam.x;
-      wanderStateRef.current.camY = cam.y;
-      if (syncSky) {
-        wanderStateRef.current.onManualMove?.();
+      const bridge = wanderStateRef.current;
+      bridge.camX = cam.x;
+      bridge.camY = cam.y;
+      if (syncCanvas) {
+        bridge.onManualMove?.();
       }
     },
     [wanderStateRef],
@@ -123,28 +93,20 @@ export function GalleryWall() {
 
   const syncHud = useCallback(
     (force = false) => {
-      const now = performance.now();
       const cam = camRef.current;
-      const nearest = findNearestAlbumIndex(GALLERY_ALBUMS, cam.x, cam.y);
-      const clampedNearest = nearest >= 0 ? nearest : 0;
-
-      if (clampedNearest !== lastNearestRef.current) {
-        lastNearestRef.current = clampedNearest;
-        setNearestIndex(clampedNearest);
+      const nextNearest = findNearestAlbumIndex(GALLERY_ALBUMS, cam.x, cam.y);
+      if (nextNearest >= 0 && nextNearest !== nearestRef.current) {
+        nearestRef.current = nextNearest;
+        setNearestIndex(nextNearest);
       }
 
-      if (force || now - lastHudMsRef.current >= 140) {
-        lastHudMsRef.current = now;
-        const label = formatSkyCoordinates(cam.x, cam.y);
-        if (label !== lastCoordRef.current) {
-          lastCoordRef.current = label;
-          setCoordLabel(label);
-        }
-      }
-
-      if (force || now - lastAtmoMsRef.current >= 220) {
-        lastAtmoMsRef.current = now;
-        setAtmosphere(computeInfiniteCloudAltitudeKm(cam.y), "Cumulus Horizon");
+      const now = performance.now();
+      if (force || now - lastAltSyncRef.current >= 220) {
+        lastAltSyncRef.current = now;
+        setAtmosphere(
+          computeInfiniteCloudAltitudeKm(cam.y),
+          "Cumulus Horizon",
+        );
       }
     },
     [setAtmosphere],
@@ -159,8 +121,11 @@ export function GalleryWall() {
       const { dx, dy } = wrapSkyOffset(coord.x, coord.y, cam.x, cam.y);
       const targetX = cam.x + dx;
       const targetY = cam.y + dy;
+
       velRef.current.x = 0;
       velRef.current.y = 0;
+      nearestRef.current = index;
+      setNearestIndex(index);
 
       if (reducedMotionRef.current) {
         cam.x = targetX;
@@ -179,10 +144,10 @@ export function GalleryWall() {
   const openAlbum = useCallback((index: number) => {
     setActiveAlbumIdx(index);
     const dialog = dialogRef.current;
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+    }
     if (dialog) {
-      if (!dialog.open) {
-        dialog.showModal();
-      }
       dialog.scrollTop = 0;
     }
   }, []);
@@ -194,27 +159,12 @@ export function GalleryWall() {
     }
   }, []);
 
-  const traverseRelative = useCallback(
-    (delta: number) => {
-      if (GALLERY_ALBUMS.length === 0) return;
-      const next =
-        (lastNearestRef.current + delta + GALLERY_ALBUMS.length) %
-        GALLERY_ALBUMS.length;
-      lastNearestRef.current = next;
-      setNearestIndex(next);
-      flyToAlbum(next);
-    },
-    [flyToAlbum],
-  );
-
   const showRelativeAlbum = useCallback(
     (delta: number) => {
-      if (GALLERY_ALBUMS.length === 0) return;
-      const base = activeAlbumIdxRef.current ?? lastNearestRef.current;
-      const next =
-        (base + delta + GALLERY_ALBUMS.length) % GALLERY_ALBUMS.length;
-      setActiveAlbumIdx(next);
+      const cur = activeAlbumIdxRef.current ?? nearestRef.current;
+      const next = (cur + delta + GALLERY_ALBUMS.length) % GALLERY_ALBUMS.length;
       flyToAlbum(next);
+      setActiveAlbumIdx(next);
       if (dialogRef.current) {
         dialogRef.current.scrollTop = 0;
       }
@@ -222,58 +172,80 @@ export function GalleryWall() {
     [flyToAlbum],
   );
 
+  const handleSelectFilter = useCallback(
+    (albumId: string) => {
+      if (albumId === "all") {
+        selectedFilterRef.current = "all";
+        setSelectedFilterId("all");
+        applyWorldTransforms(false);
+        return;
+      }
+      const idx = GALLERY_ALBUMS.findIndex((a) => a.id === albumId);
+      if (idx < 0) return;
+      if (selectedFilterRef.current === albumId && nearestRef.current === idx) {
+        openAlbum(idx);
+        return;
+      }
+      selectedFilterRef.current = albumId;
+      setSelectedFilterId(albumId);
+      flyToAlbum(idx);
+      applyWorldTransforms(false);
+    },
+    [applyWorldTransforms, flyToAlbum, openAlbum],
+  );
+
   useEffect(() => {
     const bridge = wanderStateRef.current;
     bridge.active = true;
     bridge.mode = "gallery";
-    bridge.cloudDensity = 1;
-    bridge.camX = 0;
-    bridge.camY = 0;
-    bridge.onManualMove?.();
-    setAtmosphere(computeInfiniteCloudAltitudeKm(0), "Cumulus Horizon");
+    bridge.camX = camRef.current.x;
+    bridge.camY = camRef.current.y;
+    bridge.cloudDensity = 1.0;
     setCue("Endless cumulus cloud sea");
-
-    applyWorldTransforms(false);
+    applyWorldTransforms(true);
     syncHud(true);
 
     return () => {
       bridge.active = false;
       bridge.mode = "none";
-      bridge.cloudDensity = 0;
       bridge.camX = 0;
       bridge.camY = 0;
+      bridge.cloudDensity = 0;
       bridge.onManualMove?.();
     };
-  }, [applyWorldTransforms, setAtmosphere, setCue, syncHud, wanderStateRef]);
+  }, [applyWorldTransforms, setCue, syncHud, wanderStateRef]);
 
   useEffect(() => {
     let rafId = 0;
-    let lastTs = 0;
+    let lastTs = performance.now();
 
     const tick = (ts: number) => {
-      if (!lastTs) lastTs = ts;
       const dt = Math.min((ts - lastTs) / 1000, 0.05);
       lastTs = ts;
 
       const staticMode = pausedRef.current || reducedMotionRef.current;
-      if (!staticMode) {
-        idlePhaseRef.current += dt;
-      }
-
       const cam = camRef.current;
       const vel = velRef.current;
       const prevX = cam.x;
       const prevY = cam.y;
 
-      if (!dragRef.current.active) {
-        const keys = keysRef.current;
-        const speed = 580 * dt;
+      if (!staticMode) {
+        idlePhaseRef.current += dt;
+      }
+
+      if (activeAlbumIdxRef.current === null && !dragRef.current.active) {
+        const keySpeed = 580 * dt;
         let moveX = 0;
         let moveY = 0;
-        if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A")) moveX -= speed;
-        if (keys.has("ArrowRight") || keys.has("d") || keys.has("D")) moveX += speed;
-        if (keys.has("ArrowUp") || keys.has("w") || keys.has("W")) moveY -= speed;
-        if (keys.has("ArrowDown") || keys.has("s") || keys.has("S")) moveY += speed;
+        const keys = keysRef.current;
+        if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A"))
+          moveX -= keySpeed;
+        if (keys.has("ArrowRight") || keys.has("d") || keys.has("D"))
+          moveX += keySpeed;
+        if (keys.has("ArrowUp") || keys.has("w") || keys.has("W"))
+          moveY -= keySpeed;
+        if (keys.has("ArrowDown") || keys.has("s") || keys.has("S"))
+          moveY += keySpeed;
 
         if (moveX !== 0 || moveY !== 0) {
           autopilotRef.current = null;
@@ -285,36 +257,33 @@ export function GalleryWall() {
           const target = autopilotRef.current;
           const dx = target.x - cam.x;
           const dy = target.y - cam.y;
-          if (Math.hypot(dx, dy) < 0.6 || reducedMotionRef.current) {
+          if (Math.hypot(dx, dy) < 1.2) {
             cam.x = target.x;
             cam.y = target.y;
             autopilotRef.current = null;
           } else {
-            const step = 1 - Math.pow(1 - 0.11, dt * 60);
-            cam.x += dx * step;
-            cam.y += dy * step;
+            const ease = 1 - Math.exp(-7.5 * dt);
+            cam.x += dx * ease;
+            cam.y += dy * ease;
           }
-        } else if (
-          !reducedMotionRef.current &&
-          (Math.abs(vel.x) > 0.08 || Math.abs(vel.y) > 0.08)
-        ) {
-          cam.x += vel.x;
-          cam.y += vel.y;
-          const damp = Math.pow(0.92, dt * 60);
-          vel.x *= damp;
-          vel.y *= damp;
-          if (Math.abs(vel.x) <= 0.08) vel.x = 0;
-          if (Math.abs(vel.y) <= 0.08) vel.y = 0;
+        } else if (!staticMode && (Math.abs(vel.x) > 0.08 || Math.abs(vel.y) > 0.08)) {
+          const stepScale = dt * 60;
+          cam.x += vel.x * stepScale;
+          cam.y += vel.y * stepScale;
+          const decay = Math.pow(0.92, stepScale);
+          vel.x *= decay;
+          vel.y *= decay;
+          if (Math.abs(vel.x) < 0.08) vel.x = 0;
+          if (Math.abs(vel.y) < 0.08) vel.y = 0;
         }
       }
 
-      const moved =
-        Math.abs(cam.x - prevX) > 0.01 || Math.abs(cam.y - prevY) > 0.01;
-      if (moved || !staticMode) {
+      const moved = Math.abs(cam.x - prevX) > 0.02 || Math.abs(cam.y - prevY) > 0.02;
+      if (!staticMode || moved) {
         applyWorldTransforms(staticMode && moved);
-        if (moved) {
-          syncHud(false);
-        }
+      }
+      if (moved) {
+        syncHud(false);
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -482,7 +451,7 @@ export function GalleryWall() {
   ) => {
     if (event.button !== 0) return;
     if (dialogRef.current?.open) return;
-    if ((event.target as Element)?.closest(".wander-hud")) return;
+    if ((event.target as Element)?.closest(".bottom-filter-shell")) return;
 
     dragRef.current = {
       active: true,
@@ -559,10 +528,6 @@ export function GalleryWall() {
     syncHud(true);
   };
 
-  const nearestAlbum = GALLERY_ALBUMS[nearestIndex] ?? GALLERY_ALBUMS[0] ?? null;
-  const stationNumber = String(nearestIndex + 1).padStart(2, "0");
-  const stationTotal = String(GALLERY_ALBUMS.length).padStart(2, "0");
-
   return (
     <div
       ref={stageRef}
@@ -572,6 +537,8 @@ export function GalleryWall() {
       onPointerUp={finishStageDrag}
       onPointerCancel={finishStageDrag}
     >
+      <h1 className="visually-hidden">Photo Galleries</h1>
+
       <div className="sky-world-origin">
         {GALLERY_ALBUMS.map((album, idx) => {
           const coord = getAlbumCoordinate(album.id, idx);
@@ -641,12 +608,6 @@ export function GalleryWall() {
               </button>
 
               <figcaption className="sky-photo-caption sky-album-caption">
-                <span className="sky-photo-meta-row">
-                  <span className="gallery-slot">{album.indexLabel}</span>
-                  <span className="sky-photo-coord">
-                    {album.photos.length} frames
-                  </span>
-                </span>
                 <span className="gallery-title">{album.title}</span>
                 <span className="gallery-meta">{album.subtitle}</span>
               </figcaption>
@@ -655,101 +616,46 @@ export function GalleryWall() {
         })}
       </div>
 
-      {/* Minimal airy top-left header with no category filter */}
-      <div className="wander-hud wander-hud-top wander-hud-minimal">
-        <p className="eyebrow">Photo Galleries / Endless Sky</p>
-        <h1 className="wander-title">Drift through the albums</h1>
-        <p className="wander-hint">
-          Drag, scroll, or use arrow keys endlessly across the clouds. Select any album stack to browse every photograph.
-        </p>
-      </div>
-
-      {/* Wrapped infinite torus radar */}
-      <div className="wander-hud wander-radar">
-        <div className="radar-map" aria-label="Infinite sky album radar">
-          {GALLERY_ALBUMS.map((album, idx) => {
-            const coord = getAlbumCoordinate(album.id, idx);
-            const active = idx === nearestIndex;
+      {/* Bottom-middle horizontal-scroll album filter (top-left HUD and radar map removed) */}
+      <div className="bottom-filter-shell">
+        <div
+          className="bottom-filter-bar"
+          role="group"
+          aria-label="Filter gallery albums"
+        >
+          <button
+            type="button"
+            className={
+              selectedFilterId === "all"
+                ? "bottom-filter-pill is-active"
+                : "bottom-filter-pill"
+            }
+            aria-pressed={selectedFilterId === "all"}
+            onClick={() => handleSelectFilter("all")}
+          >
+            <span>All Albums</span>
+            <span className="bottom-filter-count">({GALLERY_ALBUMS.length})</span>
+          </button>
+          {GALLERY_ALBUMS.map((album) => {
+            const active = selectedFilterId === album.id;
             return (
               <button
                 key={album.id}
                 type="button"
                 className={
-                  active
-                    ? "radar-waypoint radar-waypoint-active"
-                    : "radar-waypoint"
+                  active ? "bottom-filter-pill is-active" : "bottom-filter-pill"
                 }
-                aria-label={`Glide to ${album.title} album`}
-                aria-current={active ? "location" : undefined}
-                style={{
-                  left: `${radarPercentX(coord.x).toFixed(2)}%`,
-                  top: `${radarPercentY(coord.y).toFixed(2)}%`,
-                }}
-                onClick={() => flyToAlbum(idx)}
+                aria-pressed={active}
+                onClick={() => handleSelectFilter(album.id)}
               >
-                <span className="radar-waypoint-dot" aria-hidden="true" />
+                <span>{album.title}</span>
+                <span className="bottom-filter-count">
+                  ({album.photos.length})
+                </span>
               </button>
             );
           })}
-          <span
-            ref={radarDotRef}
-            className="radar-camera"
-            aria-hidden="true"
-            style={{
-              left: `${radarPercentX(0).toFixed(2)}%`,
-              top: `${radarPercentY(0).toFixed(2)}%`,
-            }}
-          />
         </div>
-        <div className="radar-footer">
-          <div className="radar-readout">
-            <span className="radar-coord">{coordLabel}</span>
-            <span className="radar-slot">
-              {nearestAlbum ? nearestAlbum.title : "Infinite sky"}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="btn-inline"
-            onClick={() => flyToAlbum(0)}
-          >
-            Center sky
-          </button>
-        </div>
-      </div>
-
-      {/* Bottom album switcher dock */}
-      <div className="wander-hud wander-dock">
-        <button
-          type="button"
-          className="btn-inline"
-          onClick={() => traverseRelative(-1)}
-        >
-          Previous
-        </button>
-        <div className="wander-station">
-          <span className="wander-station-count">
-            {stationNumber} / {stationTotal}
-          </span>
-          <span className="wander-station-title">
-            {nearestAlbum ? nearestAlbum.title : "Album"}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="btn-inline"
-          onClick={() => traverseRelative(1)}
-        >
-          Next
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary wander-inspect-btn"
-          disabled={!nearestAlbum}
-          onClick={() => openAlbum(nearestIndex)}
-        >
-          Open album
-        </button>
       </div>
 
       {/* Scrollable full-album sheet dialog */}
@@ -764,9 +670,6 @@ export function GalleryWall() {
             <header className="album-dialog-header">
               <div className="album-dialog-header-inner">
                 <div>
-                  <p className="lightbox-kicker">
-                    {activeAlbum.indexLabel} · {activeAlbum.photos.length} Photographs
-                  </p>
                   <h2 id="album-dialog-title" className="album-dialog-title">
                     {activeAlbum.title}
                   </h2>
@@ -774,25 +677,24 @@ export function GalleryWall() {
                 <div className="album-dialog-actions">
                   <button
                     type="button"
-                    className="btn-inline"
-                    onClick={() => showRelativeAlbum(-1)}
-                  >
-                    Previous album
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-inline"
-                    onClick={() => showRelativeAlbum(1)}
-                  >
-                    Next album
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-inline"
+                    className="story-close-btn"
+                    aria-label="Close album"
                     autoFocus
                     onClick={closeAlbum}
                   >
-                    Close
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 18 18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      aria-hidden="true"
+                    >
+                      <line x1="4" y1="4" x2="14" y2="14" />
+                      <line x1="14" y1="4" x2="4" y2="14" />
+                    </svg>
                   </button>
                 </div>
               </div>
@@ -832,32 +734,21 @@ export function GalleryWall() {
               </ol>
 
               <footer className="album-dialog-footer">
-                <span>
-                  Album {(activeAlbumIdx ?? 0) + 1} of {GALLERY_ALBUMS.length}
-                </span>
-                <div className="album-dialog-actions">
-                  <button
-                    type="button"
-                    className="btn-inline"
-                    onClick={() => showRelativeAlbum(-1)}
-                  >
-                    Previous album
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-inline"
-                    onClick={() => showRelativeAlbum(1)}
-                  >
-                    Next album
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-inline"
-                    onClick={closeAlbum}
-                  >
-                    Back to clouds
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="story-next-card"
+                  onClick={() => showRelativeAlbum(1)}
+                >
+                  <span className="story-next-label">Explore next album</span>
+                  <span className="story-next-title-row">
+                    <span className="story-next-title">
+                      {GALLERY_ALBUMS[((activeAlbumIdx ?? 0) + 1) % GALLERY_ALBUMS.length]?.title}
+                    </span>
+                    <span className="story-next-arrow" aria-hidden="true">
+                      &#8599;
+                    </span>
+                  </span>
+                </button>
               </footer>
             </div>
           </div>

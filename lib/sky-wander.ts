@@ -203,10 +203,10 @@ export interface SpaceStarCoordinate {
 }
 
 export const SPACE_WORLD_BOUNDS = {
-  minX: -980,
-  maxX: 980,
-  minY: -600,
-  maxY: 600,
+  minX: -540,
+  maxX: 560,
+  minY: -330,
+  maxY: 300,
 } as const;
 
 export const SPACE_PROJECT_COORDS: Record<string, SpaceStarCoordinate> = {
@@ -223,6 +223,63 @@ export function clampSpaceCamera(x: number, y: number): { x: number; y: number }
     x: Math.max(SPACE_WORLD_BOUNDS.minX, Math.min(SPACE_WORLD_BOUNDS.maxX, x)),
     y: Math.max(SPACE_WORLD_BOUNDS.minY, Math.min(SPACE_WORLD_BOUNDS.maxY, y)),
   };
+}
+
+/**
+ * Clamps the deep-space camera to the active project constellation so
+ * scrolling or dragging always leaves at least one project exposed in view.
+ */
+export function clampSpaceCameraToProjects(
+  x: number,
+  y: number,
+  projects: readonly { id: string }[],
+  viewportW = 1280,
+  viewportH = 800,
+): { x: number; y: number } {
+  if (projects.length === 0) {
+    return clampSpaceCamera(x, y);
+  }
+  const coords = projects.map((p, idx) => getProjectStarCoordinate(p.id, idx));
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const c of coords) {
+    if (c.x < minX) minX = c.x;
+    if (c.x > maxX) maxX = c.x;
+    if (c.y < minY) minY = c.y;
+    if (c.y > maxY) maxY = c.y;
+  }
+
+  // Allow slight breathing margin around the outermost project while ensuring it stays well inside the screen.
+  const marginX = Math.max(80, Math.min(200, viewportW * 0.16));
+  const marginY = Math.max(60, Math.min(140, viewportH * 0.15));
+  let cx = Math.max(minX - marginX, Math.min(maxX + marginX, x));
+  let cy = Math.max(minY - marginY, Math.min(maxY + marginY, y));
+
+  // Verify the nearest project remains clearly visible inside the viewport.
+  let bestCoord = coords[0];
+  let bestDistSq = Number.POSITIVE_INFINITY;
+  for (const c of coords) {
+    const dx = c.x - cx;
+    const dy = c.y - cy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestCoord = c;
+    }
+  }
+  const maxOffsetX = Math.max(120, viewportW * 0.34);
+  const maxOffsetY = Math.max(90, viewportH * 0.3);
+  const dx = cx - bestCoord.x;
+  const dy = cy - bestCoord.y;
+  if (Math.abs(dx) > maxOffsetX) {
+    cx = bestCoord.x + Math.sign(dx) * maxOffsetX;
+  }
+  if (Math.abs(dy) > maxOffsetY) {
+    cy = bestCoord.y + Math.sign(dy) * maxOffsetY;
+  }
+  return { x: cx, y: cy };
 }
 
 export function getProjectStarCoordinate(

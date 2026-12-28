@@ -8,62 +8,11 @@ import {
   type ProjectShowcaseFrame,
 } from "@/lib/portfolio-data";
 import {
-  SPACE_WORLD_BOUNDS,
-  clampSpaceCamera,
+  clampSpaceCameraToProjects,
   findNearestProjectIndex,
   getProjectStarCoordinate,
 } from "@/lib/sky-wander";
 import { useSky } from "./SkyContext";
-
-let cachedDisplayTransitionSupport: boolean | undefined;
-
-function canTransitionDisplay(): boolean {
-  if (cachedDisplayTransitionSupport !== undefined) {
-    return cachedDisplayTransitionSupport;
-  }
-  if (
-    typeof window === "undefined" ||
-    !window.CSS?.supports?.("transition-behavior", "allow-discrete") ||
-    !document.body
-  ) {
-    return false;
-  }
-  const probe = document.createElement("div");
-  probe.style.cssText =
-    "transition: display 1s allow-discrete !important; display: block;";
-  document.body.appendChild(probe);
-  getComputedStyle(probe).display;
-  probe.style.display = "none";
-  cachedDisplayTransitionSupport = getComputedStyle(probe).display === "block";
-  probe.remove();
-  return cachedDisplayTransitionSupport;
-}
-
-function supportsTopLayerExit(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    Boolean(window.CSS?.supports?.("overlay", "auto")) &&
-    canTransitionDisplay()
-  );
-}
-
-async function closeTopLayer(dialog: HTMLDialogElement) {
-  if (!supportsTopLayerExit()) {
-    dialog.setAttribute("data-closing", "");
-    const animations = dialog.getAnimations({ subtree: true });
-    if (animations.length > 0) {
-      await Promise.race([
-        Promise.allSettled(animations.map((a) => a.finished)),
-        new Promise((resolve) => setTimeout(resolve, 600)),
-      ]);
-    }
-    if (!dialog.hasAttribute("data-closing")) {
-      return;
-    }
-    dialog.removeAttribute("data-closing");
-  }
-  dialog.close();
-}
 
 function ShowcasePlateSvg({
   kind,
@@ -205,21 +154,21 @@ function ShowcasePlateSvg({
 
   if (kind === "rules") {
     return (
-      <svg viewBox="0 0 480 440" fill="none" aria-hidden="true">
-        <rect width="480" height="440" fill="#07102a" />
-        <rect x="38" y="54" width="404" height="36" fill="#132552" stroke="#fff1c9" strokeOpacity="0.45" />
-        <text x="58" y="76" fill="#fff1c9" fontSize="11" fontFamily="monospace">TRIGGER</text>
-        <text x="190" y="76" fill="#fff1c9" fontSize="11" fontFamily="monospace">RULE CONTRACT</text>
-        <text x="356" y="76" fill="#fff1c9" fontSize="11" fontFamily="monospace">STATE</text>
-        {[128, 192, 256, 320].map((y, idx) => (
+      <svg viewBox="0 0 600 390" fill="none" aria-hidden="true">
+        <rect width="600" height="390" fill="#07102a" />
+        <rect x="44" y="54" width="512" height="38" fill="#132552" stroke="#fff1c9" strokeOpacity="0.45" />
+        <text x="66" y="78" fill="#fff1c9" fontSize="11" fontFamily="monospace">TRIGGER</text>
+        <text x="226" y="78" fill="#fff1c9" fontSize="11" fontFamily="monospace">RULE CONTRACT</text>
+        <text x="448" y="78" fill="#fff1c9" fontSize="11" fontFamily="monospace">STATE</text>
+        {[128, 190, 252, 314].map((y, idx) => (
           <g key={y}>
-            <line x1="38" y1={y + 30} x2="442" y2={y + 30} stroke="#9ec5ff" strokeOpacity="0.18" />
-            <rect x="52" y={y - 8} width="98" height="16" fill="#8ad8ff" fillOpacity={0.22 + idx * 0.08} />
-            <rect x="184" y={y - 8} width="142" height="16" fill="#9ec5ff" fillOpacity="0.2" />
+            <line x1="44" y1={y + 28} x2="556" y2={y + 28} stroke="#9ec5ff" strokeOpacity="0.18" />
+            <rect x="64" y={y - 8} width="120" height="16" fill="#8ad8ff" fillOpacity={0.22 + idx * 0.08} />
+            <rect x="224" y={y - 8} width="180" height="16" fill="#9ec5ff" fillOpacity="0.2" />
             <rect
-              x="354"
+              x="448"
               y={y - 10}
-              width="66"
+              width="78"
               height="20"
               fill={idx === 2 ? "#3b1d41" : "#0e3542"}
               stroke={idx === 2 ? "#f39ec4" : "#62d9b2"}
@@ -285,24 +234,24 @@ function ShowcasePlateSvg({
 
   if (kind === "handoff") {
     return (
-      <svg viewBox="0 0 480 440" fill="none" aria-hidden="true">
-        <rect width="480" height="440" fill="#07102a" />
-        <circle cx="240" cy="212" r="138" stroke="#8ad8ff" strokeOpacity="0.22" strokeDasharray="4 6" />
-        <circle cx="240" cy="212" r="78" stroke="#fff1c9" strokeOpacity="0.34" />
-        <line x1="240" y1="212" x2="122" y2="126" stroke="#8ad8ff" strokeOpacity="0.65" strokeWidth="1.5" />
-        <line x1="240" y1="212" x2="362" y2="132" stroke="#c39eff" strokeOpacity="0.65" strokeWidth="1.5" />
-        <line x1="240" y1="212" x2="128" y2="306" stroke="#62d9b2" strokeOpacity="0.65" strokeWidth="1.5" />
-        <line x1="240" y1="212" x2="352" y2="302" stroke="#fff1c9" strokeOpacity="0.65" strokeWidth="1.5" />
-        <circle cx="240" cy="212" r="34" fill="#fff1c9" />
-        <text x="215" y="216" fill="#071434" fontSize="9.5" fontWeight="700" fontFamily="monospace">ANALYST</text>
-        <circle cx="122" cy="126" r="10" fill="#8ad8ff" />
-        <circle cx="362" cy="132" r="10" fill="#c39eff" />
-        <circle cx="128" cy="306" r="10" fill="#62d9b2" />
-        <circle cx="352" cy="302" r="10" fill="#fff1c9" />
-        <text x="84" y="106" fill="#dff4ff" fontSize="10" fontFamily="monospace">BUSINESS</text>
-        <text x="330" y="112" fill="#ebd9ff" fontSize="10" fontFamily="monospace">PRODUCT</text>
-        <text x="96" y="336" fill="#d9fff0" fontSize="10" fontFamily="monospace">QUALITY</text>
-        <text x="308" y="332" fill="#fff1c9" fontSize="10" fontFamily="monospace">ENGINEERING</text>
+      <svg viewBox="0 0 600 390" fill="none" aria-hidden="true">
+        <rect width="600" height="390" fill="#07102a" />
+        <circle cx="300" cy="195" r="132" stroke="#8ad8ff" strokeOpacity="0.22" strokeDasharray="4 6" />
+        <circle cx="300" cy="195" r="74" stroke="#fff1c9" strokeOpacity="0.34" />
+        <line x1="300" y1="195" x2="176" y2="114" stroke="#8ad8ff" strokeOpacity="0.65" strokeWidth="1.5" />
+        <line x1="300" y1="195" x2="424" y2="118" stroke="#c39eff" strokeOpacity="0.65" strokeWidth="1.5" />
+        <line x1="300" y1="195" x2="182" y2="286" stroke="#62d9b2" strokeOpacity="0.65" strokeWidth="1.5" />
+        <line x1="300" y1="195" x2="414" y2="282" stroke="#fff1c9" strokeOpacity="0.65" strokeWidth="1.5" />
+        <circle cx="300" cy="195" r="34" fill="#fff1c9" />
+        <text x="275" y="199" fill="#071434" fontSize="9.5" fontWeight="700" fontFamily="monospace">ANALYST</text>
+        <circle cx="176" cy="114" r="10" fill="#8ad8ff" />
+        <circle cx="424" cy="118" r="10" fill="#c39eff" />
+        <circle cx="182" cy="286" r="10" fill="#62d9b2" />
+        <circle cx="414" cy="282" r="10" fill="#fff1c9" />
+        <text x="136" y="94" fill="#dff4ff" fontSize="10" fontFamily="monospace">BUSINESS</text>
+        <text x="394" y="98" fill="#ebd9ff" fontSize="10" fontFamily="monospace">PRODUCT</text>
+        <text x="148" y="316" fill="#d9fff0" fontSize="10" fontFamily="monospace">QUALITY</text>
+        <text x="372" y="312" fill="#fff1c9" fontSize="10" fontFamily="monospace">ENGINEERING</text>
       </svg>
     );
   }
@@ -330,10 +279,11 @@ export function ProjectsBrowser() {
   const [dragging, setDragging] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const constellationRef = useRef<SVGGElement>(null);
-  const radarViewportRef = useRef<HTMLDivElement>(null);
 
   const camRef = useRef({
     x: 0,
@@ -375,6 +325,7 @@ export function ProjectsBrowser() {
         : PROJECT_SLOTS.filter((p) => p.category === activeCategory),
     [activeCategory],
   );
+  const matchingProjectsRef = useRef(matchingProjects);
 
   useEffect(() => {
     staticModeRef.current = staticMode;
@@ -386,13 +337,24 @@ export function ProjectsBrowser() {
 
   useEffect(() => {
     activeCategoryRef.current = activeCategory;
-  }, [activeCategory]);
+    matchingProjectsRef.current = matchingProjects;
+  }, [activeCategory, matchingProjects]);
+
+  const clampCameraSafe = useCallback((x: number, y: number) => {
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    return clampSpaceCameraToProjects(x, y, matchingProjectsRef.current, vw, vh);
+  }, []);
 
   const activeIndex = activeId
     ? PROJECT_SLOTS.findIndex((item) => item.id === activeId)
     : -1;
   const activeProject =
     activeIndex >= 0 ? PROJECT_SLOTS[activeIndex] ?? null : null;
+  const nextProject =
+    activeIndex >= 0
+      ? PROJECT_SLOTS[(activeIndex + 1) % PROJECT_SLOTS.length] ?? null
+      : null;
 
   const syncDomPositions = useCallback(() => {
     const cam = camRef.current;
@@ -419,15 +381,6 @@ export function ProjectsBrowser() {
       el.style.opacity = String((matchesScope ? baseOpacity : 0.24).toFixed(3));
     }
 
-    if (radarViewportRef.current) {
-      const spanX = SPACE_WORLD_BOUNDS.maxX - SPACE_WORLD_BOUNDS.minX;
-      const spanY = SPACE_WORLD_BOUNDS.maxY - SPACE_WORLD_BOUNDS.minY;
-      const px = ((cam.x - SPACE_WORLD_BOUNDS.minX) / spanX) * 100;
-      const py = ((cam.y - SPACE_WORLD_BOUNDS.minY) / spanY) * 100;
-      radarViewportRef.current.style.left = `${px.toFixed(1)}%`;
-      radarViewportRef.current.style.top = `${py.toFixed(1)}%`;
-    }
-
     const bridge = wanderStateRef.current;
     bridge.active = true;
     bridge.mode = "space";
@@ -442,7 +395,7 @@ export function ProjectsBrowser() {
         ((index % PROJECT_SLOTS.length) + PROJECT_SLOTS.length) %
         PROJECT_SLOTS.length;
       const coord = starCoords[safeIdx];
-      const clamped = clampSpaceCamera(coord.x, coord.y);
+      const clamped = clampCameraSafe(coord.x, coord.y);
       const cam = camRef.current;
       cam.velX = 0;
       cam.velY = 0;
@@ -456,26 +409,32 @@ export function ProjectsBrowser() {
       }
       setNearestIndex(safeIdx);
     },
-    [starCoords, syncDomPositions, wanderStateRef],
+    [clampCameraSafe, starCoords, syncDomPositions, wanderStateRef],
   );
 
   const recenterSpace = useCallback(() => {
+    const clamped = clampCameraSafe(0, 0);
     const cam = camRef.current;
     cam.velX = 0;
     cam.velY = 0;
-    cam.targetX = 0;
-    cam.targetY = 0;
+    cam.targetX = clamped.x;
+    cam.targetY = clamped.y;
     if (staticModeRef.current) {
-      cam.x = 0;
-      cam.y = 0;
+      cam.x = clamped.x;
+      cam.y = clamped.y;
       syncDomPositions();
       wanderStateRef.current.onManualMove?.();
     }
-  }, [syncDomPositions, wanderStateRef]);
+  }, [clampCameraSafe, syncDomPositions, wanderStateRef]);
 
   const handleSelectCategory = useCallback(
     (category: ProjectCategory) => {
       activeCategoryRef.current = category;
+      const nextMatches =
+        category === "All"
+          ? PROJECT_SLOTS
+          : PROJECT_SLOTS.filter((p) => p.category === category);
+      matchingProjectsRef.current = nextMatches;
       setActiveCategory(category);
       if (category === "All") {
         recenterSpace();
@@ -491,51 +450,52 @@ export function ProjectsBrowser() {
   );
 
   const resetOverlayScroll = useCallback(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    dialog.scrollTop = 0;
-    dialog.style.setProperty("--overlay-scroll", "0");
-    dialog.dataset.scrollContrast = "0.00";
+    const el = overlayRef.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    el.style.setProperty("--overlay-scroll", "0");
+    el.dataset.scrollContrast = "0.00";
   }, []);
 
   const openBrief = useCallback(
     (id: string) => {
+      if (document.activeElement instanceof HTMLElement) {
+        lastTriggerRef.current = document.activeElement;
+      }
       const idx = PROJECT_SLOTS.findIndex((p) => p.id === id);
       if (idx >= 0) {
         glideToProject(idx);
       }
       setActiveId(id);
-      const dialog = dialogRef.current;
-      if (dialog && !dialog.open) {
-        dialog.removeAttribute("data-closing");
-        dialog.showModal();
-      }
-      resetOverlayScroll();
+      requestAnimationFrame(() => {
+        resetOverlayScroll();
+        closeBtnRef.current?.focus({ preventScroll: true });
+      });
     },
     [glideToProject, resetOverlayScroll],
   );
 
   const closeBrief = useCallback(() => {
-    const dialog = dialogRef.current;
-    if (dialog && dialog.open) {
-      void closeTopLayer(dialog);
-    }
+    setActiveId(null);
+    requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus({ preventScroll: true });
+    });
   }, []);
 
-  const showRelative = useCallback(
-    (delta: number) => {
-      if (PROJECT_SLOTS.length <= 1 || activeIndex < 0) return;
-      const next =
-        (activeIndex + delta + PROJECT_SLOTS.length) % PROJECT_SLOTS.length;
-      glideToProject(next);
-      setActiveId(PROJECT_SLOTS[next].id);
+  const openNextProject = useCallback(() => {
+    if (!nextProject) return;
+    const nextIdx = PROJECT_SLOTS.findIndex((p) => p.id === nextProject.id);
+    if (nextIdx >= 0) {
+      glideToProject(nextIdx);
+    }
+    setActiveId(nextProject.id);
+    requestAnimationFrame(() => {
       resetOverlayScroll();
-    },
-    [activeIndex, glideToProject, resetOverlayScroll],
-  );
+    });
+  }, [glideToProject, nextProject, resetOverlayScroll]);
 
   const handleOverlayScroll = useCallback(
-    (event: React.UIEvent<HTMLDialogElement>) => {
+    (event: React.UIEvent<HTMLDivElement>) => {
       const el = event.currentTarget;
       const maxScroll = Math.max(el.scrollHeight - el.clientHeight, 1);
       const ratio = Math.max(0, Math.min(1, el.scrollTop / maxScroll));
@@ -544,6 +504,23 @@ export function ProjectsBrowser() {
     },
     [],
   );
+
+  // Close overlay on Escape key or when header navigation is clicked.
+  useEffect(() => {
+    const onCloseEvent = () => setActiveId(null);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && activeIdRef.current) {
+        event.preventDefault();
+        closeBrief();
+      }
+    };
+    window.addEventListener("close-project-detail", onCloseEvent);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("close-project-detail", onCloseEvent);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [closeBrief]);
 
   // Activate deep-space wander bridge while mounted on /projects.
   useEffect(() => {
@@ -558,7 +535,16 @@ export function ProjectsBrowser() {
     syncDomPositions();
     bridge.onManualMove?.();
 
+    const onResize = () => {
+      const cam = camRef.current;
+      const cl = clampCameraSafe(cam.targetX, cam.targetY);
+      cam.targetX = cl.x;
+      cam.targetY = cl.y;
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+
     return () => {
+      window.removeEventListener("resize", onResize);
       bridge.active = false;
       bridge.mode = "none";
       bridge.camX = 0;
@@ -566,7 +552,7 @@ export function ProjectsBrowser() {
       bridge.cloudDensity = 0;
       bridge.onManualMove?.();
     };
-  }, [setAtmosphere, setCue, syncDomPositions, wanderStateRef]);
+  }, [clampCameraSafe, setAtmosphere, setCue, syncDomPositions, wanderStateRef]);
 
   // Smooth space-drift animation loop (pauses cleanly when staticMode is active).
   useEffect(() => {
@@ -589,7 +575,7 @@ export function ProjectsBrowser() {
         if (keys.has("ArrowUp") || keys.has("w") || keys.has("W")) kdy -= speed;
         if (keys.has("ArrowDown") || keys.has("s") || keys.has("S")) kdy += speed;
         if (kdx !== 0 || kdy !== 0) {
-          const clamped = clampSpaceCamera(cam.targetX + kdx, cam.targetY + kdy);
+          const clamped = clampCameraSafe(cam.targetX + kdx, cam.targetY + kdy);
           cam.targetX = clamped.x;
           cam.targetY = clamped.y;
           cam.velX = 0;
@@ -598,7 +584,7 @@ export function ProjectsBrowser() {
       }
 
       if (!dragRef.current.active && (Math.abs(cam.velX) > 0.5 || Math.abs(cam.velY) > 0.5)) {
-        const clamped = clampSpaceCamera(
+        const clamped = clampCameraSafe(
           cam.targetX + cam.velX * dt,
           cam.targetY + cam.velY * dt,
         );
@@ -633,9 +619,9 @@ export function ProjectsBrowser() {
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [syncDomPositions]);
+  }, [clampCameraSafe, syncDomPositions]);
 
-  // Wheel panning on the space map (when dialog is closed).
+  // Wheel panning on the space map (when overlay is closed).
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -644,7 +630,7 @@ export function ProjectsBrowser() {
       if (activeIdRef.current) return;
       event.preventDefault();
       const cam = camRef.current;
-      const clamped = clampSpaceCamera(
+      const clamped = clampCameraSafe(
         cam.targetX + event.deltaX * 0.85,
         cam.targetY + event.deltaY * 0.85,
       );
@@ -662,7 +648,7 @@ export function ProjectsBrowser() {
 
     stage.addEventListener("wheel", onWheel, { passive: false });
     return () => stage.removeEventListener("wheel", onWheel);
-  }, [syncDomPositions, wanderStateRef]);
+  }, [clampCameraSafe, syncDomPositions, wanderStateRef]);
 
   // Keyboard panning (Arrow / WASD).
   useEffect(() => {
@@ -687,35 +673,11 @@ export function ProjectsBrowser() {
     };
   }, []);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const onClose = () => {
-      setActiveId(null);
-      dialog.returnValue = "";
-      dialog.style.setProperty("--overlay-scroll", "0");
-      dialog.dataset.scrollContrast = "0.00";
-    };
-
-    const onCancel = (event: Event) => {
-      event.preventDefault();
-      void closeTopLayer(dialog);
-    };
-
-    dialog.addEventListener("close", onClose);
-    dialog.addEventListener("cancel", onCancel);
-    return () => {
-      dialog.removeEventListener("close", onClose);
-      dialog.removeEventListener("cancel", onCancel);
-    };
-  }, []);
-
-  // Capture pointer ONLY once drag exceeds 6px so normal clicks reach child project buttons reliably.
+  // Capture pointer ONLY once drag exceeds 6px so normal clicks reach project cards reliably.
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || activeIdRef.current) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest(".space-hud, .space-dock, .space-radar")) return;
+    if (target?.closest(".bottom-filter-shell, .project-story-overlay")) return;
     dragRef.current = {
       active: true,
       moved: false,
@@ -755,7 +717,7 @@ export function ProjectsBrowser() {
     drag.lastTs = now;
 
     const cam = camRef.current;
-    const clamped = clampSpaceCamera(cam.targetX - dx, cam.targetY - dy);
+    const clamped = clampCameraSafe(cam.targetX - dx, cam.targetY - dy);
     cam.targetX = clamped.x;
     cam.targetY = clamped.y;
     if (!staticModeRef.current) {
@@ -797,8 +759,6 @@ export function ProjectsBrowser() {
     );
   }, [starCoords]);
 
-  const nearestProject = PROJECT_SLOTS[nearestIndex] ?? PROJECT_SLOTS[0];
-
   return (
     <section
       ref={stageRef}
@@ -811,46 +771,7 @@ export function ProjectsBrowser() {
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
     >
-      <div className="space-hud space-hud-top">
-        <div className="space-hud-title">
-          <p className="eyebrow">All Projects · {PROJECT_SLOTS.length} Case Studies</p>
-          <h1>Explore projects</h1>
-          <p className="space-hud-hint">
-            Drag or scroll through deep space. Choose a focus area below or select any project to read its full case study.
-          </p>
-        </div>
-
-        <div
-          className="space-scope-bar"
-          role="group"
-          aria-label="Filter projects by focus area"
-        >
-          {PROJECT_CATEGORIES.map((category) => {
-            const count =
-              category === "All"
-                ? PROJECT_SLOTS.length
-                : PROJECT_SLOTS.filter((p) => p.category === category).length;
-            const label = category === "All" ? "All Projects" : category;
-            const active = activeCategory === category;
-            return (
-              <button
-                key={category}
-                type="button"
-                className={
-                  active
-                    ? "space-scope-btn space-scope-btn-active"
-                    : "space-scope-btn"
-                }
-                aria-pressed={active}
-                onClick={() => handleSelectCategory(category)}
-              >
-                <span>{label}</span>
-                <span className="space-scope-count">({count})</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <h1 className="visually-hidden">All Projects</h1>
 
       {/* Organic non-cyclic constellation sightlines connecting projects */}
       <svg className="space-constellation-svg" aria-hidden="true">
@@ -930,285 +851,213 @@ export function ProjectsBrowser() {
         })}
       </div>
 
-      {/* Bottom project jump dock + mini map radar */}
-      <div className="space-hud space-hud-bottom">
-        <div className="space-dock" role="navigation" aria-label="Jump to project">
-          {matchingProjects.map((project) => {
-            const fullIdx = PROJECT_SLOTS.findIndex((p) => p.id === project.id);
-            const active = nearestIndex === fullIdx;
-            return (
-              <button
-                key={project.id}
-                type="button"
-                className={
-                  active
-                    ? "space-dock-btn space-dock-btn-active"
-                    : "space-dock-btn"
-                }
-                onClick={() => {
-                  if (active) {
-                    openBrief(project.id);
-                  } else {
-                    glideToProject(fullIdx);
-                  }
-                }}
-                onDoubleClick={() => openBrief(project.id)}
-              >
-                <span
-                  className={`space-dock-dot space-star-tone-${project.starTone}`}
-                  aria-hidden="true"
-                />
-                <span>{project.shortTitle}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className="space-dock-btn space-dock-reset"
-            onClick={recenterSpace}
+      {/* Bottom-middle horizontal-scroll category filter */}
+      {!activeProject ? (
+        <div className="bottom-filter-shell">
+          <div
+            className="bottom-filter-bar"
+            role="group"
+            aria-label="Filter projects by focus area"
           >
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              aria-hidden="true"
-            >
-              <circle cx="8" cy="8" r="5" />
-              <line x1="8" y1="1.5" x2="8" y2="4" />
-              <line x1="8" y1="12" x2="8" y2="14.5" />
-              <line x1="1.5" y1="8" x2="4" y2="8" />
-              <line x1="12" y1="8" x2="14.5" y2="8" />
-            </svg>
-            <span>Center map</span>
-          </button>
-        </div>
-
-        <div className="space-radar" aria-hidden="true">
-          <div className="space-radar-grid">
-            {PROJECT_SLOTS.map((project, idx) => {
-              const coord = starCoords[idx];
-              const spanX = SPACE_WORLD_BOUNDS.maxX - SPACE_WORLD_BOUNDS.minX;
-              const spanY = SPACE_WORLD_BOUNDS.maxY - SPACE_WORLD_BOUNDS.minY;
-              const left = ((coord.x - SPACE_WORLD_BOUNDS.minX) / spanX) * 100;
-              const top = ((coord.y - SPACE_WORLD_BOUNDS.minY) / spanY) * 100;
-              const matchesScope =
-                activeCategory === "All" || project.category === activeCategory;
+            {PROJECT_CATEGORIES.map((category) => {
+              const count =
+                category === "All"
+                  ? PROJECT_SLOTS.length
+                  : PROJECT_SLOTS.filter((p) => p.category === category).length;
+              const label = category === "All" ? "All Projects" : category;
+              const active = activeCategory === category;
               return (
-                <span
-                  key={project.id}
-                  className={`space-radar-star space-star-tone-${project.starTone}${nearestIndex === idx ? " is-active" : ""}${matchesScope ? "" : " is-dimmed"}`}
-                  style={{ left: `${left.toFixed(1)}%`, top: `${top.toFixed(1)}%` }}
-                />
+                <button
+                  key={category}
+                  type="button"
+                  className={
+                    active
+                      ? "bottom-filter-pill is-active"
+                      : "bottom-filter-pill"
+                  }
+                  aria-pressed={active}
+                  onClick={() => handleSelectCategory(category)}
+                >
+                  <span>{label}</span>
+                  <span className="bottom-filter-count">({count})</span>
+                </button>
               );
             })}
-            <div ref={radarViewportRef} className="space-radar-viewport" />
           </div>
-          <span className="space-radar-readout">
-            {nearestProject.displayCode} · {nearestIndex + 1} of {PROJECT_SLOTS.length}
-          </span>
         </div>
-      </div>
+      ) : null}
 
-      {/* Soft transparent case-study overlay letting the deep-space dither shine through */}
-      <dialog
-        ref={dialogRef}
-        className="project-overlay-dialog"
-        aria-labelledby="project-dialog-title"
-        data-scroll-contrast="0.00"
-        onScroll={handleOverlayScroll}
-      >
-        {activeProject ? (
-          <div className="overlay-shell">
-            <header className="overlay-topbar">
-              <div className="overlay-topbar-inner">
-                <p className="overlay-crumb">
-                  {activeProject.displayCode} · {activeProject.category}
-                </p>
-                <div className="overlay-topbar-actions">
-                  <button
-                    type="button"
-                    className="overlay-action-btn"
-                    onClick={() => showRelative(-1)}
-                  >
-                    <span aria-hidden="true">&#8592;</span>
-                    <span>Previous project</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="overlay-action-btn"
-                    onClick={() => showRelative(1)}
-                  >
-                    <span>Next project</span>
-                    <span aria-hidden="true">&#8594;</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="overlay-action-btn overlay-action-close"
-                    onClick={closeBrief}
-                  >
-                    <span aria-hidden="true">&#215;</span>
-                    <span>Close</span>
-                  </button>
+      {/* Non-top-layer row-oriented story overlay keeping the sticky header navigation visible */}
+      {activeProject ? (
+        <div
+          ref={overlayRef}
+          className="project-story-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="project-dialog-title"
+          data-scroll-contrast="0.00"
+          onScroll={handleOverlayScroll}
+        >
+          <div className="story-close-dock">
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="story-close-btn"
+              aria-label="Close case study"
+              onClick={closeBrief}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <line x1="4" y1="4" x2="14" y2="14" />
+                <line x1="14" y1="4" x2="4" y2="14" />
+              </svg>
+            </button>
+          </div>
+
+          <article className="story-article">
+            {/* Row 1: Editorial header + clean metadata strip */}
+            <header className="story-header">
+              <p className="story-meta-line">
+                {activeProject.category} · {activeProject.timeframe}
+              </p>
+              <h2 id="project-dialog-title" className="story-title">
+                {activeProject.title}
+              </h2>
+              <p className="story-lead">{activeProject.summary}</p>
+
+              <dl className="story-facts-row">
+                <div>
+                  <dt>Role</dt>
+                  <dd>{activeProject.role}</dd>
                 </div>
-              </div>
-              <span className="overlay-scroll-meter" aria-hidden="true" />
+                <div>
+                  <dt>Discipline</dt>
+                  <dd>{activeProject.category}</dd>
+                </div>
+                <div>
+                  <dt>Status</dt>
+                  <dd>{activeProject.status}</dd>
+                </div>
+              </dl>
             </header>
 
-            <article className="overlay-article">
-              <section className="overlay-hero-grid" aria-label="Case study overview">
-                <div className="overlay-hero-meta">
-                  <p className="overlay-kicker">
-                    {activeProject.displayCode} · {activeProject.status}
-                  </p>
-                  <h2 id="project-dialog-title" className="overlay-title">
-                    {activeProject.title}
-                  </h2>
-                  <p className="overlay-lead">{activeProject.summary}</p>
+            {/* Row 2: Full-width calm hero visual */}
+            <figure className="story-hero-figure">
+              <div className="story-plate">
+                {activeProject.coverSrc ? (
+                  <img
+                    src={activeProject.coverSrc}
+                    alt={`${activeProject.title} overview`}
+                    className="story-plate-img"
+                  />
+                ) : (
+                  <ShowcasePlateSvg kind={activeProject.thumbKind} />
+                )}
+              </div>
+              <figcaption className="story-caption">
+                <span>{activeProject.displayCode} Overview</span>
+                <span>{activeProject.status}</span>
+              </figcaption>
+            </figure>
 
-                  <dl className="overlay-spec-table">
-                    <div>
-                      <dt>Role</dt>
-                      <dd>{activeProject.role}</dd>
+            {/* Row 3: Problem context */}
+            <section className="story-row" aria-labelledby="story-problem-h">
+              <h3 id="story-problem-h" className="story-row-heading">
+                The Problem
+              </h3>
+              <p className="story-prose">{activeProject.problemContext}</p>
+            </section>
+
+            {/* Row 4: Business analysis & product design solution */}
+            <section className="story-row" aria-labelledby="story-solution-h">
+              <h3 id="story-solution-h" className="story-row-heading">
+                Business Analysis and Solution Design
+              </h3>
+              <p className="story-prose">{activeProject.analysisApproach}</p>
+              <ul className="story-deliverables">
+                {activeProject.deliverables.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </section>
+
+            {/* Row 5: Calm row-oriented visual walkthrough (no staggered collage) */}
+            <section className="story-row" aria-labelledby="story-walkthrough-h">
+              <h3 id="story-walkthrough-h" className="story-row-heading">
+                Solution Walkthrough
+              </h3>
+              <div className="story-figures-stack">
+                {activeProject.showcaseFrames.map((frame) => (
+                  <figure
+                    key={`${activeProject.id}-${frame.fig}`}
+                    className="story-figure-row"
+                  >
+                    <div className="story-figure-copy">
+                      <h4 className="story-figure-title">{frame.title}</h4>
+                      <p className="story-figure-takeaway">{frame.quote}</p>
+                      <p className="story-figure-context">{frame.context}</p>
                     </div>
-                    <div>
-                      <dt>Discipline</dt>
-                      <dd>{activeProject.category}</dd>
+                    <div className="story-plate">
+                      {frame.src ? (
+                        <img
+                          src={frame.src}
+                          alt={`${activeProject.title}: ${frame.title}`}
+                          className="story-plate-img"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <ShowcasePlateSvg kind={frame.diagramKind} />
+                      )}
                     </div>
-                    <div>
-                      <dt>Timeline</dt>
-                      <dd>{activeProject.timeframe}</dd>
-                    </div>
-                  </dl>
-                </div>
+                    <figcaption className="story-caption">
+                      <span>{frame.fig}</span>
+                      <span>{frame.dimensions}</span>
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            </section>
 
-                <figure className="overlay-cover-figure">
-                  <div className="editorial-plate">
-                    {activeProject.coverSrc ? (
-                      <img
-                        src={activeProject.coverSrc}
-                        alt={`${activeProject.title} project banner`}
-                        className="editorial-plate-img"
-                      />
-                    ) : (
-                      <ShowcasePlateSvg kind={activeProject.thumbKind} />
-                    )}
-                  </div>
-                  <figcaption className="editorial-caption">
-                    <span>Figure 00 · Project Overview</span>
-                    <span>{activeProject.status}</span>
-                  </figcaption>
-                </figure>
-              </section>
+            {/* Row 6: Measurable outcome */}
+            <section className="story-row" aria-labelledby="story-outcome-h">
+              <h3 id="story-outcome-h" className="story-row-heading">
+                Outcome
+              </h3>
+              <p className="story-prose story-outcome-prose">
+                {activeProject.outcome}
+              </p>
+            </section>
 
-              <section className="overlay-brief-section" aria-label="Business analysis summary">
-                <div className="overlay-section-rule">
-                  <span>01 · Business Analysis Summary</span>
-                  <span>{activeProject.category}</span>
-                </div>
-                <div className="overlay-brief-grid overlay-brief-grid-3">
-                  <div>
-                    <h3>01 · Challenge</h3>
-                    <p>{activeProject.problemContext}</p>
-                  </div>
-                  <div>
-                    <h3>02 · Approach and Deliverables</h3>
-                    <p>{activeProject.analysisApproach}</p>
-                    <ul>
-                      {activeProject.deliverables.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div>
-                    <h3>03 · Outcome</h3>
-                    <p>{activeProject.outcome}</p>
-                  </div>
-                </div>
-              </section>
-
-              <section className="overlay-showcase-section" aria-label="Visual showcase">
-                <div className="overlay-section-rule">
-                  <span>
-                    02 · Visual Showcase · {activeProject.showcaseFrames.length} Figures
+            {/* Row 7: Suggestive Read Next card (no previous/next buttons) */}
+            {nextProject ? (
+              <footer className="story-read-next">
+                <button
+                  type="button"
+                  className="story-next-card"
+                  onClick={openNextProject}
+                >
+                  <span className="story-next-label">Read next</span>
+                  <span className="story-next-title-row">
+                    <span className="story-next-title">{nextProject.title}</span>
+                    <span className="story-next-arrow" aria-hidden="true">
+                      &#8599;
+                    </span>
                   </span>
-                  <span>Annotated plates</span>
-                </div>
-
-                <div className="editorial-showcase-grid">
-                  {activeProject.showcaseFrames.map((frame) => (
-                    <figure
-                      key={`${activeProject.id}-${frame.fig}`}
-                      className={`editorial-figure editorial-layout-${frame.layout}`}
-                    >
-                      <div className={`editorial-quote-box editorial-tone-${frame.boxTone}`}>
-                        <span className="editorial-quote-tag">
-                          {frame.fig} · {frame.title}
-                        </span>
-                        <blockquote>{frame.quote}</blockquote>
-                        <p>{frame.context}</p>
-                      </div>
-
-                      <div className="editorial-plate">
-                        {frame.src ? (
-                          <img
-                            src={frame.src}
-                            alt={`${activeProject.title}: ${frame.title}`}
-                            className="editorial-plate-img"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <ShowcasePlateSvg kind={frame.diagramKind} />
-                        )}
-                      </div>
-
-                      <figcaption className="editorial-caption">
-                        <span>
-                          {frame.fig} · {frame.title}
-                        </span>
-                        <span>{frame.dimensions}</span>
-                      </figcaption>
-                    </figure>
-                  ))}
-                </div>
-              </section>
-
-              <footer className="overlay-footer">
-                <span>
-                  {activeProject.displayCode} · {activeIndex + 1} of {PROJECT_SLOTS.length}
-                </span>
-                <div className="overlay-footer-nav">
-                  <button
-                    type="button"
-                    className="overlay-action-btn"
-                    onClick={() => showRelative(-1)}
-                  >
-                    <span aria-hidden="true">&#8592;</span>
-                    <span>Previous project</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="overlay-action-btn"
-                    onClick={() => showRelative(1)}
-                  >
-                    <span>Next project</span>
-                    <span aria-hidden="true">&#8594;</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="overlay-action-btn overlay-action-close"
-                    onClick={closeBrief}
-                  >
-                    Back to project map
-                  </button>
-                </div>
+                  <span className="story-next-meta">{nextProject.category}</span>
+                </button>
               </footer>
-            </article>
-          </div>
-        ) : null}
-      </dialog>
+            ) : null}
+          </article>
+        </div>
+      ) : null}
     </section>
   );
 }

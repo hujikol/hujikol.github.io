@@ -4,12 +4,15 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import {
+  IMAGINATION_CYCLE_DURATION_SEC,
   IMAGINATION_LETTER_COUNT,
+  IMAGINATION_RETRIGGER_MIN_SEC,
   buildDefaultLetterBounds,
   buildHeroWordmarkAtlas,
   clientToHeroLocalUv,
   computeHeroBoxRect,
   computeLetterHoverTargets,
+  evaluateImaginationLetterCycle,
   uvBoundsToClientRect,
   type UvBounds,
 } from "@/lib/hero-wordmark";
@@ -655,14 +658,14 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
 
     // Off-center warm sunlit horizon bloom emerging inside troposphere/footer and warming softly on meadow link hover.
     float footerReveal = clamp((sc - 0.36) / 0.64, 0.0, 1.0);
-    float horizonBankReveal = max(footerReveal * (1.0 - meadowSkyMix), horizonMode) * (1.0 - spaceMix);
+    float horizonBankReveal = max(footerReveal, horizonMode) * (1.0 - spaceMix);
     vec2 sunPos = mix(
       vec2(0.44 + sin(uTime * 0.06) * 0.03 + parallax.x * 0.35 - uWanderPan.x * 0.08, mix(-0.18, 0.06, horizonBankReveal)),
       vec2(0.74 + parallax.x * 0.18, 0.52),
       meadowSkyMix
     );
     vec2 sunDelta = (uv - sunPos) * vec2(uAspect * 0.58, 1.42);
-    float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 3.4, max(horizonBankReveal, meadowSkyMix * uSunBloom)));
+    float sunGlow = exp(-dot(sunDelta, sunDelta) * mix(5.5, 3.4, max(horizonBankReveal * (1.0 - meadowSkyMix * 0.55), meadowSkyMix * uSunBloom)));
     float meadowSunStrength = 0.10 + uSunBloom * 0.24;
     float sunMix = mix(mix(mix(0.24, 0.85, footerReveal) * entry, 0.72, horizonMode), meadowSunStrength, meadowSkyMix);
     sky = mix(sky, vec3(1.0, 0.95, 0.78), sunGlow * sunMix * (1.0 - spaceMix));
@@ -716,7 +719,8 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 cloudDeep = vec3(0.22, 0.39, 0.72);
 
     // Three world-anchored sculpted anime cloud layers panning continuously with uCamPages.
-    float cloudEntry = mix(smoothstep(0.12, 0.36, sc), 1.0, uCloudSea) * (1.0 - spaceMix) * (1.0 - meadowSkyMix);
+    // Retain a gentle faded veil behind the meadow hill when on land so sky depth stays layered.
+    float cloudEntry = mix(smoothstep(0.12, 0.36, sc), 1.0, uCloudSea) * (1.0 - spaceMix) * mix(1.0, 0.22, meadowSkyMix);
     if (cloudEntry > 0.005) {
       vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30 + uWanderPan.x * 0.28, uv.y - (uCamPages + uWanderPan.y) * 0.28);
       vec4 farLayer = anchoredCloudLayer(
@@ -773,13 +777,13 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       float cShape = smoothstep(0.42, 0.78, wispy * 0.75 + wispyFine * 0.35) * clamp(band1 + band2 * 0.82, 0.0, 1.0);
       float cMask = smoothstep(0.18, 0.62, cShape) * smoothstep(0.32, 0.48, uv.y + mPan);
       vec3 cCol = mix(vec3(0.60, 0.82, 0.99), vec3(0.95, 0.98, 1.0), smoothstep(0.35, 0.82, cShape));
-      color = mix(color, cCol, cMask * meadowSkyMix * 0.82);
+      color = mix(color, cCol, cMask * meadowSkyMix * 0.76);
     }
 
-    // Asymmetric dynamic sculpted anime cumulus horizon range rising into view and lifting smoothly off screen toward Earth ground.
+    // Asymmetric dynamic sculpted anime cumulus horizon range rising into view and resting gently behind the green hill with a soft fade-out.
     if (horizonBankReveal > 0.005) {
-      float groundLift = clamp((camPos - 1.00) / 0.62, 0.0, 1.0) * 0.98;
-      float riseOffset = (1.0 - horizonBankReveal) * 0.58 - groundLift;
+      float groundSettle = clamp((camPos - 1.00) / 0.62, 0.0, 1.0) * 0.14;
+      float riseOffset = (1.0 - horizonBankReveal) * 0.58 - groundSettle;
       vec2 footUv = vec2(uv.x + parallax.x * 0.6 + uWanderPan.x * 0.22 * horizonMode, uv.y + riseOffset + uWanderPan.y * 0.09 * horizonMode);
       float dBank = footerCumulusRange(footUv, uAspect, uTime);
       float dBankLit = footerCumulusRange(footUv + vec2((0.44 - footUv.x) * 0.055, 0.032), uAspect, uTime);
@@ -793,7 +797,9 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
         vec3(0.21, 0.38, 0.72)
       );
       vec3 valleyGlow = mix(footCloud.rgb, vec3(1.0, 0.94, 0.76), (1.0 - smoothstep(0.0, 0.16, footUv.y)) * sunGlow * 0.72);
-      color = mix(color, valleyGlow, footCloud.a * smoothstep(0.0, 0.25, horizonBankReveal));
+      vec3 fadedCloudRgb = mix(valleyGlow, horizonTop, meadowSkyMix * 0.34);
+      float cloudBankAlpha = footCloud.a * smoothstep(0.0, 0.25, horizonBankReveal) * mix(1.0, 0.56, meadowSkyMix);
+      color = mix(color, fadedCloudRgb, cloudBankAlpha);
     }
 
     // Open field of rolling green hills with lone wind-swaying tree rising physically when panning down into /contact.
@@ -915,7 +921,7 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
   uniform vec4 uImagBounds;
   uniform vec2 uCursorUv;
   uniform float uHoverImagination;
-  uniform float uLetterHover[11];
+  uniform vec3 uLetterState[11];
   uniform vec2 uLetterRanges[11];
   uniform float uTime;
   uniform vec2 uResolution;
@@ -1004,57 +1010,55 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
     float turbN = fbm2(vec2(localUv.x * 16.0 + sin(uTime * 0.45) * 0.25, localUv.y * 9.0 - uTime * 1.15));
     float fineN = fbm2(vec2(localUv.x * 34.0 - cos(uTime * 0.35) * 0.2, localUv.y * 16.0 - uTime * 1.85));
 
-    // Per-letter localized hover field: dissolve strictly each hovered letter while aurora merges seamlessly across sweeps.
-    float localHover = 0.0;
+    float relX = (localUv.x - uImagBounds.x) / imagW;
+    float relY = (localUv.y - uImagBounds.y) / imagH;
+    float nMix = clamp(turbN * 0.60 + fineN * 0.28 + clamp(relY, 0.0, 1.0) * 0.12, 0.0, 1.0);
+    float edgeSoft = 0.22;
+
+    // Per-letter 3-stage cycle: dissolve -> aurora fades out -> crisp letter fades back in.
+    float glyphVis = 1.0;
+    float dissolveTint = 0.0;
+    float dissolveRim = 0.0;
     float auroraField = 0.0;
     float uxGlyph = localUv.x + (turbN - 0.5) * 0.0065;
     float uxAur = localUv.x + (turbN - 0.5) * 0.014;
     for (int k = 0; k < 11; k++) {
-      float h = uLetterHover[k];
+      vec3 st = uLetterState[k];
       vec2 span = uLetterRanges[k];
       float halfW = max((span.y - span.x) * 0.5, 0.004);
-      float gFeather = min(0.006, halfW * 0.55);
+      float gFeather = min(0.0055, halfW * 0.5);
       float gMask = smoothstep(span.x - gFeather, span.x + gFeather * 0.35, uxGlyph)
         * (1.0 - smoothstep(span.y - gFeather * 0.35, span.y + gFeather, uxGlyph));
-      localHover = max(localHover, h * gMask);
+
+      float frontK = mix(-edgeSoft, 1.0 + edgeSoft, st.x);
+      float keepK = smoothstep(frontK - edgeSoft, frontK + edgeSoft, nMix);
+      float kVis = keepK * st.z;
+      glyphVis = min(glyphVis, mix(1.0, kVis, gMask));
+
+      float isDissolving = step(0.01, st.x) * (1.0 - smoothstep(0.84, 1.0, st.x)) * step(0.5, st.z);
+      float bandK = (1.0 - smoothstep(0.02, 0.44, keepK)) * smoothstep(0.0, 0.28, keepK + 0.02) * isDissolving;
+      dissolveRim = max(dissolveRim, bandK * gMask);
+      dissolveTint = max(dissolveTint, (1.0 - keepK) * isDissolving * gMask);
 
       float aFeather = max(0.015, halfW * 1.25);
       float aMask = smoothstep(span.x - aFeather, span.x + halfW * 0.28, uxAur)
         * (1.0 - smoothstep(span.y - halfW * 0.28, span.y + aFeather, uxAur));
-      auroraField = max(auroraField, h * aMask);
+      auroraField = max(auroraField, st.y * aMask);
     }
 
-    float localP = clamp(localHover, 0.0, 1.0);
-    float easedP = localP * localP * (3.0 - 2.0 * localP);
-    float aurP = clamp(auroraField, 0.0, 1.0);
-    float easedAur = aurP * aurP * (3.0 - 2.0 * aurP);
+    float imagSolid = imagOrig * glyphVis;
+    float edgeSpark = imagOrig * dissolveRim * (0.76 + 0.58 * fineN);
 
-    float relX = (localUv.x - uImagBounds.x) / imagW;
-    float relY = (localUv.y - uImagBounds.y) / imagH;
-    float nMix = clamp(turbN * 0.60 + fineN * 0.28 + clamp(relY, 0.0, 1.0) * 0.12, 0.0, 1.0);
-
-    // Exact endpoint dissolution per letter: easedP=0 keeps 100% solid glyph; easedP=1 dissolves glyph cleanly to 0.
-    float edgeSoft = 0.22;
-    float front = mix(-edgeSoft, 1.0 + edgeSoft, easedP);
-    float glyphKeep = smoothstep(front - edgeSoft, front + edgeSoft, nMix);
-    float imagSolid = imagOrig * glyphKeep;
-
-    // Luminous ionization rim strictly while a letter is transitioning into aurora.
-    float dissolveBand = imagOrig * (1.0 - smoothstep(0.02, 0.44, glyphKeep))
-      * smoothstep(0.0, 0.28, glyphKeep + 0.02)
-      * (1.0 - smoothstep(0.80, 1.0, easedP));
-    float edgeSpark = dissolveBand * (0.72 + 0.58 * fineN);
-
-    // Drop shadow stays crisp on neighboring text & unhovered letters, dissolving away under hovered letters.
+    // Drop shadow stays crisp on neighboring text & solid letters, fading cleanly with each letter.
     vec2 shUv = localUv + vec2(0.0, 0.009);
     vec4 shSample = texture2D(uHeroTex, clamp(shUv, 0.0, 1.0)) * boxMask(shUv);
     float shOther = clamp(shSample.r - shSample.b, 0.0, 1.0);
-    float shImagKeep = 1.0 - smoothstep(0.08, 0.85, easedP);
-    float shImag = shSample.b * shImagKeep;
+    float shImag = shSample.b * glyphVis;
     float sh = clamp(shOther + shImag, 0.0, 1.0) * 0.72;
 
-    // Pure procedural polar aurora ribbon localized smoothly over whichever letters are currently dissolved.
+    // Pure procedural polar aurora ribbon localized smoothly over whichever letters are currently in stages 1-2.
     float trailVal = texture2D(uTrailTex, clamp(localUv, 0.0, 1.0)).r * boxMask(localUv) * imagZone;
+    float easedAur = auroraField * auroraField * (3.0 - 2.0 * auroraField);
 
     float waveBase = 0.24 + 0.15 * sin(relX * 8.4 + uTime * 1.15 + turbN * 2.6)
       + 0.07 * cos(relX * 14.5 - uTime * 0.85) + (turbN - 0.5) * 0.20;
@@ -1073,10 +1077,10 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
     float foldRibbon = smoothstep(-0.06, 0.20, foldY) * exp(-max(foldY - 0.10, 0.0) * 2.35) * mix(0.35, 1.15, raysB);
 
     float dither = 0.78 + 0.22 * (bayer4x4(floor(vUv * uResolution)) + 0.5);
-    float auroraPresence = smoothstep(0.03, 0.88, easedAur);
+    float auroraPresence = smoothstep(0.02, 0.86, easedAur);
     float curtainShape = (lowerEdge * upperFade * rayDensity + foldRibbon * 0.44) * (0.86 + 0.32 * trailVal);
-    float softGlowHalo = mClean.a * (1.0 - smoothstep(0.65, 1.0, easedP)) * easedP * 0.42;
-    float auroraAlpha = clamp((curtainShape * auroraPresence * 1.02 + edgeSpark * 1.15 + softGlowHalo) * imagZone * dither, 0.0, 0.96);
+    float softGlowHalo = mClean.a * auroraPresence * 0.36;
+    float auroraAlpha = clamp((curtainShape * auroraPresence * 1.06 + edgeSpark * 1.18 + softGlowHalo) * imagZone * dither, 0.0, 0.96);
 
     float specT = clamp(yLocal * 0.92 + (turbN - 0.5) * 0.28, 0.0, 1.25);
     vec3 emerald = vec3(0.20, 1.0, 0.70);
@@ -1095,7 +1099,7 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
 
     vec3 baseCol = vec3(0.94, 0.96, 1.0);
     vec3 skyCol = mix(vec3(0.62, 0.88, 1.0), vec3(0.98, 0.99, 1.0), clamp((localUv.y - 0.55) * 3.0, 0.0, 1.0));
-    vec3 imagCol = mix(vec3(0.99, 0.97, 0.92), clamp(aurCol + starCore * 0.28, 0.0, 1.0), smoothstep(0.15, 0.85, 1.0 - glyphKeep));
+    vec3 imagCol = mix(vec3(0.99, 0.97, 0.92), clamp(aurCol + starCore * 0.28, 0.0, 1.0), smoothstep(0.12, 0.85, dissolveTint));
 
     float textA = clamp(baseM + skyM + imagSolid, 0.0, 1.0);
     float wSum = max(baseM + skyM + imagSolid, 0.0001);
@@ -1818,9 +1822,13 @@ export function DitherSkyCanvas() {
 
     const defaultImagBounds: UvBounds = { minX: 0.25, minY: 0.16, maxX: 0.78, maxY: 0.45 };
     const defaultLetters = buildDefaultLetterBounds(defaultImagBounds);
-    const letterHoverTarget = new Float32Array(IMAGINATION_LETTER_COUNT);
-    const letterHoverCurrent = new Float32Array(IMAGINATION_LETTER_COUNT);
+    const letterCycleTime = new Float32Array(IMAGINATION_LETTER_COUNT);
+    const letterStateUniform = Array.from(
+      { length: IMAGINATION_LETTER_COUNT },
+      () => new THREE.Vector3(0, 0, 1),
+    );
     const letterRangesUniform = defaultLetters.map((b) => new THREE.Vector2(b.minX, b.maxX));
+    let prevHoveredLetter = -1;
 
     const heroUniforms = {
       uHeroTex: { value: heroTexture },
@@ -1829,7 +1837,7 @@ export function DitherSkyCanvas() {
       uImagBounds: { value: new THREE.Vector4(0.25, 0.16, 0.78, 0.45) },
       uCursorUv: { value: new THREE.Vector2(0.5, 0.3) },
       uHoverImagination: { value: 0 },
-      uLetterHover: { value: new Float32Array(IMAGINATION_LETTER_COUNT) },
+      uLetterState: { value: letterStateUniform },
       uLetterRanges: { value: letterRangesUniform },
       uTime: { value: INITIAL_SCENE_TIME },
       uResolution: { value: new THREE.Vector2(initTW, initTH) },
@@ -1972,6 +1980,14 @@ export function DitherSkyCanvas() {
       updateHeroRect();
     };
 
+    const triggerLetterCycle = (idx: number) => {
+      if (idx < 0 || idx >= IMAGINATION_LETTER_COUNT) return;
+      const elapsed = letterCycleTime[idx];
+      if (elapsed === 0 || elapsed >= IMAGINATION_RETRIGGER_MIN_SEC) {
+        letterCycleTime[idx] = 0.001;
+      }
+    };
+
     const evaluateHover = (clientX: number, clientY: number) => {
       const activeHero =
         isDashboardRef.current &&
@@ -1980,7 +1996,7 @@ export function DitherSkyCanvas() {
         scrollPagesCurrent < 0.72;
       if (!activeHero) {
         hoverImagTarget = 0;
-        letterHoverTarget.fill(0);
+        prevHoveredLetter = -1;
         document.body.classList.remove("cursor-imagination");
         return;
       }
@@ -1996,8 +2012,20 @@ export function DitherSkyCanvas() {
         prevCursorUv.copy(cursorUvTarget);
         hasPointerPos = true;
       }
-      for (let k = 0; k < IMAGINATION_LETTER_COUNT; k++) {
-        letterHoverTarget[k] = res.targets[k] ?? 0;
+      if (res.inside && res.activeIndex >= 0) {
+        if (res.activeIndex !== prevHoveredLetter) {
+          if (prevHoveredLetter >= 0) {
+            const step = res.activeIndex > prevHoveredLetter ? 1 : -1;
+            for (let k = prevHoveredLetter + step; k !== res.activeIndex + step; k += step) {
+              triggerLetterCycle(k);
+            }
+          } else {
+            triggerLetterCycle(res.activeIndex);
+          }
+          prevHoveredLetter = res.activeIndex;
+        }
+      } else {
+        prevHoveredLetter = -1;
       }
       hoverImagTarget = res.inside ? 1 : 0;
       document.body.classList.toggle("cursor-imagination", res.inside);
@@ -2253,15 +2281,12 @@ export function DitherSkyCanvas() {
       let maxLetterHover = 0;
       let activeLetterCount = 0;
       const safeDt = Math.max(dt, 0.012);
-      const letterArr = heroUniforms.uLetterHover.value as Float32Array;
       if (isPaused) {
         cursorUvCurrent.copy(cursorUvTarget);
         hoverImagCurrent = hoverImagTarget;
         for (let k = 0; k < IMAGINATION_LETTER_COUNT; k++) {
-          letterHoverCurrent[k] = letterHoverTarget[k];
-          letterArr[k] = letterHoverCurrent[k];
-          if (letterHoverCurrent[k] > maxLetterHover) maxLetterHover = letterHoverCurrent[k];
-          if (letterHoverCurrent[k] > 0.1) activeLetterCount++;
+          letterCycleTime[k] = 0;
+          letterStateUniform[k].set(0, 0, 1);
         }
       } else {
         cursorUvCurrent.lerp(cursorUvTarget, 0.34);
@@ -2271,16 +2296,19 @@ export function DitherSkyCanvas() {
           hoverImagCurrent = hoverImagTarget;
         }
         for (let k = 0; k < IMAGINATION_LETTER_COUNT; k++) {
-          const target = letterHoverTarget[k];
-          const cur = letterHoverCurrent[k];
-          // Quick silky dissolve-in on hover, gentle aurora linger as pointer sweeps across adjacent letters.
-          const rate = target > cur ? 6.2 : 2.15;
-          let next = cur + (target - cur) * (1 - Math.exp(-rate * safeDt));
-          if (Math.abs(target - next) < 0.002) next = target;
-          letterHoverCurrent[k] = next;
-          letterArr[k] = next;
-          if (next > maxLetterHover) maxLetterHover = next;
-          if (next > 0.1) activeLetterCount++;
+          let elapsed = letterCycleTime[k];
+          if (elapsed > 0) {
+            elapsed += dt;
+            if (elapsed >= IMAGINATION_CYCLE_DURATION_SEC) {
+              elapsed = 0;
+            }
+            letterCycleTime[k] = elapsed;
+          }
+          const st = evaluateImaginationLetterCycle(elapsed);
+          letterStateUniform[k].set(st.dissolve, st.aurora, st.opacity);
+          const intensity = Math.max(st.dissolve, st.aurora, 1 - st.opacity);
+          if (intensity > maxLetterHover) maxLetterHover = intensity;
+          if (st.active) activeLetterCount++;
         }
       }
       renderer.domElement.dataset.imaginationHover = maxLetterHover.toFixed(2);
@@ -2699,7 +2727,7 @@ export function DitherSkyCanvas() {
     };
     const onPointerLeave = () => {
       hoverImagTarget = 0;
-      letterHoverTarget.fill(0);
+      prevHoveredLetter = -1;
       document.body.classList.remove("cursor-imagination");
       if (!shouldRun()) {
         updateScene(sceneTime, 0);

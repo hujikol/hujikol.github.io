@@ -29,6 +29,7 @@ import {
   SPACE_WORLD_BOUNDS,
   clampSkyCamera,
   clampSpaceCamera,
+  clampSpaceCameraToProjects,
   computeCloudAltitudeKm,
   computeInfiniteCloudAltitudeKm,
   findNearestAlbumIndex,
@@ -44,12 +45,14 @@ import {
 } from "../lib/sky-wander.ts";
 import {
   HERO_TAGLINE,
+  IMAGINATION_CYCLE_DURATION_SEC,
   IMAGINATION_LETTER_COUNT,
   buildDefaultLetterBounds,
   clientToHeroLocalUv,
   computeHeroBoxRect,
   computeLetterHoverTargets,
   computeWordHoverProximity,
+  evaluateImaginationLetterCycle,
   uvBoundsToClientRect,
 } from "../lib/hero-wordmark.ts";
 import {
@@ -100,6 +103,15 @@ test("filterProjects narrows 6 verified projects by category and case-insensitiv
 });
 
 test("project dossiers and dashboard data satisfy career profile hygiene and contain zero sector/planet labels", () => {
+  assert.equal(SITE_PROFILE.name, "Nicholas Nanda Sulaksana");
+  assert.equal(SITE_PROFILE.fullName, "Nicholas Nanda Sulaksana");
+  assert.ok(SITE_PROFILE.resumeHref.endsWith(".pdf"));
+  assert.ok(
+    fs.existsSync(
+      path.join("public", SITE_PROFILE.resumeHref.replace(/^\//, "")),
+    ),
+    "Official resume PDF must exist in public/",
+  );
   assert.equal(CAREER_METRICS.length, 4);
   assert.equal(CORE_COMPETENCIES.length, 6);
   assert.equal(CAREER_EXPERIENCE.length, 3);
@@ -284,12 +296,53 @@ test("sky-wander helpers support infinite album wrap and 6 deep-space project co
       assert.ok(Math.hypot(dx, dy) >= 300, `Projects ${i} and ${j} Euclidean distance < 300`);
     }
   }
+  // Project viewport clamping guarantees at least one project stays clearly visible
+  for (const [rawX, rawY] of [
+    [-9999, 9999],
+    [9999, -9999],
+    [-2400, -1800],
+    [1600, 1400],
+  ]) {
+    const clamped = clampSpaceCameraToProjects(rawX, rawY, PROJECT_SLOTS, 1280, 800);
+    const hasVisible = PROJECT_SLOTS.some((project, idx) => {
+      const c = getProjectStarCoordinate(project.id, idx);
+      const sx = (c.x - clamped.x) * c.depth;
+      const sy = (c.y - clamped.y) * c.depth;
+      return Math.abs(sx) <= 520 && Math.abs(sy) <= 320;
+    });
+    assert.equal(hasVisible, true, `Expected at least 1 visible project for (${rawX}, ${rawY})`);
+  }
+
   assert.equal(formatSpaceCoordinates(0, 0), "CENTER / 0, 0");
   assert.equal(formatSpaceCoordinates(120, -45), "DRIFT +120, +45");
 });
 
-test("hero-wordmark helpers compute responsive rect, UV mapping, and per-letter hover targets", () => {
+test("hero-wordmark helpers compute responsive rect, UV mapping, per-letter hover targets, and 3-stage aurora cycle", () => {
   assert.equal(HERO_TAGLINE, "The sky isn't the limit, your imagination is.");
+
+  // 3-stage cycle: dissolve -> aurora fades out -> crisp letter fades back in
+  const idle0 = evaluateImaginationLetterCycle(0);
+  assert.deepEqual(idle0, { dissolve: 0, aurora: 0, opacity: 1, active: false });
+
+  const stage1 = evaluateImaginationLetterCycle(0.25);
+  assert.equal(stage1.active, true);
+  assert.ok(stage1.dissolve > 0.2 && stage1.dissolve < 1);
+  assert.ok(stage1.aurora > 0.2);
+
+  const stage2 = evaluateImaginationLetterCycle(0.88);
+  assert.equal(stage2.active, true);
+  assert.equal(stage2.dissolve, 1);
+  assert.equal(stage2.opacity, 0);
+  assert.ok(stage2.aurora > 0 && stage2.aurora < 0.85);
+
+  const stage3 = evaluateImaginationLetterCycle(1.45);
+  assert.equal(stage3.active, true);
+  assert.equal(stage3.dissolve, 0);
+  assert.equal(stage3.aurora, 0);
+  assert.ok(stage3.opacity > 0.1 && stage3.opacity < 1);
+
+  const done = evaluateImaginationLetterCycle(IMAGINATION_CYCLE_DURATION_SEC + 0.1);
+  assert.deepEqual(done, { dissolve: 0, aurora: 0, opacity: 1, active: false });
 
   const desktop = computeHeroBoxRect(1440, 900, 0);
   assert.equal(desktop.width, 1080);

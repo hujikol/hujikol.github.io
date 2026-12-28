@@ -168,6 +168,64 @@ export function computeLetterHoverTargets(
   return { inside: true, targets, activeIndex: bestIdx };
 }
 
+export const IMAGINATION_CYCLE_DURATION_SEC = 1.78;
+export const IMAGINATION_RETRIGGER_MIN_SEC = 1.28;
+
+export interface ImaginationLetterCycleState {
+  dissolve: number;
+  aurora: number;
+  opacity: number;
+  active: boolean;
+}
+
+function smooth01(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * Evaluates a self-completing 3-stage per-letter hover cycle:
+ * 1) 0.00s - 0.44s: letter organically dissolves into an aurora plume.
+ * 2) 0.44s - 1.18s: letter remains gone while the aurora peaks and fades out.
+ * 3) 1.14s - 1.78s: crisp solid letter gently fades back in.
+ */
+export function evaluateImaginationLetterCycle(
+  elapsedSec: number,
+): ImaginationLetterCycleState {
+  if (
+    !Number.isFinite(elapsedSec) ||
+    elapsedSec <= 0 ||
+    elapsedSec >= IMAGINATION_CYCLE_DURATION_SEC
+  ) {
+    return { dissolve: 0, aurora: 0, opacity: 1, active: false };
+  }
+
+  // Stage 1: letter dissolves into aurora
+  if (elapsedSec < 0.44) {
+    const p = smooth01(elapsedSec / 0.44);
+    const aur = smooth01(elapsedSec / 0.38);
+    return { dissolve: p, aurora: aur, opacity: 1, active: true };
+  }
+
+  // Stage 2: aurora holds briefly then fades out while letter is absent
+  if (elapsedSec < 1.16) {
+    const fadeT = elapsedSec < 0.56 ? 0 : smooth01((elapsedSec - 0.56) / 0.6);
+    const aur = Math.max(0, 1 - fadeT);
+    const fadeIn =
+      elapsedSec > 1.12 ? smooth01((elapsedSec - 1.12) / 0.66) : 0;
+    return {
+      dissolve: fadeIn > 0 ? 0 : 1,
+      aurora: aur,
+      opacity: fadeIn,
+      active: true,
+    };
+  }
+
+  // Stage 3: clean solid letter fades back in
+  const fadeIn = smooth01((elapsedSec - 1.12) / 0.66);
+  return { dissolve: 0, aurora: 0, opacity: fadeIn, active: true };
+}
+
 export function uvBoundsToClientRect(
   bounds: UvBounds,
   rect: HeroBoxRect,

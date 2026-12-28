@@ -7,7 +7,6 @@ export default function NotFound() {
         <p className="not-found-code" aria-hidden="true">
           404
         </p>
-        <p className="eyebrow">Error 404 / Route not found</p>
         <h1 id="not-found-heading">This coordinate is empty sky.</h1>
         <p className="lead">
           The page you requested does not exist or moved while this portfolio is
