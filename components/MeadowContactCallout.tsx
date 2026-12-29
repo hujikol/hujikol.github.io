@@ -124,7 +124,7 @@ export function MeadowContactCallout({ asPage = false }: MeadowContactCalloutPro
         <div className="footer-inner footer-minimal">
           <div className="footer-minimal-left">
             <span className="footer-name">{SITE_PROFILE.fullName}</span>
-            <span className="footer-meta">&copy; 2026</span>
+            <span className="footer-meta">Made with Love &copy; 2026</span>
           </div>
         </div>
       </div>

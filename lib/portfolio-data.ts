@@ -35,9 +35,10 @@ export const CAREER_METRICS: readonly CareerMetric[] = [
     detail: "Multi-role acceptance verification across 107 gateway and service routes.",
   },
   {
-    value: "1 week to 1-2 days",
-    label: "Specification turnaround",
-    detail: "Automated specification verification and 69-screen Figma workflow pipeline.",
+    value: "70%+",
+    label: "Faster specification turnaround",
+    detail:
+      "Reduced drafting from 1 week to 1-2 days through automated verification and a 69-screen Figma workflow pipeline.",
   },
 ] as const;
 
@@ -183,6 +184,7 @@ export interface ProjectShowcaseFrame {
     | "architecture"
     | "simulator";
   src?: string;
+  maxWidthPx?: number;
   isPlaceholder: boolean;
 }
 
@@ -197,6 +199,7 @@ export interface ProjectSlot {
   starTone: "gold" | "cyan" | "violet" | "emerald";
   thumbKind: "api" | "cloud" | "workflow" | "economy" | "architecture" | "simulator";
   coverSrc?: string;
+  prRepoUrl?: string;
   summary: string;
   problemContext: string;
   analysisApproach: string;
@@ -439,6 +442,7 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
     starTone: "gold",
     thumbKind: "economy",
     coverSrc: "/projects/sunflower-banner.jpg",
+    prRepoUrl: "https://github.com/sunflower-land/sunflower-land/pull",
     summary:
       "State-visibility analysis and five merged React interface improvements for Thought Farm's open-source farming role-playing game.",
     problemContext:
@@ -468,6 +472,7 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         boxTone: "sun",
         diagramKind: "economy",
         src: "/projects/sunflower-crafting.jpg",
+        maxWidthPx: 220,
         isPlaceholder: false,
       },
       {

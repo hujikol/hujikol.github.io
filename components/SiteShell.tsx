@@ -206,9 +206,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
               aria-current={
                 pathname === CONTACT_NAV_ITEM.href ? "page" : undefined
               }
+              aria-label={CONTACT_NAV_ITEM.label}
               onClick={(event) => handleSmoothNav(event, CONTACT_NAV_ITEM.href)}
             >
-              {CONTACT_NAV_ITEM.label}
+              <span className="nav-cta-text">
+                <span className="nav-cta-line">Let&apos;s Work</span>
+                <span className="nav-cta-line">Together</span>
+              </span>
             </Link>
           </nav>
 
@@ -264,7 +268,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
                   aria-current={active ? "page" : undefined}
                   onClick={(event) => handleSmoothNav(event, item.href)}
                 >
-                  {item.label}
+                  <span className={isContact ? "nav-cta-text" : undefined}>
+                    {item.label}
+                  </span>
                 </Link>
               );
             })}
@@ -277,66 +283,68 @@ export function SiteShell({ children }: { children: ReactNode }) {
       </main>
 
       <div className="floating-corner-stack">
-        <button
-          type="button"
-          className={motionPaused ? "sky-fan-btn is-paused" : "sky-fan-btn"}
-          disabled={reducedMotion}
-          aria-label={fanLabel}
-          aria-pressed={motionPaused}
-          title={fanLabel}
-          onClick={togglePaused}
-        >
-          <svg
-            className="sky-fan-icon"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="2.2" />
-            <path d="M12 9.4C10.5 7.4 10.6 3.8 12.6 2.8C14.7 1.8 16.5 4.2 15.2 7.1C14.5 8.5 13.4 9.5 12 9.4Z" />
-            <path
-              d="M12 9.4C10.5 7.4 10.6 3.8 12.6 2.8C14.7 1.8 16.5 4.2 15.2 7.1C14.5 8.5 13.4 9.5 12 9.4Z"
-              transform="rotate(120 12 12)"
-            />
-            <path
-              d="M12 9.4C10.5 7.4 10.6 3.8 12.6 2.8C14.7 1.8 16.5 4.2 15.2 7.1C14.5 8.5 13.4 9.5 12 9.4Z"
-              transform="rotate(240 12 12)"
-            />
-          </svg>
-        </button>
-
-        {!isFullStageRoute && !isGroundRoute ? (
-          <div
-            className={
-              showAscend
-                ? "floating-ascend-slot is-visible"
-                : "floating-ascend-slot"
-            }
-          >
-            <div className="floating-ascend-slot-inner">
-              <button
-                type="button"
-                className={
-                  showAscend
-                    ? "breeze-link floating-ascend is-visible"
-                    : "breeze-link floating-ascend"
-                }
-                aria-label="Ascend to top of page"
-                aria-hidden={!showAscend || undefined}
-                tabIndex={showAscend ? 0 : -1}
-                onClick={scrollToTop}
-              >
-                <span className="breeze-link-text">Ascend</span>
-                <span className="breeze-link-arrow floating-ascend-arrow" aria-hidden="true">
-                  &#8593;
-                </span>
-                <span className="breeze-sun-filament" aria-hidden="true" />
-              </button>
+        <div className="floating-corner-inner">
+          {!isFullStageRoute && !isGroundRoute ? (
+            <div
+              className={
+                showAscend
+                  ? "floating-ascend-slot is-visible"
+                  : "floating-ascend-slot"
+              }
+            >
+              <div className="floating-ascend-slot-inner">
+                <button
+                  type="button"
+                  className={
+                    showAscend
+                      ? "breeze-link floating-ascend is-visible"
+                      : "breeze-link floating-ascend"
+                  }
+                  aria-label="Ascend to top of page"
+                  aria-hidden={!showAscend || undefined}
+                  tabIndex={showAscend ? 0 : -1}
+                  onClick={scrollToTop}
+                >
+                  <span className="breeze-link-text">Ascend</span>
+                  <span className="breeze-link-arrow floating-ascend-arrow" aria-hidden="true">
+                    &#8593;
+                  </span>
+                  <span className="breeze-sun-filament" aria-hidden="true" />
+                </button>
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+
+          <button
+            type="button"
+            className={motionPaused ? "sky-fan-btn is-paused" : "sky-fan-btn"}
+            disabled={reducedMotion}
+            aria-label={fanLabel}
+            aria-pressed={motionPaused}
+            title={fanLabel}
+            onClick={togglePaused}
+          >
+            <svg
+              className="sky-fan-icon"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="2.2" />
+              <path d="M12 9.4C10.5 7.4 10.6 3.8 12.6 2.8C14.7 1.8 16.5 4.2 15.2 7.1C14.5 8.5 13.4 9.5 12 9.4Z" />
+              <path
+                d="M12 9.4C10.5 7.4 10.6 3.8 12.6 2.8C14.7 1.8 16.5 4.2 15.2 7.1C14.5 8.5 13.4 9.5 12 9.4Z"
+                transform="rotate(120 12 12)"
+              />
+              <path
+                d="M12 9.4C10.5 7.4 10.6 3.8 12.6 2.8C14.7 1.8 16.5 4.2 15.2 7.1C14.5 8.5 13.4 9.5 12 9.4Z"
+                transform="rotate(240 12 12)"
+              />
+            </svg>
+          </button>
+        </div>
       </div>
 
       {!isFullStageRoute && !isGroundRoute ? (

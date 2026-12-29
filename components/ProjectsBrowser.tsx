@@ -1,18 +1,70 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  PROJECT_CATEGORIES,
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import {
   PROJECT_SLOTS,
-  type ProjectCategory,
   type ProjectShowcaseFrame,
 } from "@/lib/portfolio-data";
+import { tokenizeProjectText } from "@/lib/project-links";
 import {
   clampSpaceCameraToProjects,
   findNearestProjectIndex,
   getProjectStarCoordinate,
 } from "@/lib/sky-wander";
+import {
+  buildMediaGhostClone,
+  cancelActiveZoomMorph,
+  pickMostVisibleElement,
+  runThumbnailZoomMorph,
+  type ZoomMorphHandle,
+} from "@/lib/zoom-morph";
 import { useSky } from "./SkyContext";
+import {
+  MinimalStageFooter,
+  StoryRecommendations,
+} from "./StoryOverlayFooter";
+
+type OverlayPhase = "closed" | "entering" | "open" | "closing";
+
+function RichProjectText({
+  text,
+  prRepoUrl,
+}: {
+  text: string;
+  prRepoUrl?: string;
+}) {
+  const segments = useMemo(
+    () => tokenizeProjectText(text, { prRepoUrl }),
+    [text, prRepoUrl],
+  );
+  return (
+    <>
+      {segments.map((seg, idx) =>
+        seg.kind === "link" ? (
+          <a
+            key={`${idx}-${seg.href}`}
+            href={seg.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="story-inline-link"
+          >
+            {seg.text}
+          </a>
+        ) : (
+          <Fragment key={idx}>{seg.text}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
 
 function ShowcasePlateSvg({
   kind,
@@ -274,7 +326,10 @@ function ShowcasePlateSvg({
 export function ProjectsBrowser() {
   const { paused, reducedMotion, wanderStateRef, setAtmosphere, setCue } = useSky();
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [activeCategory, setActiveCategory] = useState<ProjectCategory>("All");
+  const [overlayPhase, setOverlayPhase] = useState<OverlayPhase>("closed");
+  const [morphHiddenId, setMorphHiddenId] = useState<string | null>(null);
+  const [morphTargetHidden, setMorphTargetHidden] = useState(false);
+  const [settledId, setSettledId] = useState<string | null>(null);
   const [nearestIndex, setNearestIndex] = useState(0);
   const [dragging, setDragging] = useState(false);
 
@@ -284,6 +339,12 @@ export function ProjectsBrowser() {
   const lastTriggerRef = useRef<HTMLElement | null>(null);
   const nodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const constellationRef = useRef<SVGGElement>(null);
+  const heroPlateRef = useRef<HTMLDivElement | null>(null);
+  const walkthroughPlateRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const morphHandleRef = useRef<ZoomMorphHandle | null>(null);
+  const morphRafRef = useRef<number | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
 
   const camRef = useRef({
     x: 0,
@@ -311,21 +372,12 @@ export function ProjectsBrowser() {
   const staticMode = paused || reducedMotion;
   const staticModeRef = useRef(staticMode);
   const activeIdRef = useRef(activeId);
-  const activeCategoryRef = useRef<ProjectCategory>("All");
+  const overlayPhaseRef = useRef<OverlayPhase>("closed");
 
   const starCoords = useMemo(
     () => PROJECT_SLOTS.map((p, idx) => getProjectStarCoordinate(p.id, idx)),
     [],
   );
-
-  const matchingProjects = useMemo(
-    () =>
-      activeCategory === "All"
-        ? PROJECT_SLOTS
-        : PROJECT_SLOTS.filter((p) => p.category === activeCategory),
-    [activeCategory],
-  );
-  const matchingProjectsRef = useRef(matchingProjects);
 
   useEffect(() => {
     staticModeRef.current = staticMode;
@@ -336,14 +388,13 @@ export function ProjectsBrowser() {
   }, [activeId]);
 
   useEffect(() => {
-    activeCategoryRef.current = activeCategory;
-    matchingProjectsRef.current = matchingProjects;
-  }, [activeCategory, matchingProjects]);
+    overlayPhaseRef.current = overlayPhase;
+  }, [overlayPhase]);
 
   const clampCameraSafe = useCallback((x: number, y: number) => {
     const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
     const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-    return clampSpaceCameraToProjects(x, y, matchingProjectsRef.current, vw, vh);
+    return clampSpaceCameraToProjects(x, y, PROJECT_SLOTS, vw, vh);
   }, []);
 
   const activeIndex = activeId
@@ -351,14 +402,9 @@ export function ProjectsBrowser() {
     : -1;
   const activeProject =
     activeIndex >= 0 ? PROJECT_SLOTS[activeIndex] ?? null : null;
-  const nextProject =
-    activeIndex >= 0
-      ? PROJECT_SLOTS[(activeIndex + 1) % PROJECT_SLOTS.length] ?? null
-      : null;
 
   const syncDomPositions = useCallback(() => {
     const cam = camRef.current;
-    const scope = activeCategoryRef.current;
 
     if (constellationRef.current) {
       constellationRef.current.style.transform = `translate3d(${(-cam.x).toFixed(1)}px, ${(-cam.y).toFixed(1)}px, 0)`;
@@ -367,18 +413,16 @@ export function ProjectsBrowser() {
     for (let i = 0; i < PROJECT_SLOTS.length; i++) {
       const el = nodeRefs.current[i];
       if (!el) continue;
-      const project = PROJECT_SLOTS[i];
-      const matchesScope = scope === "All" || project.category === scope;
       const coord = starCoords[i];
       const sx = (coord.x - cam.x) * coord.depth;
       const sy = (coord.y - cam.y) * coord.depth;
       const dist = Math.hypot(sx, sy);
       const focus = Math.max(0, Math.min(1, 1 - dist / 640));
-      const scale = (matchesScope ? 0.91 + focus * 0.12 : 0.84).toFixed(3);
+      const scale = (0.91 + focus * 0.12).toFixed(3);
       el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale})`;
-      el.style.zIndex = String(matchesScope ? Math.round(10 + focus * 20) : 2);
+      el.style.zIndex = String(Math.round(10 + focus * 20));
       const baseOpacity = Math.max(0.46, Math.min(1, 1.06 - dist / 1500));
-      el.style.opacity = String((matchesScope ? baseOpacity : 0.24).toFixed(3));
+      el.style.opacity = baseOpacity.toFixed(3);
     }
 
     const bridge = wanderStateRef.current;
@@ -412,43 +456,6 @@ export function ProjectsBrowser() {
     [clampCameraSafe, starCoords, syncDomPositions, wanderStateRef],
   );
 
-  const recenterSpace = useCallback(() => {
-    const clamped = clampCameraSafe(0, 0);
-    const cam = camRef.current;
-    cam.velX = 0;
-    cam.velY = 0;
-    cam.targetX = clamped.x;
-    cam.targetY = clamped.y;
-    if (staticModeRef.current) {
-      cam.x = clamped.x;
-      cam.y = clamped.y;
-      syncDomPositions();
-      wanderStateRef.current.onManualMove?.();
-    }
-  }, [clampCameraSafe, syncDomPositions, wanderStateRef]);
-
-  const handleSelectCategory = useCallback(
-    (category: ProjectCategory) => {
-      activeCategoryRef.current = category;
-      const nextMatches =
-        category === "All"
-          ? PROJECT_SLOTS
-          : PROJECT_SLOTS.filter((p) => p.category === category);
-      matchingProjectsRef.current = nextMatches;
-      setActiveCategory(category);
-      if (category === "All") {
-        recenterSpace();
-      } else {
-        const firstIdx = PROJECT_SLOTS.findIndex((p) => p.category === category);
-        if (firstIdx >= 0) {
-          glideToProject(firstIdx);
-        }
-      }
-      syncDomPositions();
-    },
-    [glideToProject, recenterSpace, syncDomPositions],
-  );
-
   const resetOverlayScroll = useCallback(() => {
     const el = overlayRef.current;
     if (!el) return;
@@ -457,42 +464,230 @@ export function ProjectsBrowser() {
     el.dataset.scrollContrast = "0.00";
   }, []);
 
+  const clearMorphHandles = useCallback(() => {
+    if (morphRafRef.current !== null) {
+      window.cancelAnimationFrame(morphRafRef.current);
+      morphRafRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    morphHandleRef.current?.cancel();
+    morphHandleRef.current = null;
+    cancelActiveZoomMorph();
+  }, []);
+
+  const triggerProjectSettle = useCallback((projectId: string) => {
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+    }
+    setSettledId(projectId);
+    settleTimerRef.current = window.setTimeout(() => {
+      settleTimerRef.current = null;
+      setSettledId(null);
+    }, 380);
+  }, []);
+
   const openBrief = useCallback(
-    (id: string) => {
+    (id: string, originEl?: HTMLElement | null) => {
+      clearMorphHandles();
       if (document.activeElement instanceof HTMLElement) {
         lastTriggerRef.current = document.activeElement;
       }
       const idx = PROJECT_SLOTS.findIndex((p) => p.id === id);
+      const nodeEl = idx >= 0 ? nodeRefs.current[idx] : null;
+      const mediaEl =
+        (originEl?.querySelector(".space-star-media") as HTMLElement | null) ??
+        (nodeEl?.querySelector(".space-star-media") as HTMLElement | null);
+      const fromRect = mediaEl?.getBoundingClientRect() ?? null;
+      const ghostClone = buildMediaGhostClone(mediaEl);
+
+      const canMorph =
+        activeIdRef.current === null &&
+        !staticModeRef.current &&
+        Boolean(fromRect && fromRect.width >= 16 && ghostClone);
+
       if (idx >= 0) {
         glideToProject(idx);
       }
+
+      if (!canMorph || !fromRect || !ghostClone) {
+        setMorphHiddenId(null);
+        setMorphTargetHidden(false);
+        setOverlayPhase("open");
+        setActiveId(id);
+        requestAnimationFrame(() => {
+          resetOverlayScroll();
+          closeBtnRef.current?.focus({ preventScroll: true });
+        });
+        return;
+      }
+
+      setMorphHiddenId(id);
+      setMorphTargetHidden(true);
+      setOverlayPhase("entering");
       setActiveId(id);
-      requestAnimationFrame(() => {
+
+      morphRafRef.current = window.requestAnimationFrame(() => {
         resetOverlayScroll();
-        closeBtnRef.current?.focus({ preventScroll: true });
+        morphRafRef.current = window.requestAnimationFrame(() => {
+          morphRafRef.current = null;
+          const targetPlate = heroPlateRef.current;
+          const toRect = targetPlate?.getBoundingClientRect() ?? null;
+          if (!toRect || toRect.width < 16) {
+            setMorphTargetHidden(false);
+            setMorphHiddenId(null);
+            setOverlayPhase("open");
+            closeBtnRef.current?.focus({ preventScroll: true });
+            return;
+          }
+          morphHandleRef.current = runThumbnailZoomMorph({
+            fromRect,
+            toRect,
+            cloneNode: ghostClone,
+            fromTiltDeg: 0,
+            toTiltDeg: 0,
+            fromRadius: "4px",
+            toRadius: "10px",
+            durationMs: 420,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            onDone: () => {
+              morphHandleRef.current = null;
+              setMorphTargetHidden(false);
+              setMorphHiddenId(null);
+              setOverlayPhase("open");
+              closeBtnRef.current?.focus({ preventScroll: true });
+            },
+          });
+        });
       });
     },
-    [glideToProject, resetOverlayScroll],
+    [clearMorphHandles, glideToProject, resetOverlayScroll],
   );
 
-  const closeBrief = useCallback(() => {
+  const closeBriefImmediate = useCallback(() => {
+    clearMorphHandles();
+    setMorphHiddenId(null);
+    setMorphTargetHidden(false);
+    setOverlayPhase("closed");
     setActiveId(null);
-    requestAnimationFrame(() => {
-      lastTriggerRef.current?.focus({ preventScroll: true });
-    });
-  }, []);
+  }, [clearMorphHandles]);
 
-  const openNextProject = useCallback(() => {
-    if (!nextProject) return;
-    const nextIdx = PROJECT_SLOTS.findIndex((p) => p.id === nextProject.id);
-    if (nextIdx >= 0) {
-      glideToProject(nextIdx);
+  const closeBrief = useCallback(() => {
+    const curId = activeIdRef.current;
+    if (!curId || overlayPhaseRef.current === "closing") return;
+    clearMorphHandles();
+
+    const finishClose = (withSettle: boolean) => {
+      setMorphHiddenId(null);
+      setMorphTargetHidden(false);
+      setOverlayPhase("closed");
+      setActiveId(null);
+      if (withSettle) {
+        triggerProjectSettle(curId);
+      }
+      requestAnimationFrame(() => {
+        lastTriggerRef.current?.focus({ preventScroll: true });
+      });
+    };
+
+    if (staticModeRef.current) {
+      finishClose(false);
+      return;
     }
-    setActiveId(nextProject.id);
-    requestAnimationFrame(() => {
-      resetOverlayScroll();
+
+    const idx = PROJECT_SLOTS.findIndex((p) => p.id === curId);
+    const destNode = idx >= 0 ? nodeRefs.current[idx] : null;
+    const destMedia =
+      (destNode?.querySelector(".space-star-media") as HTMLElement | null) ??
+      null;
+    const toRect = destMedia?.getBoundingClientRect() ?? null;
+    const visiblePlate = pickMostVisibleElement([
+      heroPlateRef.current,
+      ...walkthroughPlateRefs.current,
+    ]);
+    const ghostClone =
+      buildMediaGhostClone(visiblePlate) ?? buildMediaGhostClone(destMedia);
+
+    if (!toRect || toRect.width < 12 || !ghostClone) {
+      setOverlayPhase("closing");
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        finishClose(true);
+      }, 240);
+      return;
+    }
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const fallbackW = Math.min(480, vw * 0.74);
+    const fallbackH = fallbackW * 0.64;
+    const fromRect =
+      visiblePlate?.getBoundingClientRect() ??
+      new DOMRect(
+        (vw - fallbackW) * 0.5,
+        (vh - fallbackH) * 0.44,
+        fallbackW,
+        fallbackH,
+      );
+
+    if (visiblePlate) {
+      visiblePlate.classList.add("is-morph-target-hidden");
+    }
+    setMorphHiddenId(curId);
+    setOverlayPhase("closing");
+
+    morphHandleRef.current = runThumbnailZoomMorph({
+      fromRect,
+      toRect,
+      cloneNode: ghostClone,
+      fromTiltDeg: 0,
+      toTiltDeg: 0,
+      fromRadius: "10px",
+      toRadius: "4px",
+      durationMs: 390,
+      easing: "cubic-bezier(0.32, 0, 0.2, 1)",
+      fadeFromOpacity: visiblePlate ? 1 : 0.9,
+      fadeToOpacity: 1,
+      onDone: () => {
+        morphHandleRef.current = null;
+        finishClose(true);
+      },
     });
-  }, [glideToProject, nextProject, resetOverlayScroll]);
+  }, [clearMorphHandles, triggerProjectSettle]);
+
+  const selectRecommendedProject = useCallback(
+    (projectId: string) => {
+      clearMorphHandles();
+      setMorphHiddenId(null);
+      setMorphTargetHidden(false);
+      setOverlayPhase("open");
+      const nextIdx = PROJECT_SLOTS.findIndex((p) => p.id === projectId);
+      if (nextIdx >= 0) {
+        glideToProject(nextIdx);
+      }
+      setActiveId(projectId);
+      requestAnimationFrame(() => {
+        resetOverlayScroll();
+      });
+    },
+    [clearMorphHandles, glideToProject, resetOverlayScroll],
+  );
+
+  const recommendedProjects = useMemo(() => {
+    if (activeIndex < 0) return [];
+    return [1, 2, 3]
+      .filter((offset) => offset < PROJECT_SLOTS.length)
+      .map((offset) => {
+        const project = PROJECT_SLOTS[(activeIndex + offset) % PROJECT_SLOTS.length];
+        return {
+          id: project.id,
+          title: project.title,
+          onSelect: () => selectRecommendedProject(project.id),
+        };
+      });
+  }, [activeIndex, selectRecommendedProject]);
 
   const handleOverlayScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
@@ -505,9 +700,20 @@ export function ProjectsBrowser() {
     [],
   );
 
+  useEffect(() => {
+    return () => {
+      clearMorphHandles();
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current);
+      }
+    };
+  }, [clearMorphHandles]);
+
   // Close overlay on Escape key or when header navigation is clicked.
   useEffect(() => {
-    const onCloseEvent = () => setActiveId(null);
+    const onCloseEvent = () => {
+      closeBriefImmediate();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && activeIdRef.current) {
         event.preventDefault();
@@ -520,7 +726,7 @@ export function ProjectsBrowser() {
       window.removeEventListener("close-project-detail", onCloseEvent);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [closeBrief]);
+  }, [closeBrief, closeBriefImmediate]);
 
   // Activate deep-space wander bridge while mounted on /projects.
   useEffect(() => {
@@ -677,7 +883,7 @@ export function ProjectsBrowser() {
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || activeIdRef.current) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest(".bottom-filter-shell, .project-story-overlay")) return;
+    if (target?.closest(".stage-footer-bar, .project-story-overlay")) return;
     dragRef.current = {
       active: true,
       moved: false,
@@ -759,12 +965,25 @@ export function ProjectsBrowser() {
     );
   }, [starCoords]);
 
+  const stageClassName = [
+    "space-map-stage",
+    dragging ? "space-map-dragging" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const overlayClassName = [
+    "project-story-overlay",
+    overlayPhase === "entering" ? "is-entering" : "",
+    overlayPhase === "closing" ? "is-closing" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <section
       ref={stageRef}
-      className={
-        dragging ? "space-map-stage space-map-dragging" : "space-map-stage"
-      }
+      className={stageClassName}
       aria-label="Interactive deep-space project map"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -798,8 +1017,8 @@ export function ProjectsBrowser() {
         {PROJECT_SLOTS.map((project, idx) => {
           const coord = starCoords[idx];
           const isNearest = nearestIndex === idx;
-          const matchesScope =
-            activeCategory === "All" || project.category === activeCategory;
+          const isMorphHidden = morphHiddenId === project.id;
+          const isSettled = settledId === project.id;
           return (
             <button
               key={project.id}
@@ -807,17 +1026,17 @@ export function ProjectsBrowser() {
                 nodeRefs.current[idx] = el;
               }}
               type="button"
-              className={`space-star-node space-star-tone-${project.starTone}${isNearest ? " is-nearest" : ""}${matchesScope ? "" : " is-dimmed"}`}
+              className={`space-star-node space-star-tone-${project.starTone}${isNearest ? " is-nearest" : ""}${isSettled ? " is-settled" : ""}`}
               style={
                 {
                   "--star-ring": `${coord.ringRadius}px`,
                   "--star-delay": `${(-idx * 1.1).toFixed(2)}s`,
-                } as React.CSSProperties
+                } as CSSProperties
               }
               aria-label={`Read case study for ${project.displayCode}: ${project.title} (${project.category})`}
-              onClick={() => {
+              onClick={(event) => {
                 if (performance.now() < dragRef.current.suppressClickUntil) return;
-                openBrief(project.id);
+                openBrief(project.id, event.currentTarget);
               }}
             >
               <span className="space-star-beacon" aria-hidden="true">
@@ -826,7 +1045,14 @@ export function ProjectsBrowser() {
               </span>
 
               <span className="space-star-card">
-                <span className="space-star-media" aria-hidden="true">
+                <span
+                  className={
+                    isMorphHidden
+                      ? "space-star-media is-morph-hidden"
+                      : "space-star-media"
+                  }
+                  aria-hidden="true"
+                >
                   {project.coverSrc ? (
                     <img
                       src={project.coverSrc}
@@ -851,209 +1077,251 @@ export function ProjectsBrowser() {
         })}
       </div>
 
-      {/* Bottom-middle horizontal-scroll category filter */}
-      {!activeProject ? (
-        <div className="bottom-filter-shell">
-          <div
-            className="bottom-filter-bar"
-            role="group"
-            aria-label="Filter projects by focus area"
-          >
-            {PROJECT_CATEGORIES.map((category) => {
-              const count =
-                category === "All"
-                  ? PROJECT_SLOTS.length
-                  : PROJECT_SLOTS.filter((p) => p.category === category).length;
-              const label = category === "All" ? "All Projects" : category;
-              const active = activeCategory === category;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  className={
-                    active
-                      ? "bottom-filter-pill is-active"
-                      : "bottom-filter-pill"
-                  }
-                  aria-pressed={active}
-                  onClick={() => handleSelectCategory(category)}
-                >
-                  <span>{label}</span>
-                  <span className="bottom-filter-count">({count})</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
+      {/* Minimal footer aligned horizontally with the bottom-right fan */}
+      {!activeProject ? <MinimalStageFooter variant="stage" /> : null}
 
       {/* Non-top-layer row-oriented story overlay keeping the sticky header navigation visible */}
       {activeProject ? (
         <div
+          key={activeProject.id}
           ref={overlayRef}
-          className="project-story-overlay"
+          className={overlayClassName}
           role="dialog"
           aria-modal="true"
           aria-labelledby="project-dialog-title"
           data-scroll-contrast="0.00"
           onScroll={handleOverlayScroll}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              closeBrief();
+            }
+          }}
         >
-          <div className="story-close-dock">
-            <button
-              ref={closeBtnRef}
-              type="button"
-              className="story-close-btn"
-              aria-label="Close case study"
-              onClick={closeBrief}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 18 18"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                aria-hidden="true"
+          <div className="overlay-scroll-shell">
+            <div className="story-close-dock">
+              <button
+                ref={closeBtnRef}
+                type="button"
+                className="story-close-btn"
+                aria-label="Close case study"
+                onClick={closeBrief}
               >
-                <line x1="4" y1="4" x2="14" y2="14" />
-                <line x1="14" y1="4" x2="4" y2="14" />
-              </svg>
-            </button>
-          </div>
-
-          <article className="story-article">
-            {/* Row 1: Editorial header + clean metadata strip */}
-            <header className="story-header">
-              <p className="story-meta-line">
-                {activeProject.category} · {activeProject.timeframe}
-              </p>
-              <h2 id="project-dialog-title" className="story-title">
-                {activeProject.title}
-              </h2>
-              <p className="story-lead">{activeProject.summary}</p>
-
-              <dl className="story-facts-row">
-                <div>
-                  <dt>Role</dt>
-                  <dd>{activeProject.role}</dd>
-                </div>
-                <div>
-                  <dt>Discipline</dt>
-                  <dd>{activeProject.category}</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>{activeProject.status}</dd>
-                </div>
-              </dl>
-            </header>
-
-            {/* Row 2: Full-width calm hero visual */}
-            <figure className="story-hero-figure">
-              <div className="story-plate">
-                {activeProject.coverSrc ? (
-                  <img
-                    src={activeProject.coverSrc}
-                    alt={`${activeProject.title} overview`}
-                    className="story-plate-img"
-                  />
-                ) : (
-                  <ShowcasePlateSvg kind={activeProject.thumbKind} />
-                )}
-              </div>
-              <figcaption className="story-caption">
-                <span>{activeProject.displayCode} Overview</span>
-                <span>{activeProject.status}</span>
-              </figcaption>
-            </figure>
-
-            {/* Row 3: Problem context */}
-            <section className="story-row" aria-labelledby="story-problem-h">
-              <h3 id="story-problem-h" className="story-row-heading">
-                The Problem
-              </h3>
-              <p className="story-prose">{activeProject.problemContext}</p>
-            </section>
-
-            {/* Row 4: Business analysis & product design solution */}
-            <section className="story-row" aria-labelledby="story-solution-h">
-              <h3 id="story-solution-h" className="story-row-heading">
-                Business Analysis and Solution Design
-              </h3>
-              <p className="story-prose">{activeProject.analysisApproach}</p>
-              <ul className="story-deliverables">
-                {activeProject.deliverables.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </section>
-
-            {/* Row 5: Calm row-oriented visual walkthrough (no staggered collage) */}
-            <section className="story-row" aria-labelledby="story-walkthrough-h">
-              <h3 id="story-walkthrough-h" className="story-row-heading">
-                Solution Walkthrough
-              </h3>
-              <div className="story-figures-stack">
-                {activeProject.showcaseFrames.map((frame) => (
-                  <figure
-                    key={`${activeProject.id}-${frame.fig}`}
-                    className="story-figure-row"
-                  >
-                    <div className="story-figure-copy">
-                      <h4 className="story-figure-title">{frame.title}</h4>
-                      <p className="story-figure-takeaway">{frame.quote}</p>
-                      <p className="story-figure-context">{frame.context}</p>
-                    </div>
-                    <div className="story-plate">
-                      {frame.src ? (
-                        <img
-                          src={frame.src}
-                          alt={`${activeProject.title}: ${frame.title}`}
-                          className="story-plate-img"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <ShowcasePlateSvg kind={frame.diagramKind} />
-                      )}
-                    </div>
-                    <figcaption className="story-caption">
-                      <span>{frame.fig}</span>
-                      <span>{frame.dimensions}</span>
-                    </figcaption>
-                  </figure>
-                ))}
-              </div>
-            </section>
-
-            {/* Row 6: Measurable outcome */}
-            <section className="story-row" aria-labelledby="story-outcome-h">
-              <h3 id="story-outcome-h" className="story-row-heading">
-                Outcome
-              </h3>
-              <p className="story-prose story-outcome-prose">
-                {activeProject.outcome}
-              </p>
-            </section>
-
-            {/* Row 7: Suggestive Read Next row matching album footer */}
-            {nextProject ? (
-              <footer className="story-read-next">
-                <p className="story-next-heading">Read Next</p>
-                <button
-                  type="button"
-                  className="story-next-row"
-                  onClick={openNextProject}
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  aria-hidden="true"
                 >
-                  <span className="story-next-title">{nextProject.title}</span>
-                  <span className="story-next-dashes" aria-hidden="true" />
-                  <span className="story-next-arrow" aria-hidden="true">
-                    &#8599;
-                  </span>
-                </button>
-              </footer>
-            ) : null}
-          </article>
+                  <line x1="4" y1="4" x2="14" y2="14" />
+                  <line x1="14" y1="4" x2="4" y2="14" />
+                </svg>
+              </button>
+            </div>
+
+            <article className="story-article">
+              {/* Row 1: Editorial header + clean metadata strip */}
+              <header className="story-header story-reveal-1">
+                <p className="story-meta-line">
+                  {activeProject.category} ·{" "}
+                  <RichProjectText
+                    text={activeProject.timeframe}
+                    prRepoUrl={activeProject.prRepoUrl}
+                  />
+                </p>
+                <h2 id="project-dialog-title" className="story-title">
+                  {activeProject.title}
+                </h2>
+                <p className="story-lead">
+                  <RichProjectText
+                    text={activeProject.summary}
+                    prRepoUrl={activeProject.prRepoUrl}
+                  />
+                </p>
+
+                <dl className="story-facts-row">
+                  <div>
+                    <dt>Role</dt>
+                    <dd>{activeProject.role}</dd>
+                  </div>
+                  <div>
+                    <dt>Discipline</dt>
+                    <dd>{activeProject.category}</dd>
+                  </div>
+                  <div>
+                    <dt>Status</dt>
+                    <dd>{activeProject.status}</dd>
+                  </div>
+                </dl>
+              </header>
+
+              {/* Row 2: Full-width calm hero visual */}
+              <figure className="story-hero-figure">
+                <div
+                  ref={heroPlateRef}
+                  className={
+                    morphTargetHidden
+                      ? "story-plate is-morph-target-hidden"
+                      : "story-plate"
+                  }
+                >
+                  {activeProject.coverSrc ? (
+                    <img
+                      src={activeProject.coverSrc}
+                      alt={`${activeProject.title} overview`}
+                      className="story-plate-img"
+                    />
+                  ) : (
+                    <ShowcasePlateSvg kind={activeProject.thumbKind} />
+                  )}
+                </div>
+                <figcaption className="story-caption">
+                  <span>{activeProject.displayCode} Overview</span>
+                  <span>{activeProject.status}</span>
+                </figcaption>
+              </figure>
+
+              {/* Row 3: Problem context */}
+              <section
+                className="story-row story-reveal-3"
+                aria-labelledby="story-problem-h"
+              >
+                <h3 id="story-problem-h" className="story-row-heading">
+                  The Problem
+                </h3>
+                <p className="story-prose">
+                  <RichProjectText
+                    text={activeProject.problemContext}
+                    prRepoUrl={activeProject.prRepoUrl}
+                  />
+                </p>
+              </section>
+
+              {/* Row 4: Business analysis & product design solution */}
+              <section
+                className="story-row story-reveal-3"
+                aria-labelledby="story-solution-h"
+              >
+                <h3 id="story-solution-h" className="story-row-heading">
+                  Business Analysis and Solution Design
+                </h3>
+                <p className="story-prose">
+                  <RichProjectText
+                    text={activeProject.analysisApproach}
+                    prRepoUrl={activeProject.prRepoUrl}
+                  />
+                </p>
+                <ul className="story-deliverables">
+                  {activeProject.deliverables.map((line) => (
+                    <li key={line}>
+                      <RichProjectText
+                        text={line}
+                        prRepoUrl={activeProject.prRepoUrl}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              {/* Row 5: Calm row-oriented visual walkthrough */}
+              <section
+                className="story-row story-reveal-3"
+                aria-labelledby="story-walkthrough-h"
+              >
+                <h3 id="story-walkthrough-h" className="story-row-heading">
+                  Solution Walkthrough
+                </h3>
+                <div className="story-figures-stack">
+                  {activeProject.showcaseFrames.map((frame, fIdx) => (
+                    <figure
+                      key={`${activeProject.id}-${frame.fig}`}
+                      className="story-figure-row"
+                    >
+                      <div className="story-figure-copy">
+                        <h4 className="story-figure-title">
+                          <RichProjectText
+                            text={frame.title}
+                            prRepoUrl={activeProject.prRepoUrl}
+                          />
+                        </h4>
+                        <p className="story-figure-takeaway">
+                          <RichProjectText
+                            text={frame.quote}
+                            prRepoUrl={activeProject.prRepoUrl}
+                          />
+                        </p>
+                        <p className="story-figure-context">
+                          <RichProjectText
+                            text={frame.context}
+                            prRepoUrl={activeProject.prRepoUrl}
+                          />
+                        </p>
+                      </div>
+                      <div
+                        ref={(node) => {
+                          walkthroughPlateRefs.current[fIdx] = node;
+                        }}
+                        className={
+                          frame.maxWidthPx
+                            ? "story-plate story-plate-compact"
+                            : "story-plate"
+                        }
+                        style={
+                          frame.maxWidthPx
+                            ? ({
+                                maxInlineSize: `min(100%, ${frame.maxWidthPx}px)`,
+                              } as CSSProperties)
+                            : undefined
+                        }
+                      >
+                        {frame.src ? (
+                          <img
+                            src={frame.src}
+                            alt={`${activeProject.title}: ${frame.title}`}
+                            className="story-plate-img"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <ShowcasePlateSvg kind={frame.diagramKind} />
+                        )}
+                      </div>
+                      <figcaption className="story-caption">
+                        <span>{frame.fig}</span>
+                        <span>{frame.dimensions}</span>
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </section>
+
+              {/* Row 6: Measurable outcome */}
+              <section
+                className="story-row story-reveal-3"
+                aria-labelledby="story-outcome-h"
+              >
+                <h3 id="story-outcome-h" className="story-row-heading">
+                  Outcome
+                </h3>
+                <p className="story-prose story-outcome-prose">
+                  <RichProjectText
+                    text={activeProject.outcome}
+                    prRepoUrl={activeProject.prRepoUrl}
+                  />
+                </p>
+              </section>
+
+              {/* Row 7: 3-item left-aligned recommendations without dashes */}
+              <StoryRecommendations
+                heading="Read Next"
+                items={recommendedProjects}
+              />
+            </article>
+
+            <MinimalStageFooter variant="overlay" />
+          </div>
         </div>
       ) : null}
     </section>

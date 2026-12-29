@@ -113,6 +113,8 @@ test("project dossiers and dashboard data satisfy career profile hygiene and con
     "Official resume PDF must exist in public/",
   );
   assert.equal(CAREER_METRICS.length, 4);
+  assert.equal(CAREER_METRICS[3].value, "70%+");
+  assert.ok(CAREER_METRICS[3].detail.includes("1 week to 1-2 days"));
   assert.equal(CORE_COMPETENCIES.length, 6);
   assert.equal(CAREER_EXPERIENCE.length, 3);
   assert.equal(CAREER_EDUCATION.length, 3);
@@ -498,6 +500,53 @@ test("sky-transitions helpers synchronize camera pan arrival and content reveal 
   const fromMidSky = resolveCameraPanPlan("/", "/contact", 0.5);
   assert.equal(fromMidSky.direction, -1);
   assert.ok(fromMidSky.durationMs > 0);
+});
+
+test("tokenizeProjectText linkifies URLs and Sunflower Land PR numbers without false positives", async () => {
+  const { tokenizeProjectText } = await import("../lib/project-links.ts");
+
+  const sunflower = PROJECT_SLOTS.find((p) => p.id === "project-04");
+  assert.ok(sunflower);
+  assert.equal(
+    sunflower.prRepoUrl,
+    "https://github.com/sunflower-land/sunflower-land/pull",
+  );
+  assert.ok(
+    sunflower.showcaseFrames[0].maxWidthPx &&
+      sunflower.showcaseFrames[0].maxWidthPx <= 240,
+    "Sunflower Land Figure 01 should stay compact",
+  );
+
+  const prTokens = tokenizeProjectText(
+    "Merged (#1238, #1759) and visited https://example.com/docs.",
+    { prRepoUrl: sunflower.prRepoUrl },
+  );
+  const links = prTokens.filter((s) => s.kind === "link");
+  assert.deepEqual(links, [
+    {
+      kind: "link",
+      text: "#1238",
+      href: "https://github.com/sunflower-land/sunflower-land/pull/1238",
+    },
+    {
+      kind: "link",
+      text: "#1759",
+      href: "https://github.com/sunflower-land/sunflower-land/pull/1759",
+    },
+    {
+      kind: "link",
+      text: "https://example.com/docs",
+      href: "https://example.com/docs",
+    },
+  ]);
+
+  const domainTokens = tokenizeProjectText(
+    "Live at parokibrayut.org built with Next.js for Serangkai.Co.",
+  );
+  assert.deepEqual(
+    domainTokens.filter((s) => s.kind === "link"),
+    [{ kind: "link", text: "parokibrayut.org", href: "https://parokibrayut.org" }],
+  );
 });
 
 

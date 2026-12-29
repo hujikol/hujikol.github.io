@@ -1,3 +1,15 @@
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 :root {
   --sky-deep: #02040d;
   --sky-base: #1240a8;
@@ -14,9 +26,11 @@
   --danger-bg: rgba(88, 12, 24, 0.82);
   --text-shadow-sky: 0 1px 2px rgba(2, 6, 22, 0.98), 0 2px 14px rgba(2, 8, 28, 0.9), 0 5px 28px rgba(2, 8, 28, 0.64);
   --font-display: var(--font-serif), var(--font-roboto), "Plus Jakarta Sans", "Roboto", sans-serif;
-  --font-accent-serif: var(--font-editorial-serif), "Newsreader", Georgia, "Times New Roman", serif;
+  --font-accent-serif: var(--font-editorial-serif), "Crimson Text", Georgia, "Times New Roman", serif;
   --radius-sm: 2px;
   --max-width: 74rem;
+  --edge-pad: clamp(1rem, 4vw, 3rem);
+  --container-inset-end: max(var(--edge-pad), calc((100vw - var(--max-width)) / 2));
   --header-h: 5.15rem;
   --main-top-pad: clamp(1.5rem, 4dvh, 2.75rem);
   color-scheme: dark;
@@ -36,11 +50,12 @@ html {
   line-height: 1.55;
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 @supports not (font-size-adjust: from-font) {
   .nav-link-cta {
-    font-size: 1.04rem;
+    font-size: 0.9rem;
   }
 }
 
@@ -141,6 +156,7 @@ summary:focus-visible {
   min-block-size: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow-x: clip;
 }
 
 /* Unboxed edge-free header pinned to the top of the viewport */
@@ -152,7 +168,7 @@ summary:focus-visible {
   inset-inline: 0;
   inset-block-start: 0;
   z-index: 50;
-  padding-inline: clamp(1rem, 4vw, 3rem);
+  padding-inline: var(--edge-pad);
   padding-block: 1.05rem 1.35rem;
   background: linear-gradient(
     to bottom,
@@ -278,15 +294,6 @@ summary:focus-visible {
   gap: clamp(1.1rem, 2.6vw, 2.35rem);
 }
 
-.nav-link-cta {
-  margin-inline-start: auto;
-  font-family: var(--font-accent-serif);
-  font-style: italic;
-  font-size: 1.04rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-}
-
 .nav-link {
   position: relative;
   padding: 0.45rem 0.15rem;
@@ -317,6 +324,104 @@ summary:focus-visible {
 .nav-link-active::after,
 .nav-link:hover::after {
   transform: scaleX(1);
+}
+
+.nav-link-cta {
+  font-family: var(--font-accent-serif);
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+.site-header .nav-link-cta {
+  --brush-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 64' preserveAspectRatio='none'%3E%3Cpath fill='%23000' d='M12 13C44 5 98 4 156 5C198 6 233 8 255 15C259 17 259 23 254 27C259 33 258 43 250 48C222 57 168 59 112 58C64 57 26 55 7 48C2 44 3 36 8 31C2 26 4 17 12 13Z'/%3E%3Cpath fill='%23000' d='M0 28Q9 26 18 28L16 32Q7 32 0 30Z'/%3E%3Cpath fill='%23000' d='M240 11Q251 10 260 13L258 17Q248 16 239 14Z'/%3E%3Cpath fill='%23000' d='M234 49Q247 49 259 44L257 49Q246 53 233 52Z'/%3E%3C/svg%3E");
+  position: relative;
+  isolation: isolate;
+  margin-inline-start: auto;
+  margin-inline-end: -0.62rem;
+  padding: 0.34rem 0.62rem;
+  font-size: 0.92rem;
+  line-height: 1.06;
+  text-align: end;
+  color: #ffffff;
+  text-shadow: var(--text-shadow-sky);
+}
+
+.site-header .nav-link-cta::before {
+  content: "";
+  position: absolute;
+  inset: -0.05rem -0.12rem;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #ffffff;
+  -webkit-mask-image: var(--brush-mask);
+  mask-image: var(--brush-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  clip-path: inset(0 100% 0 0);
+  opacity: 0.98;
+  transition:
+    clip-path 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+}
+
+.site-header .nav-link-cta::after {
+  inset-inline: 0.62rem;
+  transition: transform 220ms ease, opacity 180ms ease;
+}
+
+.nav-cta-text {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.06;
+  color: #ffffff;
+  mix-blend-mode: difference;
+  transition: text-shadow 140ms ease;
+}
+
+.nav-cta-line {
+  display: block;
+}
+
+.site-header .nav-link-cta:hover,
+.site-header .nav-link-cta:focus-visible {
+  color: #ffffff;
+  text-shadow: none;
+}
+
+.site-header .nav-link-cta:hover .nav-cta-text,
+.site-header .nav-link-cta:focus-visible .nav-cta-text {
+  text-shadow: none;
+}
+
+.site-header .nav-link-cta:hover::before,
+.site-header .nav-link-cta:focus-visible::before {
+  clip-path: inset(0 0 0 0);
+  opacity: 1;
+}
+
+.site-header .nav-link-cta:hover::after,
+.site-header .nav-link-cta:focus-visible::after {
+  transform: scaleX(0);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header .nav-link-cta::before {
+    clip-path: inset(0 0 0 0);
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .site-header .nav-link-cta:hover::before,
+  .site-header .nav-link-cta:focus-visible::before {
+    opacity: 1;
+  }
 }
 
 .header-controls {
@@ -426,6 +531,21 @@ summary:focus-visible {
   border-block-end: 0;
 }
 
+.mobile-nav-link.nav-link-cta {
+  margin-inline-start: 0;
+  padding: 0.9rem 1.1rem;
+}
+
+.mobile-nav-link.nav-link-cta .nav-cta-text {
+  align-items: flex-start;
+  mix-blend-mode: normal;
+  color: inherit;
+}
+
+.mobile-nav-link.nav-link-cta::before {
+  inset: 0.3rem 0.5rem;
+}
+
 .mobile-nav-link.nav-link-active {
   color: var(--accent-sun);
   font-weight: 600;
@@ -437,7 +557,7 @@ summary:focus-visible {
   inline-size: 100%;
   max-inline-size: var(--max-width);
   margin-inline: auto;
-  padding-inline: clamp(1rem, 4vw, 3rem);
+  padding-inline: var(--edge-pad);
   padding-block: calc(var(--header-h) + var(--main-top-pad)) clamp(3rem, 8dvh, 5.5rem);
 }
 
@@ -608,19 +728,21 @@ h3 {
   min-block-size: 100dvh;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: center;
   align-items: center;
   text-align: center;
   margin-inline: auto;
-  padding-block: calc(var(--header-h) + 1rem) clamp(1.5rem, 4dvh, 2.75rem);
+  padding-block: 0;
   max-inline-size: 66rem;
   pointer-events: none;
 }
 
 .hero-mouse-scroll {
-  position: relative;
+  position: absolute;
+  inset-block-end: clamp(1.25rem, 3.5dvh, 2.25rem);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
   z-index: 2;
-  margin-block-start: auto;
   display: inline-grid;
   place-items: center;
   inline-size: 2.75rem;
@@ -638,7 +760,7 @@ h3 {
 .hero-mouse-scroll:hover,
 .hero-mouse-scroll:focus-visible {
   opacity: 1;
-  transform: translateY(2px);
+  transform: translateX(-50%) translateY(2px);
 }
 
 .hero-mouse-shell {
@@ -710,8 +832,8 @@ h3 {
   overflow: visible;
   inline-size: auto;
   block-size: auto;
-  margin: 0 0 auto;
-  padding-block-start: clamp(3rem, 12dvh, 7rem);
+  margin: 0;
+  padding-block-start: 0;
   white-space: normal;
   font-family: var(--font-display);
   font-size: clamp(2.1rem, 1.3rem + 3.2vw, 4.1rem);
@@ -722,6 +844,72 @@ h3 {
   text-align: center;
   max-inline-size: 20ch;
   text-shadow: var(--text-shadow-sky);
+  pointer-events: auto;
+}
+
+.hero-serif-word-sky {
+  color: #ffffff;
+}
+
+.hero-serif-word-imagination {
+  color: #fffbf0;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.hero-imag-letter {
+  display: inline-block;
+  position: relative;
+  will-change: transform, opacity, filter;
+}
+
+@keyframes hero-letter-aurora-dissolve {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+    color: #fffbf0;
+    text-shadow: var(--text-shadow-sky);
+  }
+  26% {
+    opacity: 0.72;
+    transform: translate3d(0, -4px, 0) scale(1.06);
+    filter: blur(1.4px);
+    color: #36ffb5;
+    text-shadow:
+      0 0 14px rgba(54, 255, 181, 0.92),
+      0 -8px 26px rgba(32, 224, 255, 0.78),
+      0 -16px 38px rgba(164, 78, 255, 0.56);
+  }
+  44% {
+    opacity: 0.08;
+    transform: translate3d(0, -10px, 0) scale(1.1);
+    filter: blur(4px);
+    color: #20e0ff;
+    text-shadow:
+      0 -6px 22px rgba(32, 224, 255, 0.85),
+      0 -16px 36px rgba(164, 78, 255, 0.65);
+  }
+  68% {
+    opacity: 0;
+    transform: translate3d(0, -3px, 0) scale(1.02);
+    filter: blur(3px);
+    color: #a44eff;
+    text-shadow: 0 -6px 18px rgba(164, 78, 255, 0.25);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+    color: #fffbf0;
+    text-shadow: var(--text-shadow-sky);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-layer:not(.motion-paused) .hero-imag-letter.is-auroring {
+    animation: hero-letter-aurora-dissolve 1.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
 }
 
 body.cursor-imagination {
@@ -2924,7 +3112,8 @@ dialog.lightbox-dialog::backdrop {
   max-inline-size: var(--max-width);
   margin-inline: auto;
   border-block-start: 1px solid var(--hairline);
-  padding-block-start: 1.15rem;
+  padding-block-start: 0.6rem;
+  padding-block-end: 0;
 }
 
 .footer-minimal {
@@ -2933,12 +3122,14 @@ dialog.lightbox-dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem 1.5rem;
+  padding-inline-end: 3.75rem;
 }
 
 .footer-minimal-left {
-  display: flex;
+  min-block-size: 2.75rem;
+  display: inline-flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0.35rem 1.1rem;
   text-shadow: var(--text-shadow-sky);
 }
@@ -3003,12 +3194,19 @@ dialog.lightbox-dialog::backdrop {
   border-block-end-color: var(--accent-sun);
 }
 
-/* Bottom-right floating stack: bare 3-blade sky fan toggle directly above Ascend */
+/* Bottom-right floating stack: identical container box to .site-header/.header-inner for 0px right alignment at any scrollbar width */
 .floating-corner-stack {
   position: fixed;
+  inset-inline: 0;
   inset-block-end: clamp(1rem, 2.8dvh, 1.75rem);
-  inset-inline-end: clamp(1rem, 3vw, 2rem);
+  padding-inline: var(--edge-pad);
   z-index: 40;
+  pointer-events: none;
+}
+
+.floating-corner-inner {
+  max-inline-size: var(--max-width);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -3027,6 +3225,7 @@ dialog.lightbox-dialog::backdrop {
   place-items: center;
   inline-size: 2.75rem;
   block-size: 2.75rem;
+  margin-inline-end: -0.75rem;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -3083,16 +3282,16 @@ dialog.lightbox-dialog::backdrop {
 .floating-ascend-slot {
   display: grid;
   grid-template-rows: 0fr;
-  margin-block-start: 0;
+  margin-block-end: 0;
   pointer-events: none;
   transition:
     grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    margin-block-start 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    margin-block-end 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .floating-ascend-slot.is-visible {
   grid-template-rows: 1fr;
-  margin-block-start: 0.4rem;
+  margin-block-end: 0.45rem;
 }
 
 .floating-ascend-slot-inner {
@@ -3107,7 +3306,7 @@ dialog.lightbox-dialog::backdrop {
 
 .floating-ascend {
   min-block-size: 2.75rem;
-  padding: 0.35rem 0.45rem 0.4rem 0;
+  padding: 0.35rem 0 0.4rem 0;
   border: 0;
   background: transparent;
   backdrop-filter: none;
@@ -3173,6 +3372,7 @@ dialog.lightbox-dialog::backdrop {
   flex-direction: column;
   justify-content: space-between;
   background: none;
+  overflow-x: clip;
 }
 
 .meadow-callout {
@@ -3183,6 +3383,15 @@ dialog.lightbox-dialog::backdrop {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  overflow-x: clip;
+}
+
+/* Graceful rolling meadow + lone tree + wildflowers fallback when WebGL is unavailable */
+.sky-webgl-fallback .meadow-callout {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 900' preserveAspectRatio='xMidYMax slice'%3E%3Cdefs%3E%3ClinearGradient id='sky' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230c3a8c' stop-opacity='0'/%3E%3Cstop offset='0.48' stop-color='%233d87d8' stop-opacity='0.65'/%3E%3Cstop offset='0.78' stop-color='%23a6dcff' stop-opacity='0.92'/%3E%3C/linearGradient%3E%3ClinearGradient id='hillMain' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232e4f1a'/%3E%3Cstop offset='0.52' stop-color='%236d8627'/%3E%3Cstop offset='1' stop-color='%23c4ab35'/%3E%3C/linearGradient%3E%3ClinearGradient id='hillFore' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23b58c24'/%3E%3Cstop offset='1' stop-color='%232f280b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1440' height='900' fill='url(%23sky)'/%3E%3Cpath d='M0 640 Q420 580 860 618 T1440 585 V900 H0 Z' fill='%232f6448'/%3E%3Cpath d='M0 685 Q520 595 980 622 T1440 605 V900 H0 Z' fill='%23597a26'/%3E%3Cpath d='M0 705 Q460 600 720 612 T1440 695 V900 H0 Z' fill='url(%23hillMain)'/%3E%3Cellipse cx='652' cy='626' rx='64' ry='11' fill='%2310240f' opacity='0.46'/%3E%3Cpath d='M717 616 L718 574 L705 561 M720 616 L721 573 L735 559' stroke='%233b2817' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3Cg fill='%23234a1a'%3E%3Ccircle cx='720' cy='548' r='28'/%3E%3Ccircle cx='698' cy='558' r='19'/%3E%3Ccircle cx='742' cy='556' r='20'/%3E%3C/g%3E%3Cg fill='%23698827'%3E%3Ccircle cx='726' cy='540' r='20'/%3E%3Ccircle cx='744' cy='548' r='13'/%3E%3C/g%3E%3Cg fill='%23c4cc49'%3E%3Ccircle cx='733' cy='533' r='11'/%3E%3C/g%3E%3Cpath d='M0 755 Q270 742 540 818 T1080 885 V900 H0 Z' fill='url(%23hillFore)'/%3E%3Cg opacity='0.94'%3E%3Ccircle cx='185' cy='778' r='4.5' fill='%23fffef0'/%3E%3Ccircle cx='185' cy='778' r='1.8' fill='%23f5b81d'/%3E%3Ccircle cx='248' cy='808' r='5' fill='%23ffe135'/%3E%3Ccircle cx='312' cy='790' r='4' fill='%238cd6ff'/%3E%3Ccircle cx='395' cy='826' r='4.5' fill='%23ffa3bd'/%3E%3Ccircle cx='465' cy='762' r='3.5' fill='%23fffef0'/%3E%3Ccircle cx='548' cy='714' r='3.2' fill='%23ffe135'/%3E%3Ccircle cx='614' cy='698' r='3' fill='%23fffef0'/%3E%3Ccircle cx='796' cy='682' r='3.2' fill='%23fffef0'/%3E%3Ccircle cx='858' cy='708' r='3.5' fill='%238cd6ff'/%3E%3Ccircle cx='934' cy='692' r='3.2' fill='%23ffe135'/%3E%3Ccircle cx='1018' cy='728' r='3.8' fill='%23ffa3bd'/%3E%3Ccircle cx='1124' cy='748' r='3.8' fill='%23fffef0'/%3E%3Ccircle cx='1216' cy='732' r='3.5' fill='%23ffe135'/%3E%3Ccircle cx='1298' cy='764' r='4' fill='%238cd6ff'/%3E%3Ccircle cx='98' cy='822' r='5' fill='%23fffef0'/%3E%3Ccircle cx='98' cy='822' r='2' fill='%23f5b81d'/%3E%3C/g%3E%3Cpath d='M180 510 Q275 495 360 526 M920 455 Q1035 440 1140 472' stroke='%23ffffff' stroke-width='1.5' stroke-opacity='0.62' fill='none'/%3E%3C/svg%3E");
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
 }
 
 .land-footer-main {
@@ -3191,7 +3400,7 @@ dialog.lightbox-dialog::backdrop {
   inline-size: 100%;
   max-inline-size: var(--max-width);
   margin-inline: auto;
-  padding-inline: clamp(1rem, 4vw, 3rem);
+  padding-inline: var(--edge-pad);
   padding-block: calc(var(--header-h) + clamp(2.5rem, 8dvh, 5.5rem)) clamp(2rem, 6dvh, 4rem);
   display: flex;
   flex-direction: column;
@@ -3216,11 +3425,11 @@ dialog.lightbox-dialog::backdrop {
 .land-footer-heading {
   margin: 0;
   font-family: var(--font-accent-serif);
-  font-style: italic;
+  font-style: normal;
   font-size: clamp(2.4rem, 1.55rem + 2.8vw, 4rem);
-  font-weight: 400;
-  line-height: 1.04;
-  letter-spacing: -0.015em;
+  font-weight: 600;
+  line-height: 1.06;
+  letter-spacing: 0.005em;
   color: #ffffff;
   text-shadow: 0 2px 18px rgba(5, 22, 60, 0.72);
 }
@@ -3256,14 +3465,59 @@ dialog.lightbox-dialog::backdrop {
 .land-footer-bar {
   inline-size: 100%;
   margin-block-start: auto;
-  padding-inline: clamp(1rem, 4vw, 3rem);
-  padding-block: 0.85rem 1.15rem;
+  padding-inline: var(--edge-pad);
+  padding-block: 0.65rem clamp(1rem, 2.8dvh, 1.75rem);
   background: linear-gradient(
     to top,
     rgba(5, 22, 14, 0.78) 0%,
     rgba(5, 22, 14, 0.36) 66%,
     transparent 100%
   );
+}
+
+/* Minimal fixed stage footer on /projects aligned horizontally with the bottom-right fan */
+.stage-footer-bar {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 25;
+  padding-inline: var(--edge-pad);
+  padding-block: 0.65rem clamp(1rem, 2.8dvh, 1.75rem);
+  background: linear-gradient(
+    to top,
+    rgba(3, 6, 20, 0.72) 0%,
+    rgba(3, 6, 20, 0.26) 66%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.stage-footer-bar .footer-inner {
+  border-block-start-color: rgba(248, 250, 255, 0.22);
+}
+
+/* Integrated footer inside detailed album and project overlays, aligned with the fan */
+.overlay-scroll-shell {
+  min-block-size: calc(100dvh - var(--header-h));
+  display: flex;
+  flex-direction: column;
+}
+
+.overlay-scroll-shell .album-story-article,
+.overlay-scroll-shell .story-article {
+  flex: 1 0 auto;
+  padding-block-end: clamp(2.5rem, 6dvh, 4rem);
+}
+
+.overlay-footer-bar {
+  inline-size: 100%;
+  margin-block-start: auto;
+  padding-inline: var(--edge-pad);
+  padding-block: 0.65rem clamp(1rem, 2.8dvh, 1.75rem);
+}
+
+.overlay-footer-bar .footer-inner {
+  border-block-start-color: rgba(248, 250, 255, 0.22);
 }
 
 @media (max-width: 56rem) {
@@ -3319,7 +3573,7 @@ dialog.lightbox-dialog::backdrop {
 @media (max-width: 36rem) {
   .hero-stage {
     min-block-size: 100dvh;
-    padding-block: calc(var(--header-h) + 1rem) clamp(1.75rem, 5dvh, 3rem);
+    padding-block: 0;
   }
 
   .gallery-grid {
@@ -4390,7 +4644,6 @@ dialog.lightbox-dialog::backdrop {
   color: var(--ink-on-sky);
   background-color: rgba(4, 14, 38, calc(0.14 + var(--overlay-scroll, 0) * 0.14));
   backdrop-filter: blur(4px);
-  animation: story-overlay-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .album-story-article {
@@ -5149,8 +5402,9 @@ dialog.lightbox-dialog::backdrop {
 .hero-serif-word {
   font-family: var(--font-accent-serif);
   font-style: italic;
-  font-weight: 500;
-  font-size: 1.16em;
+  font-weight: 600;
+  font-size: 1.24em;
+  padding-inline: 0.04em 0.1em;
 }
 
 .bottom-filter-shell[hidden],
@@ -5159,7 +5413,7 @@ dialog.lightbox-dialog::backdrop {
   display: none !important;
 }
 
-/* Bottom horizontal-scroll filter bar aligned cleanly with the bottom-right fan without overlap */
+/* Bottom horizontal-scroll gallery filter bar aligned cleanly with the bottom-right fan */
 .bottom-filter-shell {
   position: fixed;
   inset-block-end: clamp(1rem, 2.8dvh, 1.75rem);
@@ -5169,13 +5423,47 @@ dialog.lightbox-dialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.25rem;
   min-block-size: 2.75rem;
-  max-inline-size: calc(100vw - (clamp(1rem, 3vw, 2rem) + 4.5rem) * 2);
+  max-inline-size: min(calc(100vw - (var(--container-inset-end) + 3.5rem) * 2), 26rem);
   pointer-events: none;
+}
+
+.filter-scroll-arrow {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.85rem;
+  block-size: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(248, 250, 255, 0.92);
+  font-size: 1.35rem;
+  line-height: 1;
+  text-shadow: var(--text-shadow-sky);
+  transition:
+    color 180ms ease,
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+.filter-scroll-arrow:hover:not(:disabled),
+.filter-scroll-arrow:focus-visible:not(:disabled) {
+  color: var(--accent-sun);
+  transform: scale(1.12);
+}
+
+.filter-scroll-arrow:disabled {
+  opacity: 0.22;
+  cursor: default;
 }
 
 .bottom-filter-bar {
   pointer-events: auto;
+  flex: 1 1 auto;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   gap: 0.35rem 1.25rem;
@@ -5186,7 +5474,7 @@ dialog.lightbox-dialog::backdrop {
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   white-space: nowrap;
-  padding: 0.25rem 0.95rem;
+  padding: 0.25rem 1.1rem;
   border-radius: 999px;
   background-color: rgba(4, 14, 38, 0.24);
   backdrop-filter: blur(8px);
@@ -5196,6 +5484,39 @@ dialog.lightbox-dialog::backdrop {
 
 .bottom-filter-bar::-webkit-scrollbar {
   display: none;
+}
+
+.gallery-filter-scroll {
+  padding-inline: 1.15rem;
+  touch-action: pan-x;
+  cursor: grab;
+  user-select: none;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+}
+
+.gallery-filter-scroll.is-dragging {
+  cursor: grabbing;
+}
+
+.gallery-filter-scroll.more-start {
+  --fade-start: 2rem;
+}
+
+.gallery-filter-scroll.more-end {
+  --fade-end: 2rem;
 }
 
 .bottom-filter-pill {
@@ -5275,19 +5596,69 @@ dialog.lightbox-dialog::backdrop {
 
 @media (max-width: 44rem) {
   .bottom-filter-shell {
-    inset-inline-start: clamp(0.75rem, 3vw, 1.25rem);
-    inset-inline-end: calc(clamp(1rem, 3vw, 2rem) + 3.5rem);
+    inset-inline-start: var(--edge-pad);
+    inset-inline-end: calc(var(--container-inset-end) + 2.75rem);
     transform: none;
     max-inline-size: none;
     justify-content: flex-start;
   }
 }
 
-/* Non-top-layer row-oriented project story overlay keeping sticky header navigation visible */
-@keyframes story-overlay-in {
+/* Smooth GPU-composited FLIP thumbnail zoom-in & warp-back exit morphs */
+.story-zoom-ghost {
+  position: fixed;
+  z-index: 65;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform-origin: center center;
+  border: 1px solid rgba(255, 241, 201, 0.54);
+  background-color: #050c20;
+}
+
+.story-zoom-ghost-media {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.story-zoom-ghost-svg-wrap,
+.story-zoom-ghost-svg-wrap svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.is-morph-hidden,
+.is-morph-target-hidden {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+@keyframes overlay-fade-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes overlay-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes story-content-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
   }
   to {
     opacity: 1;
@@ -5295,6 +5666,58 @@ dialog.lightbox-dialog::backdrop {
   }
 }
 
+@keyframes card-warp-settle {
+  0% {
+    box-shadow:
+      0 26px 64px rgba(2, 8, 28, 0.72),
+      0 0 28px rgba(255, 241, 201, 0.48);
+    border-color: #ffffff;
+  }
+  100% {
+    box-shadow: 0 22px 54px rgba(3, 12, 38, 0.56);
+    border-color: var(--accent-sun);
+  }
+}
+
+.album-story-overlay.is-entering,
+.project-story-overlay.is-entering {
+  animation: overlay-fade-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.album-story-overlay.is-closing,
+.project-story-overlay.is-closing {
+  pointer-events: none;
+  animation: overlay-fade-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.sky-album-node.is-settled .sky-album-cover,
+.space-star-node.is-settled .space-star-card {
+  animation: card-warp-settle 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.story-reveal-1 {
+  animation: story-content-rise 340ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+}
+
+.story-reveal-2 {
+  animation: story-content-rise 380ms cubic-bezier(0.22, 1, 0.36, 1) 130ms both;
+}
+
+.story-reveal-3 {
+  animation: story-content-rise 400ms cubic-bezier(0.22, 1, 0.36, 1) 190ms both;
+}
+
+.motion-paused .album-story-overlay,
+.motion-paused .project-story-overlay,
+.motion-paused .story-reveal-1,
+.motion-paused .story-reveal-2,
+.motion-paused .story-reveal-3,
+.motion-paused .sky-album-node.is-settled .sky-album-cover,
+.motion-paused .space-star-node.is-settled .space-star-card {
+  animation: none;
+}
+
+/* Non-top-layer row-oriented project story overlay keeping sticky header navigation visible */
 .project-story-overlay {
   position: fixed;
   inset: 0;
@@ -5305,7 +5728,6 @@ dialog.lightbox-dialog::backdrop {
   color: var(--ink-on-sky);
   background-color: rgba(4, 10, 28, calc(0.52 + var(--overlay-scroll, 0) * 0.18));
   backdrop-filter: blur(calc(8px + var(--overlay-scroll, 0) * 4px));
-  animation: story-overlay-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .story-close-dock {
@@ -5451,11 +5873,31 @@ dialog.lightbox-dialog::backdrop {
   box-shadow: 0 22px 54px rgba(2, 6, 20, 0.48);
 }
 
+.story-plate-compact {
+  inline-size: fit-content;
+  align-self: flex-start;
+}
+
 .story-plate svg,
 .story-plate-img {
   display: block;
   inline-size: 100%;
   block-size: auto;
+}
+
+.story-inline-link {
+  color: var(--accent-sun);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 241, 201, 0.68);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+  transition: color 180ms ease, text-decoration-color 180ms ease;
+}
+
+.story-inline-link:hover,
+.story-inline-link:focus-visible {
+  color: #ffffff;
+  text-decoration-color: #ffffff;
 }
 
 .story-caption {
@@ -5572,16 +6014,19 @@ dialog.lightbox-dialog::backdrop {
   color: var(--ink-muted-sky);
 }
 
+/* Shared 3-item left-aligned recommendation list (no dashes) for albums & projects */
 .story-read-next {
   padding-block-start: clamp(2rem, 4dvh, 3rem);
   border-block-start: 1px solid rgba(248, 250, 255, 0.22);
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  align-items: stretch;
+  gap: 0.9rem;
 }
 
 .story-next-heading {
   margin: 0;
+  text-align: start;
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 0.74rem;
   font-weight: 600;
@@ -5591,70 +6036,94 @@ dialog.lightbox-dialog::backdrop {
   text-shadow: var(--text-shadow-sky);
 }
 
+.story-next-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.story-next-item {
+  margin: 0;
+}
+
 .story-next-row {
-  inline-size: 100%;
+  position: relative;
+  inline-size: fit-content;
+  max-inline-size: 100%;
   min-block-size: 2.75rem;
-  padding: 0.55rem 0;
+  padding: 0.55rem 0.25rem 0.6rem 0;
   border: 0;
   border-radius: 0;
   background: transparent;
+  appearance: none;
+  cursor: pointer;
   backdrop-filter: none;
   box-shadow: none;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: clamp(0.85rem, 2.2vw, 1.5rem);
+  justify-content: flex-start;
+  gap: 0.55rem;
   text-align: start;
   color: var(--ink-on-sky);
   text-shadow: var(--text-shadow-sky);
-  transition: color 240ms ease;
+  transition:
+    color 240ms ease,
+    padding-inline-start 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .story-next-title {
   flex: 0 1 auto;
+  min-inline-size: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.28rem, 1.04rem + 0.85vw, 1.9rem);
+  font-size: clamp(1.18rem, 1rem + 0.65vw, 1.62rem);
   font-weight: 500;
-  line-height: 1.22;
+  line-height: 1.24;
   color: inherit;
   transition: color 240ms ease;
-}
-
-.story-next-dashes {
-  flex: 1 1 2.5rem;
-  min-inline-size: 2rem;
-  block-size: 0;
-  border-block-end: 1.5px dashed rgba(248, 250, 255, 0.58);
-  transition: border-color 240ms ease, opacity 240ms ease;
 }
 
 .story-next-arrow {
   flex: 0 0 auto;
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 1.25rem;
+  font-size: 1.12rem;
   color: var(--accent-sun);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0.82;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
 }
 
 .story-next-row:hover,
 .story-next-row:focus-visible {
   background: transparent;
   color: #fff9dc;
-}
-
-.story-next-row:hover .story-next-dashes,
-.story-next-row:focus-visible .story-next-dashes {
-  border-block-end-color: var(--accent-sun);
-  opacity: 1;
+  padding-inline-start: 0.35rem;
 }
 
 .story-next-row:hover .story-next-arrow,
 .story-next-row:focus-visible .story-next-arrow {
   transform: translate3d(4px, -4px, 0);
+  opacity: 1;
+}
+
+.story-next-row:hover .breeze-sun-filament,
+.story-next-row:focus-visible .breeze-sun-filament {
+  transform: scaleX(1);
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .project-story-overlay,
-  .album-story-overlay {
+  .album-story-overlay,
+  .story-reveal-1,
+  .story-reveal-2,
+  .story-reveal-3,
+  .sky-album-node.is-settled .sky-album-cover,
+  .space-star-node.is-settled .space-star-card,
+  .hero-imag-letter.is-auroring {
     animation: none;
   }
 
@@ -5663,8 +6132,15 @@ dialog.lightbox-dialog::backdrop {
   .story-close-btn:hover svg,
   .story-close-btn:focus-visible svg,
   .story-next-row:hover .story-next-arrow,
-  .story-next-row:focus-visible .story-next-arrow {
+  .story-next-row:focus-visible .story-next-arrow,
+  .filter-scroll-arrow:hover:not(:disabled),
+  .filter-scroll-arrow:focus-visible:not(:disabled) {
     transform: none;
+  }
+
+  .story-next-row:hover,
+  .story-next-row:focus-visible {
+    padding-inline-start: 0;
   }
 }
 
@@ -5705,6 +6181,8 @@ dialog.lightbox-dialog::backdrop {
   .site-header,
   .site-footer,
   .site-footer-land,
+  .stage-footer-bar,
+  .overlay-footer-bar,
   .bottom-filter-bar,
   .project-story-overlay,
   .album-story-overlay,
@@ -5714,17 +6192,33 @@ dialog.lightbox-dialog::backdrop {
     border: 1px solid CanvasText;
   }
 
+  .nav-link-cta::before {
+    display: none;
+  }
+
+  .nav-cta-text {
+    mix-blend-mode: normal;
+    color: LinkText;
+  }
+
+  .nav-link-cta:hover,
+  .nav-link-cta:focus-visible {
+    background: Highlight;
+  }
+
+  .nav-link-cta:hover .nav-cta-text,
+  .nav-link-cta:focus-visible .nav-cta-text {
+    color: HighlightText;
+  }
+
   .sky-fan-btn,
   .story-close-btn,
   .floating-ascend,
-  .story-next-row {
+  .story-next-row,
+  .filter-scroll-arrow {
     background: transparent;
     color: ButtonText;
     border: 0;
-  }
-
-  .story-next-dashes {
-    border-block-end-color: ButtonText;
   }
 
   .beacon-dot,

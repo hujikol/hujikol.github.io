@@ -487,6 +487,60 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     return d + fringe - skyPeek;
   }
 
+  vec4 meadowWildflowers(
+    vec2 worldP,
+    float aspect,
+    float hillDepth,
+    float gridDensity,
+    float patchThreshold,
+    float bloomThreshold,
+    float time,
+    float alive
+  ) {
+    vec2 sp = vec2(worldP.x * aspect, worldP.y) * gridDensity;
+    vec2 cellId = floor(sp);
+    vec2 f = fract(sp);
+    float patchN = fbm(cellId * 0.21 + vec2(3.17, 7.43));
+    float hExist = hash21(cellId + vec2(17.3, 9.1));
+    if (patchN < patchThreshold || hExist < bloomThreshold) {
+      return vec4(0.0);
+    }
+    vec2 jitter = vec2(
+      0.24 + 0.52 * hash21(cellId + vec2(1.7, 4.9)),
+      0.24 + 0.52 * hash21(cellId + vec2(8.3, 2.6))
+    );
+    float sway = sin(time * 1.85 * alive + cellId.x * 1.37 + cellId.y * 0.91) * 0.085;
+    vec2 d = f - (jitter + vec2(sway, 0.0));
+    float dist = length(d);
+    float hCol = hash21(cellId + vec2(53.1, 29.7));
+    float hSize = hash21(cellId + vec2(11.9, 61.3));
+    float depthScale = 1.0 - hillDepth * 0.22;
+    float baseR = (0.15 + hSize * 0.095) * depthScale;
+    float ang = atan(d.y, d.x);
+    float petalR = baseR * (0.86 + 0.17 * cos(ang * 5.0 + hCol * 6.28318));
+    float blossom = 1.0 - smoothstep(petalR * 0.52, petalR, dist);
+    if (blossom <= 0.002) {
+      return vec4(0.0);
+    }
+    float centerMask = 1.0 - smoothstep(baseR * 0.24, baseR * 0.44, dist);
+    vec3 petalCol = vec3(1.0, 0.99, 0.94);
+    vec3 coreCol = vec3(0.99, 0.78, 0.14);
+    if (hCol > 0.36 && hCol <= 0.62) {
+      petalCol = vec3(1.0, 0.87, 0.18);
+      coreCol = vec3(0.94, 0.54, 0.08);
+    } else if (hCol > 0.62 && hCol <= 0.82) {
+      petalCol = vec3(0.58, 0.84, 1.0);
+      coreCol = vec3(1.0, 0.93, 0.54);
+    } else if (hCol > 0.82) {
+      petalCol = vec3(1.0, 0.66, 0.76);
+      coreCol = vec3(1.0, 0.88, 0.44);
+    }
+    vec3 flowerRgb = mix(petalCol, coreCol, centerMask * 0.85);
+    flowerRgb = mix(flowerRgb, vec3(1.0, 0.97, 0.76), uSunBloom * 0.22);
+    float alpha = blossom * (0.86 + 0.14 * (1.0 - hillDepth));
+    return vec4(flowerRgb, alpha);
+  }
+
   vec3 groundMeadowLayer(
     vec3 skyCol,
     vec2 uv,
@@ -524,10 +578,13 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       float mSun = smoothstep(0.08, 0.0, mh - gUv.y) * smoothstep(0.56, 0.86, mx);
       vec3 mCol = mix(vec3(0.32, 0.52, 0.18), vec3(0.11, 0.23, 0.11), smoothstep(0.0, 0.9, mDepth));
       mCol = mix(mCol, vec3(0.76, 0.72, 0.24), mSun * 0.62 + mFurrow * 0.12 * (1.0 - mDepth));
+      vec4 mFl = meadowWildflowers(vec2(mx, mh - gUv.y), aspect, mDepth, 84.0, 0.48, 0.74, time, alive);
+      float mFlEdge = smoothstep(0.010, 0.032, mh - gUv.y);
+      mCol = mix(mCol, mFl.rgb, mFl.a * mFlEdge * 0.58);
       col = mix(col, mCol, mMask);
     }
 
-    // 3. Main sweeping golden-green hillside with contoured grass furrows
+    // 3. Main sweeping golden-green hillside with contoured grass furrows and wildflowers
     float tx = 0.50;
     float gx = gUv.x + par.x * 0.58;
     float mainH = mainHillHeight(gx);
@@ -566,6 +623,11 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       float treeShadow = exp(-dot(shDelta, shDelta) * 26.0);
       float trunkContact = exp(-dot((vec2(gx, gUv.y) - vec2(tx - 0.006, treeBaseY - 0.004)) * vec2(aspect * 4.5, 28.0), (vec2(gx, gUv.y) - vec2(tx - 0.006, treeBaseY - 0.004)) * vec2(aspect * 4.5, 28.0)) * 22.0);
       gCol = mix(gCol, vec3(0.05, 0.13, 0.06), clamp(treeShadow * 0.54 + trunkContact * 0.42, 0.0, 0.68));
+      // Clustered sunlit wildflowers swaying across the hillside below the ridge line
+      vec4 hFl = meadowWildflowers(vec2(gx, mainH - gUv.y), aspect, hDepth, 52.0, 0.41, 0.60, time, alive);
+      float hFlMask = smoothstep(0.012, 0.042, mainH - gUv.y) * smoothstep(0.008, 0.026, abs(gx - tx));
+      vec3 hFlRgb = mix(hFl.rgb, hFl.rgb * 0.56, clamp(treeShadow * 0.72 + shadeSide * 0.22, 0.0, 0.75));
+      gCol = mix(gCol, hFlRgb, hFl.a * hFlMask * 0.90);
       col = mix(col, gCol, hMask);
     }
 
@@ -618,7 +680,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       }
     }
 
-    // 5. Foreground lower-left warm golden-amber grass slope with bright grass-seed tips
+    // 5. Foreground lower-left warm golden-amber grass slope with bright grass-seed tips and close wildflowers
     float bx = gUv.x + par.x * 0.84;
     float foreH = foreHillHeight(bx);
     if (gUv.y < foreH + 0.03) {
@@ -628,6 +690,9 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       float bladeN = hash21(floor(vec2(bx * 210.0, gUv.y * 95.0)));
       float tip = step(0.89, bladeN) * (1.0 - fDepth * 0.65);
       fCol = mix(fCol, vec3(0.95, 0.86, 0.42), tip * 0.62);
+      vec4 foreFl = meadowWildflowers(vec2(bx, foreH - gUv.y), aspect, fDepth, 32.0, 0.36, 0.54, time, alive);
+      float foreFlMask = smoothstep(0.008, 0.032, foreH - gUv.y);
+      fCol = mix(fCol, foreFl.rgb, foreFl.a * foreFlMask * 0.95);
       col = mix(col, fCol, fMask);
     }
 
@@ -1151,7 +1216,7 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
     float auroraPresence = smoothstep(0.02, 0.86, easedAur);
     float curtainShape = (lowerEdge * upperFade * rayDensity + foldRibbon * 0.44) * (0.86 + 0.32 * trailVal);
     float softGlowHalo = mClean.a * auroraPresence * 0.36;
-    float auroraAlpha = clamp((curtainShape * auroraPresence * 1.06 + edgeSpark * 1.18 + softGlowHalo) * imagZone * dither, 0.0, 0.96);
+    float auroraAlpha = clamp((curtainShape * auroraPresence * 1.18 + edgeSpark * 1.26 + softGlowHalo) * imagZone * dither, 0.0, 0.98);
 
     float specT = clamp(yLocal * 0.92 + (turbN - 0.5) * 0.28, 0.0, 1.25);
     vec3 emerald = vec3(0.20, 1.0, 0.70);
@@ -1162,14 +1227,14 @@ const HERO_TEXT_FRAGMENT_SHADER = /* glsl */ `
     aurCol = mix(aurCol, violet, smoothstep(0.50, 1.02, specT));
     float baseRim = smoothstep(-0.02, 0.16, yLocal) * (1.0 - smoothstep(0.16, 0.40, yLocal));
     vec3 auroraRgb = clamp(
-      aurCol * mix(0.92, 1.34, raysA * 0.55 + fineN * 0.45) +
-      starCore * (edgeSpark * 0.58 + baseRim * 0.28),
+      aurCol * mix(0.95, 1.38, raysA * 0.55 + fineN * 0.45) +
+      starCore * (edgeSpark * 0.62 + baseRim * 0.30),
       0.0,
       1.0
     );
 
     vec3 baseCol = vec3(0.94, 0.96, 1.0);
-    vec3 skyCol = mix(vec3(0.62, 0.88, 1.0), vec3(0.98, 0.99, 1.0), clamp((localUv.y - 0.55) * 3.0, 0.0, 1.0));
+    vec3 skyCol = vec3(1.0, 1.0, 1.0);
     vec3 imagCol = mix(vec3(0.99, 0.97, 0.92), clamp(aurCol + starCore * 0.28, 0.0, 1.0), smoothstep(0.12, 0.85, dissolveTint));
 
     float textA = clamp(baseM + skyM + imagSolid, 0.0, 1.0);
@@ -2005,7 +2070,7 @@ export function DitherSkyCanvas() {
         .trim();
       const serifFont = [
         editorialSerifVar,
-        '"Newsreader"',
+        '"Crimson Text"',
         "Georgia",
         '"Times New Roman"',
         "serif",
@@ -2106,6 +2171,9 @@ export function DitherSkyCanvas() {
             triggerLetterCycle(res.activeIndex);
           }
           prevHoveredLetter = res.activeIndex;
+        } else {
+          // Rate-limited by IMAGINATION_RETRIGGER_MIN_SEC so hovering a settled letter smoothly re-dissolves it.
+          triggerLetterCycle(res.activeIndex);
         }
       } else {
         prevHoveredLetter = -1;
@@ -2756,13 +2824,16 @@ export function DitherSkyCanvas() {
         .split(",")[0]
         ?.trim();
       const fontLoads: Array<Promise<FontFace[]>> = [
-        document.fonts.load('italic 500 64px "Newsreader"'),
+        document.fonts.load('italic 600 64px "Crimson Text"'),
+        document.fonts.load('400 64px "Crimson Text"'),
+        document.fonts.load('italic 400 64px "Crimson Text"'),
         document.fonts.load('400 64px "Plus Jakarta Sans"'),
         document.fonts.load('400 64px "Roboto"'),
       ];
       if (primaryEditorialSerif) {
         fontLoads.unshift(
-          document.fonts.load(`italic 500 64px ${primaryEditorialSerif}`),
+          document.fonts.load(`italic 600 64px ${primaryEditorialSerif}`),
+          document.fonts.load(`400 64px ${primaryEditorialSerif}`),
         );
       }
       if (primaryDisplay) {

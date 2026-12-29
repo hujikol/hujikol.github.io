@@ -34,12 +34,13 @@ export default function HomePage() {
       >
         <div className="dash-intro-head">
           <h2 id="intro-heading" className="dash-intro-title">
-            {SITE_PROFILE.fullName}
+            Hi, I&apos;m {SITE_PROFILE.fullName}.
           </h2>
           <p className="dash-lead">
-            Information Technology Business Analyst and Systems Analyst in Jakarta,
-            turning complex enterprise operations into clear specifications,
-            verified interfaces, and shipped software.
+            I&apos;m an Information Technology Business Analyst and Systems Analyst
+            based in Jakarta. I enjoy turning complex enterprise operations into
+            clear specifications, verified interfaces, and software teams can ship
+            with confidence.
           </p>
           <div className="dash-quick-actions">
             <Link href="/projects" className="breeze-link dash-breeze-link">

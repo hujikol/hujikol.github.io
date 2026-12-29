@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import {
+  Crimson_Text,
   IBM_Plex_Sans,
   JetBrains_Mono,
-  Newsreader,
   Plus_Jakarta_Sans,
   Roboto,
 } from "next/font/google";
@@ -20,8 +20,9 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const editorialSerif = Newsreader({
+const editorialSerif = Crimson_Text({
   subsets: ["latin"],
+  weight: ["400", "600"],
   style: ["normal", "italic"],
   variable: "--font-editorial-serif",
   display: "swap",

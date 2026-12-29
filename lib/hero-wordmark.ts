@@ -70,7 +70,7 @@ export function computeHeroBoxRect(
     const height = Math.round(width * 0.72);
     return {
       left: (safeW - width) * 0.5,
-      top: Math.max(88, safeH * 0.36 - height * 0.5) - scrollY,
+      top: Math.max(88, safeH * 0.5 - height * 0.5) - scrollY,
       width,
       height,
     };
@@ -79,7 +79,7 @@ export function computeHeroBoxRect(
   const height = Math.round(width * 0.34);
   return {
     left: (safeW - width) * 0.5,
-    top: Math.max(92, safeH * 0.38 - height * 0.5) - scrollY,
+    top: Math.max(92, safeH * 0.5 - height * 0.5) - scrollY,
     width,
     height,
   };
@@ -129,8 +129,8 @@ export function computeLetterHoverTargets(
 ): { inside: boolean; targets: number[]; activeIndex: number } {
   const count = letters.length || IMAGINATION_LETTER_COUNT;
   const targets = new Array<number>(count).fill(0);
-  const padX = 0.006;
-  const padY = 0.02;
+  const padX = 0.012;
+  const padY = 0.032;
   const inside =
     localX >= wordBounds.minX - padX &&
     localX <= wordBounds.maxX + padX &&
@@ -245,10 +245,10 @@ function getSegmentFont(
   serifFont: string,
 ): string {
   if (kind === "sky") {
-    return `italic 500 ${Math.round(baseSize * 1.24 * 10) / 10}px ${serifFont}`;
+    return `italic 600 ${Math.round(baseSize * 1.28 * 10) / 10}px ${serifFont}`;
   }
   if (kind === "imagination") {
-    return `italic 500 ${Math.round(baseSize * 1.32 * 10) / 10}px ${serifFont}`;
+    return `italic 600 ${Math.round(baseSize * 1.36 * 10) / 10}px ${serifFont}`;
   }
   return `400 ${Math.round(baseSize * 10) / 10}px ${sansFont}`;
 }
