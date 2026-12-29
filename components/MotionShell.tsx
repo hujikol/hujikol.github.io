@@ -23,6 +23,7 @@ export function MotionShell({ children }: { children: ReactNode }) {
   } = useSky();
 
   const lastPathRef = useRef(pathname);
+  const hasNavigatedRef = useRef(false);
   const entryPlanRef = useRef<{
     dir: -1 | 0 | 1;
     distance: number;
@@ -31,6 +32,7 @@ export function MotionShell({ children }: { children: ReactNode }) {
   }>({ dir: 0, distance: 0, durationMs: 0, seamlessGround: false });
 
   if (lastPathRef.current !== pathname) {
+    hasNavigatedRef.current = true;
     const fromCam = currentCamPosRef.current;
     const plan = resolveCameraPanPlan(
       lastPathRef.current,
@@ -62,7 +64,9 @@ export function MotionShell({ children }: { children: ReactNode }) {
     : Math.round(14 + Math.min(distance, 1.5) * 18);
 
   const initial = staticMode
-    ? { opacity: 1, y: 0 }
+    ? hasNavigatedRef.current
+      ? { opacity: 0, y: 0 }
+      : { opacity: 1, y: 0 }
     : seamlessGround
       ? { opacity: 0, y: 0 }
       : dir > 0
@@ -78,7 +82,9 @@ export function MotionShell({ children }: { children: ReactNode }) {
       : computeContentRevealDelaySec(durationMs);
 
   const duration = staticMode
-    ? 0.14
+    ? isLeavingThisRoute
+      ? 0.21
+      : 0.34
     : isLeavingThisRoute
       ? 0.22
       : seamlessGround
@@ -96,13 +102,17 @@ export function MotionShell({ children }: { children: ReactNode }) {
       <MotionConfig reducedMotion="user">
         <m.div
           key={pathname}
-          className="route-motion-frame"
+          className={
+            isLeavingThisRoute
+              ? "route-motion-frame is-route-leaving"
+              : "route-motion-frame"
+          }
           initial={initial}
           animate={animate}
           transition={{
             duration,
             delay: isLeavingThisRoute ? 0 : revealDelay,
-            ease: [0.45, 0, 0.55, 1],
+            ease: [0.42, 0, 0.58, 1],
           }}
         >
           {children}

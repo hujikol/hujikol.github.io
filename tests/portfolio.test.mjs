@@ -18,6 +18,7 @@ import {
   GALLERY_ITEMS,
   PROJECT_SLOTS,
   SITE_PROFILE,
+  TECH_STACK_ITEMS,
 } from "../lib/portfolio-data.ts";
 import {
   AURORA_EASTER_EGG_CHANCE,
@@ -548,6 +549,22 @@ test("tokenizeProjectText linkifies URLs and Sunflower Land PR numbers without f
     [{ kind: "link", text: "parokibrayut.org", href: "https://parokibrayut.org" }],
   );
 });
+
+test("TECH_STACK_ITEMS lists verified technologies with valid SVG logo assets", () => {
+  assert.ok(TECH_STACK_ITEMS.length >= 25);
+  const seen = new Set();
+  for (const item of TECH_STACK_ITEMS) {
+    assert.ok(item.id && !seen.has(item.id), `Duplicate tech id: ${item.id}`);
+    seen.add(item.id);
+    assert.ok(item.name.length > 0);
+    assert.ok(item.iconSrc.startsWith("/icons/tech/") && item.iconSrc.endsWith(".svg"));
+    const diskPath = path.join("public", item.iconSrc.replace(/^\//, ""));
+    assert.ok(fs.existsSync(diskPath), `Missing SVG icon file: ${diskPath}`);
+    const svgText = fs.readFileSync(diskPath, "utf8");
+    assert.ok(svgText.includes("<svg"), `Invalid SVG markup in ${diskPath}`);
+  }
+});
+
 
 
 

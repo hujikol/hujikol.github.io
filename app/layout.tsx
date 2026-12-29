@@ -8,6 +8,7 @@ import {
 } from "next/font/google";
 import { DitherSkyCanvas } from "@/components/DitherSkyCanvas";
 import { MotionShell } from "@/components/MotionShell";
+import { PaperPlaneCursor } from "@/components/PaperPlaneCursor";
 import { SiteShell } from "@/components/SiteShell";
 import { SkyProvider } from "@/components/SkyContext";
 import { SITE_PROFILE } from "@/lib/portfolio-data";
@@ -74,6 +75,7 @@ export default function RootLayout({
           <SiteShell>
             <MotionShell>{children}</MotionShell>
           </SiteShell>
+          <PaperPlaneCursor />
         </SkyProvider>
       </body>
     </html>

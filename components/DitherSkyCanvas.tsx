@@ -1493,6 +1493,7 @@ export function DitherSkyCanvas() {
     paused,
     reducedMotion,
     auroraActive,
+    leavingPath,
     currentCamPosRef,
     wanderStateRef,
     meadowEffectRef,
@@ -3011,5 +3012,17 @@ export function DitherSkyCanvas() {
     window.dispatchEvent(new Event("sky-motion-sync"));
   }, [paused, reducedMotion]);
 
-  return <div ref={containerRef} className="sky-backdrop" aria-hidden="true" />;
+  const staticRouteFading = (paused || reducedMotion) && leavingPath !== null;
+
+  return (
+    <div
+      ref={containerRef}
+      className={
+        staticRouteFading
+          ? "sky-backdrop is-static-route-fading"
+          : "sky-backdrop"
+      }
+      aria-hidden="true"
+    />
+  );
 }

@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { DashboardHero } from "@/components/DashboardHero";
 import { DashboardMetrics } from "@/components/DashboardMetrics";
+import { SmoothNavLink } from "@/components/SmoothNavLink";
+import { TechStackMarquee } from "@/components/TechStackMarquee";
 import { SITE_PROFILE } from "@/lib/portfolio-data";
 
 const QUICK_FOCUS_PILLARS = [
@@ -43,20 +44,20 @@ export default function HomePage() {
             with confidence.
           </p>
           <div className="dash-quick-actions">
-            <Link href="/projects" className="breeze-link dash-breeze-link">
+            <SmoothNavLink href="/projects" className="breeze-link dash-breeze-link">
               <span className="breeze-link-text">Explore Projects</span>
               <span className="breeze-link-arrow" aria-hidden="true">
                 &#8599;
               </span>
               <span className="breeze-sun-filament" aria-hidden="true" />
-            </Link>
-            <Link href="/gallery" className="breeze-link dash-breeze-link">
+            </SmoothNavLink>
+            <SmoothNavLink href="/gallery" className="breeze-link dash-breeze-link">
               <span className="breeze-link-text">Photo Galleries</span>
               <span className="breeze-link-arrow" aria-hidden="true">
                 &#8599;
               </span>
               <span className="breeze-sun-filament" aria-hidden="true" />
-            </Link>
+            </SmoothNavLink>
             <a
               href={SITE_PROFILE.resumeHref}
               download={SITE_PROFILE.resumeFileName}
@@ -76,6 +77,8 @@ export default function HomePage() {
 
         <DashboardMetrics />
       </section>
+
+      <TechStackMarquee />
 
       {/* 30-second scan: core strengths */}
       <section className="dash-section dash-reveal" aria-labelledby="focus-heading">

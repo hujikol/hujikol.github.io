@@ -121,17 +121,17 @@ export function SiteShell({ children }: { children: ReactNode }) {
         }
         return;
       }
-      if (motionPaused) return;
       event.preventDefault();
       setMenuOpen(false);
       setLeavingPath(pathname);
       if (leaveTimerRef.current !== null) {
         window.clearTimeout(leaveTimerRef.current);
       }
+      const exitDelayMs = motionPaused ? 220 : 210;
       leaveTimerRef.current = window.setTimeout(() => {
         leaveTimerRef.current = null;
         router.push(href);
-      }, 210);
+      }, exitDelayMs);
     },
     [currentCamPosRef, motionPaused, pathname, router, setLeavingPath],
   );

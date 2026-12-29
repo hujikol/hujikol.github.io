@@ -1032,3 +1032,43 @@ export const CONTACT_TOPICS = [
 ] as const;
 
 export type ContactTopic = (typeof CONTACT_TOPICS)[number];
+
+export interface TechStackItem {
+  id: string;
+  name: string;
+  iconSrc: string;
+}
+
+export const TECH_STACK_ITEMS: readonly TechStackItem[] = [
+  { id: "postgresql", name: "PostgreSQL", iconSrc: "/icons/tech/postgresql.svg" },
+  { id: "laravel", name: "Laravel", iconSrc: "/icons/tech/laravel.svg" },
+  { id: "go", name: "Go", iconSrc: "/icons/tech/go.svg" },
+  { id: "flutter", name: "Flutter", iconSrc: "/icons/tech/flutter.svg" },
+  { id: "react", name: "React", iconSrc: "/icons/tech/react.svg" },
+  { id: "nextjs", name: "Next.js", iconSrc: "/icons/tech/nextjs.svg" },
+  { id: "typescript", name: "TypeScript", iconSrc: "/icons/tech/typescript.svg" },
+  { id: "python", name: "Python", iconSrc: "/icons/tech/python.svg" },
+  { id: "flask", name: "Flask", iconSrc: "/icons/tech/flask.svg" },
+  { id: "vuejs", name: "Vue.js", iconSrc: "/icons/tech/vuejs.svg" },
+  { id: "php", name: "PHP", iconSrc: "/icons/tech/php.svg" },
+  { id: "nodejs", name: "Node.js", iconSrc: "/icons/tech/nodejs.svg" },
+  { id: "firebase", name: "Firebase", iconSrc: "/icons/tech/firebase.svg" },
+  { id: "aws", name: "Amazon Web Services", iconSrc: "/icons/tech/aws.svg" },
+  { id: "gcp", name: "Google Cloud", iconSrc: "/icons/tech/gcp.svg" },
+  { id: "redis", name: "Redis", iconSrc: "/icons/tech/redis.svg" },
+  { id: "sqlserver", name: "SQL Server", iconSrc: "/icons/tech/sqlserver.svg" },
+  { id: "figma", name: "Figma", iconSrc: "/icons/tech/figma.svg" },
+  { id: "postman", name: "Postman", iconSrc: "/icons/tech/postman.svg" },
+  { id: "bruno", name: "Bruno", iconSrc: "/icons/tech/bruno.svg" },
+  { id: "tableau", name: "Tableau", iconSrc: "/icons/tech/tableau.svg" },
+  { id: "pandas", name: "Pandas", iconSrc: "/icons/tech/pandas.svg" },
+  { id: "selenium", name: "Selenium", iconSrc: "/icons/tech/selenium.svg" },
+  { id: "latex", name: "LaTeX", iconSrc: "/icons/tech/latex.svg" },
+  { id: "github", name: "GitHub", iconSrc: "/icons/tech/github.svg" },
+  { id: "vercel", name: "Vercel", iconSrc: "/icons/tech/vercel.svg" },
+  { id: "vitest", name: "Vitest", iconSrc: "/icons/tech/vitest.svg" },
+  { id: "onnx", name: "ONNX", iconSrc: "/icons/tech/onnx.svg" },
+  { id: "webassembly", name: "WebAssembly", iconSrc: "/icons/tech/webassembly.svg" },
+  { id: "jira", name: "Jira", iconSrc: "/icons/tech/jira.svg" },
+] as const;
+
