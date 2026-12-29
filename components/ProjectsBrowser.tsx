@@ -1036,22 +1036,20 @@ export function ProjectsBrowser() {
               </p>
             </section>
 
-            {/* Row 7: Suggestive Read Next card (no previous/next buttons) */}
+            {/* Row 7: Suggestive Read Next row matching album footer */}
             {nextProject ? (
               <footer className="story-read-next">
+                <p className="story-next-heading">Read Next</p>
                 <button
                   type="button"
-                  className="story-next-card"
+                  className="story-next-row"
                   onClick={openNextProject}
                 >
-                  <span className="story-next-label">Read next</span>
-                  <span className="story-next-title-row">
-                    <span className="story-next-title">{nextProject.title}</span>
-                    <span className="story-next-arrow" aria-hidden="true">
-                      &#8599;
-                    </span>
+                  <span className="story-next-title">{nextProject.title}</span>
+                  <span className="story-next-dashes" aria-hidden="true" />
+                  <span className="story-next-arrow" aria-hidden="true">
+                    &#8599;
                   </span>
-                  <span className="story-next-meta">{nextProject.category}</span>
                 </button>
               </footer>
             ) : null}

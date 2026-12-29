@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import {
   IBM_Plex_Sans,
   JetBrains_Mono,
+  Newsreader,
   Plus_Jakarta_Sans,
   Roboto,
 } from "next/font/google";
@@ -16,6 +17,13 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   style: ["normal", "italic"],
   variable: "--font-serif",
+  display: "swap",
+});
+
+const editorialSerif = Newsreader({
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  variable: "--font-editorial-serif",
   display: "swap",
 });
 
@@ -57,7 +65,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakartaSans.variable} ${roboto.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
+      className={`${plusJakartaSans.variable} ${editorialSerif.variable} ${roboto.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
     >
       <body>
         <SkyProvider>

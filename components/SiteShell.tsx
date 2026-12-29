@@ -249,13 +249,18 @@ export function SiteShell({ children }: { children: ReactNode }) {
           <nav id="mobile-nav" className="mobile-nav" aria-label="Mobile navigation">
             {MOBILE_NAV_ITEMS.map((item) => {
               const active = pathname === item.href;
+              const isContact = item.href === CONTACT_NAV_ITEM.href;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={
-                    active ? "mobile-nav-link nav-link-active" : "mobile-nav-link"
-                  }
+                  className={[
+                    "mobile-nav-link",
+                    isContact ? "nav-link-cta" : "",
+                    active ? "nav-link-active" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                   aria-current={active ? "page" : undefined}
                   onClick={(event) => handleSmoothNav(event, item.href)}
                 >
@@ -283,8 +288,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
         >
           <svg
             className="sky-fan-icon"
-            width="18"
-            height="18"
+            width="20"
+            height="20"
             viewBox="0 0 24 24"
             fill="currentColor"
             aria-hidden="true"
@@ -314,28 +319,20 @@ export function SiteShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 className={
-                  showAscend ? "floating-ascend is-visible" : "floating-ascend"
+                  showAscend
+                    ? "breeze-link floating-ascend is-visible"
+                    : "breeze-link floating-ascend"
                 }
                 aria-label="Ascend to top of page"
                 aria-hidden={!showAscend || undefined}
                 tabIndex={showAscend ? 0 : -1}
                 onClick={scrollToTop}
               >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M8 13V3" />
-                  <path d="M3.5 7.5L8 3l4.5 4.5" />
-                </svg>
-                <span>Ascend</span>
+                <span className="breeze-link-text">Ascend</span>
+                <span className="breeze-link-arrow floating-ascend-arrow" aria-hidden="true">
+                  &#8593;
+                </span>
+                <span className="breeze-sun-filament" aria-hidden="true" />
               </button>
             </div>
           </div>

@@ -714,39 +714,36 @@ export function GalleryWall() {
                       />
                     </div>
                     <figcaption className="album-stream-caption">
-                      <div className="album-stream-meta-row">
-                        <span className="album-stream-index">
-                          {String(pIdx + 1).padStart(2, "0")} /{" "}
-                          {String(activeAlbum.photos.length).padStart(2, "0")}
-                        </span>
-                        <span className="album-stream-title">{photo.title}</span>
-                        <span className="album-stream-spec">{photo.meta}</span>
-                      </div>
+                      <span className="album-stream-index">
+                        {String(pIdx + 1).padStart(2, "0")} /{" "}
+                        {String(activeAlbum.photos.length).padStart(2, "0")}
+                      </span>
+                      <span className="album-stream-title">{photo.title}</span>
                       <p className="album-stream-note">{photo.caption}</p>
+                      <span className="album-stream-spec">{photo.meta}</span>
                     </figcaption>
                   </figure>
                 </li>
               ))}
             </ol>
 
-            <footer className="album-dialog-footer">
+            <footer className="album-dialog-footer story-read-next">
+              <p className="story-next-heading">Explore Next Album</p>
               <button
                 type="button"
-                className="story-next-card album-next-card"
+                className="story-next-row"
                 onClick={() => showRelativeAlbum(1)}
               >
-                <span className="story-next-label">Explore next album</span>
-                <span className="story-next-title-row">
-                  <span className="story-next-title">
-                    {
-                      GALLERY_ALBUMS[
-                        ((activeAlbumIdx ?? 0) + 1) % GALLERY_ALBUMS.length
-                      ]?.title
-                    }
-                  </span>
-                  <span className="story-next-arrow" aria-hidden="true">
-                    &#8599;
-                  </span>
+                <span className="story-next-title">
+                  {
+                    GALLERY_ALBUMS[
+                      ((activeAlbumIdx ?? 0) + 1) % GALLERY_ALBUMS.length
+                    ]?.title
+                  }
+                </span>
+                <span className="story-next-dashes" aria-hidden="true" />
+                <span className="story-next-arrow" aria-hidden="true">
+                  &#8599;
                 </span>
               </button>
             </footer>

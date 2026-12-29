@@ -1,13 +1,12 @@
 "use client";
 
-import { HERO_TAGLINE } from "@/lib/hero-wordmark";
 import { useSky } from "./SkyContext";
 
 export function DashboardHero() {
   const { reducedMotion } = useSky();
 
-  const scrollToPerspective = () => {
-    const target = document.getElementById("perspective-section");
+  const scrollToIntro = () => {
+    const target = document.getElementById("dashboard-intro");
     if (target) {
       target.scrollIntoView({
         behavior: reducedMotion ? "instant" : "smooth",
@@ -19,14 +18,15 @@ export function DashboardHero() {
   return (
     <section className="hero-stage" aria-labelledby="hero-title">
       <h1 id="hero-title" className="hero-canvas-sr">
-        {HERO_TAGLINE}
+        The <em className="hero-serif-word">sky</em> isn&apos;t the limit, your{" "}
+        <em className="hero-serif-word">imagination</em> is.
       </h1>
 
       <button
         type="button"
         className="hero-mouse-scroll"
         aria-label="Scroll down"
-        onClick={scrollToPerspective}
+        onClick={scrollToIntro}
       >
         <span className="hero-mouse-shell" aria-hidden="true">
           <span className="hero-mouse-wheel" />

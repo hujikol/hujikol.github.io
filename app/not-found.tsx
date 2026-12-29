@@ -13,14 +13,26 @@ export default function NotFound() {
           being structured.
         </p>
         <div className="action-row">
-          <Link className="btn btn-primary" href="/">
-            Return to Dashboard
+          <Link className="breeze-link dash-breeze-link" href="/">
+            <span className="breeze-link-text">Return to Dashboard</span>
+            <span className="breeze-link-arrow" aria-hidden="true">
+              &#8599;
+            </span>
+            <span className="breeze-sun-filament" aria-hidden="true" />
           </Link>
-          <Link className="btn btn-secondary" href="/projects">
-            All Projects
+          <Link className="breeze-link dash-breeze-link" href="/projects">
+            <span className="breeze-link-text">All Projects</span>
+            <span className="breeze-link-arrow" aria-hidden="true">
+              &#8599;
+            </span>
+            <span className="breeze-sun-filament" aria-hidden="true" />
           </Link>
-          <Link className="btn btn-secondary" href="/contact">
-            Let&apos;s Work Together
+          <Link className="breeze-link dash-breeze-link nav-link-cta" href="/contact">
+            <span className="breeze-link-text">Let&apos;s Work Together</span>
+            <span className="breeze-link-arrow" aria-hidden="true">
+              &#8599;
+            </span>
+            <span className="breeze-sun-filament" aria-hidden="true" />
           </Link>
         </div>
       </section>

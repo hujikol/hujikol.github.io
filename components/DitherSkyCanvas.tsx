@@ -427,18 +427,64 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     return max(-0.05, 0.215 - x * 0.36 + 0.018 * sin(x * 5.2 + 0.3));
   }
 
+  float taperedBranch(vec2 p, vec2 a, vec2 b, float rA, float rB) {
+    vec2 pa = p - a;
+    vec2 ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.00001), 0.0, 1.0);
+    return length(pa - ba * h) - mix(rA, rB, h);
+  }
+
+  float realisticTreeWood(vec2 p, float sway) {
+    float d = 1.0;
+    // Grounded root flare anchoring into the grassy crest
+    d = min(d, taperedBranch(p, vec2(-0.0046, -0.0038), vec2(-0.0008, 0.0052), 0.0012, 0.0023));
+    d = min(d, taperedBranch(p, vec2(0.0049, -0.0035), vec2(0.0010, 0.0052), 0.0012, 0.0023));
+    // Organic subtly curved main trunk
+    vec2 midT = vec2(-0.0006 + sway * 0.28, 0.0145);
+    vec2 topT = vec2(0.0008 + sway * 0.65, 0.0265);
+    d = min(d, taperedBranch(p, vec2(0.0, -0.0042), midT, 0.0035, 0.0024));
+    d = min(d, taperedBranch(p, midT, topT, 0.0024, 0.00185));
+    // Primary and secondary forked boughs reaching into the broadleaf crown
+    vec2 lFork = vec2(-0.0085 + sway * 0.80, 0.0300);
+    vec2 rFork = vec2(0.0095 + sway * 0.84, 0.0305);
+    d = min(d, taperedBranch(p, vec2(0.0002 + sway * 0.52, 0.0215), lFork, 0.00155, 0.00105));
+    d = min(d, taperedBranch(p, lFork, vec2(-0.0165 + sway * 1.02, 0.0385), 0.00102, 0.00048));
+    d = min(d, taperedBranch(p, lFork, vec2(-0.0235 + sway * 1.06, 0.0315), 0.00088, 0.00035));
+    d = min(d, taperedBranch(p, vec2(0.0008 + sway * 0.58, 0.0222), rFork, 0.00152, 0.00102));
+    d = min(d, taperedBranch(p, rFork, vec2(0.0175 + sway * 1.05, 0.0390), 0.00098, 0.00046));
+    d = min(d, taperedBranch(p, rFork, vec2(0.0245 + sway * 1.12, 0.0320), 0.00085, 0.00034));
+    // Central leader and upper sunlit fork
+    vec2 cMid = vec2(-0.0004 + sway * 0.90, 0.0355);
+    d = min(d, taperedBranch(p, topT, cMid, 0.00135, 0.00088));
+    d = min(d, taperedBranch(p, cMid, vec2(-0.0038 + sway * 1.18, 0.0465), 0.00082, 0.00038));
+    d = min(d, taperedBranch(p, cMid, vec2(0.0078 + sway * 1.24, 0.0470), 0.00078, 0.00035));
+    return d;
+  }
+
   float smallTreeCanopy(vec2 pa, float time, float alive) {
-    float sway = alive * (sin(time * 1.9) * 0.0022 + sin(time * 3.4) * 0.0008);
+    float sway = alive * (sin(time * 1.55) * 0.0018 + sin(time * 2.85) * 0.0006);
+    vec2 windShift = vec2(sway * smoothstep(0.020, 0.062, pa.y), 0.0);
+    vec2 p = pa - windShift;
     float d = 0.0;
-    vec2 nUv = pa * 58.0 - vec2(time * 0.35 * alive, 1.3);
-    float leafTex = fbm(nUv);
-    float bump = (leafTex - 0.5) * 0.30;
-    d = max(d, 1.0 - length((pa - vec2(-0.016 + sway, 0.036)) / vec2(0.016, 0.014)));
-    d = max(d, 1.0 - length((pa - vec2(0.014 + sway * 1.1, 0.035)) / vec2(0.015, 0.013)));
-    d = max(d, 1.0 - length((pa - vec2(-0.001 + sway * 1.3, 0.048)) / vec2(0.019, 0.016)));
-    d = max(d, 1.0 - length((pa - vec2(-0.022 + sway * 0.9, 0.028)) / vec2(0.010, 0.009)));
-    d = max(d, 1.0 - length((pa - vec2(0.021 + sway * 0.95, 0.027)) / vec2(0.011, 0.009)));
-    return d + bump * 0.45;
+    // 11 asymmetric broadleaf foliage clusters creating a natural mature meadow crown
+    d = max(d, 1.0 - length((p - vec2(-0.0245, 0.0320)) / vec2(0.0138, 0.0094)));
+    d = max(d, 1.0 - length((p - vec2(-0.0175, 0.0422)) / vec2(0.0155, 0.0124)));
+    d = max(d, 1.0 - length((p - vec2(-0.0095, 0.0338)) / vec2(0.0118, 0.0088)));
+    d = max(d, 1.0 - length((p - vec2(0.0248, 0.0324)) / vec2(0.0142, 0.0098)));
+    d = max(d, 1.0 - length((p - vec2(0.0172, 0.0430)) / vec2(0.0158, 0.0128)));
+    d = max(d, 1.0 - length((p - vec2(0.0102, 0.0342)) / vec2(0.0120, 0.0090)));
+    d = max(d, 1.0 - length((p - vec2(0.0004, 0.0428)) / vec2(0.0176, 0.0144)));
+    d = max(d, 1.0 - length((p - vec2(-0.0098, 0.0528)) / vec2(0.0142, 0.0114)));
+    d = max(d, 1.0 - length((p - vec2(0.0096, 0.0538)) / vec2(0.0148, 0.0118)));
+    d = max(d, 1.0 - length((p - vec2(-0.0008, 0.0602)) / vec2(0.0124, 0.0098)));
+    d = max(d, 1.0 - length((p - vec2(0.0290, 0.0388)) / vec2(0.0084, 0.0066)));
+    // Multi-scale serrated leafy fringe breakup and subtle dappled sky-peek holes
+    float leafMacro = fbm(p * 82.0 - vec2(time * 0.24 * alive, 1.3));
+    float leafMicro = fbm(p * 192.0 + vec2(3.7 - time * 0.40 * alive, 2.1));
+    float fringe = (leafMacro - 0.48) * 0.28 + (leafMicro - 0.50) * 0.20;
+    float lowerGapZone = smoothstep(0.025, 0.033, p.y) * smoothstep(0.048, 0.037, p.y) * (1.0 - smoothstep(0.004, 0.020, abs(p.x)));
+    float skyPeek = smoothstep(0.62, 0.78, 1.0 - leafMicro) * lowerGapZone * 0.34;
+    return d + fringe - skyPeek;
   }
 
   vec3 groundMeadowLayer(
@@ -515,34 +561,59 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       float seedCell = hash21(floor(vec2(gx * 165.0, (mainH - gUv.y) * 120.0)));
       float seedSpeck = step(0.962, seedCell) * (1.0 - hDepth * 0.8);
       gCol = mix(gCol, vec3(0.96, 0.92, 0.62), seedSpeck * 0.72);
-      // Crisp elongated tree shadow trailing LEFT downslope along the crest.
-      vec2 shDelta = (vec2(gx, gUv.y) - vec2(tx - 0.056, treeBaseY - 0.011)) * vec2(aspect * 1.25, 11.5);
-      float treeShadow = exp(-dot(shDelta, shDelta) * 28.0);
-      gCol = mix(gCol, vec3(0.06, 0.14, 0.06), treeShadow * 0.56);
+      // Natural dappled tree shadow trailing LEFT downslope along the crest.
+      vec2 shDelta = (vec2(gx, gUv.y) - vec2(tx - 0.058, treeBaseY - 0.011)) * vec2(aspect * 1.22, 11.0);
+      float treeShadow = exp(-dot(shDelta, shDelta) * 26.0);
+      float trunkContact = exp(-dot((vec2(gx, gUv.y) - vec2(tx - 0.006, treeBaseY - 0.004)) * vec2(aspect * 4.5, 28.0), (vec2(gx, gUv.y) - vec2(tx - 0.006, treeBaseY - 0.004)) * vec2(aspect * 4.5, 28.0)) * 22.0);
+      gCol = mix(gCol, vec3(0.05, 0.13, 0.06), clamp(treeShadow * 0.54 + trunkContact * 0.42, 0.0, 0.68));
       col = mix(col, gCol, hMask);
     }
 
-    // 4. Small iconic lone tree perched cleanly on the central crest (calm, natural sway)
+    // 4. Realistic small lone broadleaf tree perched cleanly on the central crest
     vec2 tRel = vec2((gUv.x - treeBase.x) * aspect, gUv.y - treeBase.y);
-    if (abs(tRel.x) < 0.06 && tRel.y > -0.008 && tRel.y < 0.085) {
-      float sway = alive * (sin(time * 1.55) * 0.0012 + sin(time * 2.6) * 0.0004);
-      float dTrunk = segDist(tRel, vec2(0.0, -0.002), vec2(0.001 + sway, 0.028));
-      float trunkMask = 1.0 - smoothstep(0.0024, 0.0038, dTrunk);
-      col = mix(col, vec3(0.16, 0.11, 0.07), trunkMask);
+    if (abs(tRel.x) < 0.068 && tRel.y > -0.008 && tRel.y < 0.092) {
+      float sway = alive * (sin(time * 1.55) * 0.0014 + sin(time * 2.85) * 0.00045);
+      // 4a. Tapered trunk, root flare, and forked boughs with sunlit bark shading
+      float woodD = realisticTreeWood(tRel, sway);
+      float woodMask = 1.0 - smoothstep(-0.0003, 0.0011, woodD);
+      if (woodMask > 0.005) {
+        float barkGrain = fbm(tRel * vec2(260.0, 68.0));
+        float barkSun = smoothstep(-0.0022, 0.0024, tRel.x) * (1.0 - smoothstep(0.019, 0.032, tRel.y) * 0.65);
+        vec3 barkShade = vec3(0.09, 0.065, 0.045);
+        vec3 barkMid = vec3(0.20, 0.14, 0.09);
+        vec3 barkLit = vec3(0.35, 0.25, 0.16);
+        vec3 barkCol = mix(barkShade, barkMid, 0.42 + barkGrain * 0.55);
+        barkCol = mix(barkCol, barkLit, barkSun * (0.65 + barkGrain * 0.35));
+        col = mix(col, barkCol, woodMask);
+      }
 
+      // 4b. Multi-cluster broadleaf foliage with serrated fringe and directional sunlight
       float dCan = smallTreeCanopy(tRel, time, alive);
-      if (dCan > 0.12) {
-        float dCanLit = smallTreeCanopy(tRel + vec2(-0.005, -0.006), time, alive);
-        float cAlpha = smoothstep(0.12, 0.24, dCan);
-        float litVal = clamp((dCan - dCanLit) * 3.8 + (tRel.y - 0.026) * 22.0 + (tRel.x) * 14.0, -0.5, 1.0);
-        vec3 leafDeep = vec3(0.06, 0.18, 0.09);
-        vec3 leafMid = vec3(0.20, 0.44, 0.14);
-        vec3 leafSun = vec3(0.68, 0.72, 0.22);
-        vec3 leafRim = vec3(0.92, 0.88, 0.36);
-        vec3 leafCol = mix(leafDeep, leafMid, smoothstep(-0.22, 0.18, litVal));
-        leafCol = mix(leafCol, leafSun, smoothstep(0.22, 0.58, litVal));
-        leafCol = mix(leafCol, leafRim, smoothstep(0.66, 0.94, litVal));
-        leafCol = mix(leafCol, vec3(1.0, 0.96, 0.66), smoothstep(0.45, 0.92, litVal) * uSunBloom * 0.42);
+      if (dCan > 0.13) {
+        float dCanUpRight = smallTreeCanopy(tRel + vec2(0.0044, 0.0054), time, alive);
+        float cAlpha = smoothstep(0.13, 0.24, dCan);
+        // Allow inner lower limbs to peek naturally through the crown crotch
+        float branchPeek = woodMask * smoothstep(0.035, 0.022, tRel.y) * 0.52;
+        cAlpha *= (1.0 - branchPeek);
+        float leafStipple = fbm(tRel * 210.0 + vec2(1.9, 4.3));
+        float crownAO = smoothstep(0.022, 0.042, tRel.y) * 0.68 + 0.32;
+        float sunSlope = (dCan - dCanUpRight) * 3.4;
+        float litVal = clamp(
+          sunSlope + (tRel.y - 0.035) * 18.0 + tRel.x * 16.0 + (leafStipple - 0.5) * 0.46,
+          -0.55,
+          1.05
+        );
+        vec3 leafDeep = vec3(0.045, 0.145, 0.075);
+        vec3 leafShadow = vec3(0.10, 0.27, 0.11);
+        vec3 leafMid = vec3(0.24, 0.47, 0.15);
+        vec3 leafSun = vec3(0.64, 0.69, 0.21);
+        vec3 leafRim = vec3(0.92, 0.88, 0.38);
+        vec3 leafCol = mix(leafDeep, leafShadow, smoothstep(-0.42, -0.04, litVal) * crownAO);
+        leafCol = mix(leafCol, leafMid, smoothstep(-0.08, 0.28, litVal));
+        leafCol = mix(leafCol, leafSun, smoothstep(0.28, 0.64, litVal));
+        leafCol = mix(leafCol, leafRim, smoothstep(0.68, 0.96, litVal));
+        // Warm sunlit rim bloom on interactive meadow hover
+        leafCol = mix(leafCol, vec3(1.0, 0.96, 0.66), smoothstep(0.45, 0.92, litVal) * uSunBloom * 0.40);
         col = mix(col, leafCol, cAlpha);
       }
     }
@@ -1916,17 +1987,28 @@ export function DitherSkyCanvas() {
       const rect = computeHeroBoxRect(viewportW, viewportH, 0);
       const isMobile = viewportW < 680;
       const rootStyle = getComputedStyle(document.documentElement);
-      const sansFont =
-        rootStyle.getPropertyValue("--font-sans").trim() ||
-        'system-ui, -apple-system, sans-serif';
-      const serifVar = rootStyle.getPropertyValue("--font-serif").trim();
+      const displaySansVar = rootStyle.getPropertyValue("--font-serif").trim();
+      const bodySansVar = rootStyle.getPropertyValue("--font-sans").trim();
       const robotoVar = rootStyle.getPropertyValue("--font-roboto").trim();
-      const serifFont = [
-        serifVar,
+      const sansFont = [
+        displaySansVar,
+        bodySansVar,
         robotoVar,
         '"Plus Jakarta Sans"',
         '"Roboto"',
         "sans-serif",
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const editorialSerifVar = rootStyle
+        .getPropertyValue("--font-editorial-serif")
+        .trim();
+      const serifFont = [
+        editorialSerifVar,
+        '"Newsreader"',
+        "Georgia",
+        '"Times New Roman"',
+        "serif",
       ]
         .filter(Boolean)
         .join(", ");
@@ -2669,12 +2751,22 @@ export function DitherSkyCanvas() {
         .getPropertyValue("--font-serif")
         .split(",")[0]
         ?.trim();
+      const primaryEditorialSerif = rootStyle
+        .getPropertyValue("--font-editorial-serif")
+        .split(",")[0]
+        ?.trim();
       const fontLoads: Array<Promise<FontFace[]>> = [
-        document.fonts.load('italic 500 64px "Plus Jakarta Sans"'),
-        document.fonts.load('italic 500 64px "Roboto"'),
+        document.fonts.load('italic 500 64px "Newsreader"'),
+        document.fonts.load('400 64px "Plus Jakarta Sans"'),
+        document.fonts.load('400 64px "Roboto"'),
       ];
+      if (primaryEditorialSerif) {
+        fontLoads.unshift(
+          document.fonts.load(`italic 500 64px ${primaryEditorialSerif}`),
+        );
+      }
       if (primaryDisplay) {
-        fontLoads.unshift(document.fonts.load(`italic 500 64px ${primaryDisplay}`));
+        fontLoads.unshift(document.fonts.load(`400 64px ${primaryDisplay}`));
       }
       Promise.allSettled([...fontLoads, document.fonts.ready]).then(() => {
         if (disposed) return;

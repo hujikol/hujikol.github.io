@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { SITE_PROFILE } from "@/lib/portfolio-data";
 import { useSky } from "./SkyContext";
 
@@ -10,7 +9,6 @@ interface MeadowContactCalloutProps {
 
 export function MeadowContactCallout({ asPage = false }: MeadowContactCalloutProps) {
   const { setMeadowSunBloom, pulseMeadowSeeds } = useSky();
-  const [copied, setCopied] = useState(false);
 
   const handleMeadowEnter = () => {
     setMeadowSunBloom(true);
@@ -19,17 +17,6 @@ export function MeadowContactCallout({ asPage = false }: MeadowContactCalloutPro
 
   const handleMeadowLeave = () => {
     setMeadowSunBloom(false);
-  };
-
-  const handleCopyEmail = async () => {
-    try {
-      await navigator.clipboard.writeText(SITE_PROFILE.email);
-      setCopied(true);
-      pulseMeadowSeeds();
-      window.setTimeout(() => setCopied(false), 2200);
-    } catch {
-      setCopied(false);
-    }
   };
 
   return (
@@ -47,35 +34,22 @@ export function MeadowContactCallout({ asPage = false }: MeadowContactCalloutPro
         </p>
 
         <nav className="land-footer-channels" aria-label="Direct contact links">
-          <div className="land-email-group">
-            <a
-              href={`mailto:${SITE_PROFILE.email}`}
-              title={SITE_PROFILE.email}
-              aria-label={`Email ${SITE_PROFILE.email}`}
-              className="breeze-link land-breeze-link"
-              onPointerEnter={handleMeadowEnter}
-              onPointerLeave={handleMeadowLeave}
-              onFocus={handleMeadowEnter}
-              onBlur={handleMeadowLeave}
-            >
-              <span className="breeze-link-text">Email</span>
-              <span className="breeze-link-arrow" aria-hidden="true">
-                &#8599;
-              </span>
-              <span className="breeze-sun-filament" aria-hidden="true" />
-            </a>
-            <button
-              type="button"
-              className="breeze-chip"
-              title={`Copy ${SITE_PROFILE.email}`}
-              aria-label={`Copy ${SITE_PROFILE.email}`}
-              onClick={handleCopyEmail}
-              onPointerEnter={handleMeadowEnter}
-              onPointerLeave={handleMeadowLeave}
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
+          <a
+            href={`mailto:${SITE_PROFILE.email}`}
+            title={SITE_PROFILE.email}
+            aria-label={`Email ${SITE_PROFILE.email}`}
+            className="breeze-link land-breeze-link"
+            onPointerEnter={handleMeadowEnter}
+            onPointerLeave={handleMeadowLeave}
+            onFocus={handleMeadowEnter}
+            onBlur={handleMeadowLeave}
+          >
+            <span className="breeze-link-text">Email</span>
+            <span className="breeze-link-arrow" aria-hidden="true">
+              &#8599;
+            </span>
+            <span className="breeze-sun-filament" aria-hidden="true" />
+          </a>
 
           <a
             href={SITE_PROFILE.linkedin}
