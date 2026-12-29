@@ -1655,13 +1655,14 @@ export function DitherSkyCanvas() {
     scene.add(meteorMesh);
     disposables.push(meteorGeo, meteorMat);
 
-    // Pooled tumbling leaves drifting ONLY around the small lone tree canopy on /contact.
+    // Pooled tiny tumbling leaves drifting sparsely around the small lone tree canopy.
     const leafGeo = createLeafGeometry();
     disposables.push(leafGeo);
     const leafPalette = [0xd4bd3c, 0x8fb838, 0x558f28, 0xe8cf52, 0x76a830];
-    const leafPool: LeafSpec[] = Array.from({ length: 14 }, (_, i) => {
-      const frac = ((i * 37 + 13) % 14) / 14;
-      const frac2 = ((i * 19 + 7) % 14) / 14;
+    const leafCount = 7;
+    const leafPool: LeafSpec[] = Array.from({ length: leafCount }, (_, i) => {
+      const frac = ((i * 37 + 13) % leafCount) / leafCount;
+      const frac2 = ((i * 19 + 7) % leafCount) / leafCount;
       const mat = new THREE.MeshBasicMaterial({
         color: leafPalette[i % leafPalette.length],
         transparent: true,
@@ -1671,7 +1672,7 @@ export function DitherSkyCanvas() {
       });
       disposables.push(mat);
       const mesh = new THREE.Mesh(leafGeo, mat);
-      const scale = 0.28 + frac2 * 0.24;
+      const scale = 0.12 + frac2 * 0.10;
       mesh.scale.setScalar(scale);
       mesh.visible = false;
       scene.add(mesh);
@@ -1679,17 +1680,17 @@ export function DitherSkyCanvas() {
         mesh,
         mat,
         fromTree: true,
-        startX: (frac - 0.5) * 0.065,
-        startY: -0.105 + frac2 * 0.048,
-        speedX: 0.045 + frac * 0.045,
-        speedY: 0.025 + frac2 * 0.025,
-        swayFreq: 1.8 + frac2 * 1.4,
-        swayAmp: 0.012 + frac * 0.010,
-        spinSpeed: (i % 2 === 0 ? 1 : -1) * (2.2 + frac * 2.4),
-        flutterFreq: 3.2 + frac2 * 2.2,
-        phase: frac * Math.PI * 2 + i * 0.87,
+        startX: (frac - 0.5) * 0.048,
+        startY: -0.108 + frac2 * 0.036,
+        speedX: 0.034 + frac * 0.030,
+        speedY: 0.018 + frac2 * 0.018,
+        swayFreq: 1.5 + frac2 * 1.1,
+        swayAmp: 0.009 + frac * 0.007,
+        spinSpeed: (i % 2 === 0 ? 1 : -1) * (1.8 + frac * 1.8),
+        flutterFreq: 2.8 + frac2 * 1.8,
+        phase: (i / leafCount) * 15.5 + frac * 0.35,
         scale,
-        baseOpacity: 0.92,
+        baseOpacity: 0.86,
       };
     });
 
@@ -2423,35 +2424,49 @@ export function DitherSkyCanvas() {
         meteorMesh.rotation.z = Math.atan2(dy, dx);
       }
 
-      // Falling leaves drift serenely around the small lone tree at a natural constant breeze pace.
+      // Sparse tiny leaves drift serenely around the small lone tree with calm pauses between drifts.
       const leafPanT = Math.max(0, Math.min(1, (camPos - 1.0) / 0.62));
       const leafVis = Math.max(0, Math.min(1, (camPos - 1.15) / 0.40));
       const leafRise = -(1.0 - leafPanT) * 1.44;
       const showLeaves = leafVis > 0.01;
+      const leafCycle = 15.5;
+      const leafActiveWindow = 0.34;
       for (const leaf of leafPool) {
-        leaf.mesh.visible = showLeaves;
-        if (!showLeaves) continue;
-        const cycle = 6.2;
-        const prog = ((t * (0.62 + leaf.speedY * 4.2) + leaf.phase * 1.3) % cycle) / cycle;
-        const fadeEnv = smoothstep(0.0, 0.14, prog) * (1.0 - smoothstep(0.76, 1.0, prog));
+        if (!showLeaves) {
+          leaf.mesh.visible = false;
+          continue;
+        }
+        const rawCycle =
+          ((t * (0.68 + leaf.speedY * 2.2) + leaf.phase) % leafCycle) /
+          leafCycle;
+        if (rawCycle >= leafActiveWindow) {
+          leaf.mesh.visible = false;
+          continue;
+        }
+        leaf.mesh.visible = true;
+        const prog = rawCycle / leafActiveWindow;
+        const fadeEnv =
+          smoothstep(0.0, 0.16, prog) * (1.0 - smoothstep(0.72, 1.0, prog));
         const gustX = Math.sin(t * leaf.swayFreq + leaf.phase) * leaf.swayAmp;
-        const gustY = Math.cos(t * leaf.swayFreq * 0.72 + leaf.phase) * leaf.swayAmp * 0.38;
+        const gustY =
+          Math.cos(t * leaf.swayFreq * 0.72 + leaf.phase) * leaf.swayAmp * 0.36;
         const lx =
           leaf.startX -
           pointerCurrent.x * 0.0116 * currentAspect * 2 +
-          prog * (0.14 + leaf.speedX * 1.5) +
+          prog * (0.095 + leaf.speedX * 0.95) +
           gustX;
         const ly =
           leaf.startY -
-          prog * (0.072 + leaf.speedY * 0.85) +
+          prog * (0.052 + leaf.speedY * 0.62) +
           gustY +
           leafRise;
         leaf.mesh.position.set(lx, ly, 0.04);
         leaf.mesh.rotation.z =
           t * leaf.spinSpeed +
           leaf.phase +
-          Math.sin(t * leaf.swayFreq) * 0.42;
-        const flutter = 0.38 + 0.62 * Math.abs(Math.sin(t * leaf.flutterFreq + leaf.phase));
+          Math.sin(t * leaf.swayFreq) * 0.36;
+        const flutter =
+          0.42 + 0.58 * Math.abs(Math.sin(t * leaf.flutterFreq + leaf.phase));
         leaf.mesh.scale.set(leaf.scale, leaf.scale * flutter, 1);
         leaf.mat.opacity = leaf.baseOpacity * leafVis * fadeEnv;
       }

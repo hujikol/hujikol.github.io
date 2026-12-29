@@ -7,11 +7,17 @@ import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath } from "@/lib/sky-transitio
 import { MeadowContactCallout } from "./MeadowContactCallout";
 import { useSky } from "./SkyContext";
 
-const NAV_ITEMS = [
+const CENTER_NAV_ITEMS = [
   { href: "/projects", label: "Projects" },
   { href: "/gallery", label: "Gallery" },
-  { href: "/contact", label: "Let's Work Together" },
 ] as const;
+
+const CONTACT_NAV_ITEM = {
+  href: "/contact",
+  label: "Let's Work Together",
+} as const;
+
+const MOBILE_NAV_ITEMS = [...CENTER_NAV_ITEMS, CONTACT_NAV_ITEM] as const;
 
 export function SiteShell({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -96,8 +102,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
         return;
       }
       const target = normalizeRoutePath(href);
-      // Close any open non-top-layer project detail overlay whenever header nav is clicked.
+      // Close any open non-top-layer detail overlay whenever header nav is clicked.
       window.dispatchEvent(new Event("close-project-detail"));
+      window.dispatchEvent(new Event("close-gallery-album"));
       if (target === pathname) {
         setMenuOpen(false);
         return;
@@ -147,6 +154,12 @@ export function SiteShell({ children }: { children: ReactNode }) {
     .filter(Boolean)
     .join(" ");
 
+  const fanLabel = reducedMotion
+    ? "Sky animation is paused by your reduced-motion setting"
+    : motionPaused
+      ? "Resume sky animation"
+      : "Pause sky animation";
+
   return (
     <div className={layerClassName}>
       <a className="skip-link" href="#main-content">
@@ -166,94 +179,75 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </Link>
 
           <nav className="desktop-nav" aria-label="Primary">
-            {NAV_ITEMS.map((item) => {
-              const active = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={active ? "nav-link nav-link-active" : "nav-link"}
-                  aria-current={active ? "page" : undefined}
-                  onClick={(event) => handleSmoothNav(event, item.href)}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+            <div className="desktop-nav-center">
+              {CENTER_NAV_ITEMS.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={active ? "nav-link nav-link-active" : "nav-link"}
+                    aria-current={active ? "page" : undefined}
+                    onClick={(event) => handleSmoothNav(event, item.href)}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+
+            <Link
+              href={CONTACT_NAV_ITEM.href}
+              className={
+                pathname === CONTACT_NAV_ITEM.href
+                  ? "nav-link nav-link-cta nav-link-active"
+                  : "nav-link nav-link-cta"
+              }
+              aria-current={
+                pathname === CONTACT_NAV_ITEM.href ? "page" : undefined
+              }
+              onClick={(event) => handleSmoothNav(event, CONTACT_NAV_ITEM.href)}
+            >
+              {CONTACT_NAV_ITEM.label}
+            </Link>
           </nav>
 
-          <div className="header-controls">
-            <button
-              type="button"
-              className="sky-toggle"
-              disabled={reducedMotion}
-              title={
-                reducedMotion
-                  ? "Sky animation is paused by your reduced-motion setting"
-                  : motionPaused
-                    ? "Resume sky animation"
-                    : "Pause sky animation"
-              }
-              onClick={togglePaused}
+          <button
+            type="button"
+            className="menu-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-nav"
+            aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
             >
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 14 14"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                {motionPaused ? (
-                  <polygon points="3,2 12,7 3,12" />
-                ) : (
-                  <>
-                    <rect x="3" y="2" width="3" height="10" />
-                    <rect x="8" y="2" width="3" height="10" />
-                  </>
-                )}
-              </svg>
-              <span>
-                {reducedMotion ? "Sky static" : motionPaused ? "Play sky" : "Pause sky"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className="menu-toggle"
-              aria-expanded={menuOpen}
-              aria-controls="mobile-nav"
-              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 18 18"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                {menuOpen ? (
-                  <>
-                    <line x1="4" y1="4" x2="14" y2="14" />
-                    <line x1="14" y1="4" x2="4" y2="14" />
-                  </>
-                ) : (
-                  <>
-                    <line x1="2" y1="5" x2="16" y2="5" />
-                    <line x1="2" y1="9" x2="16" y2="9" />
-                    <line x1="2" y1="13" x2="16" y2="13" />
-                  </>
-                )}
-              </svg>
-            </button>
-          </div>
+              {menuOpen ? (
+                <>
+                  <line x1="4" y1="4" x2="14" y2="14" />
+                  <line x1="14" y1="4" x2="4" y2="14" />
+                </>
+              ) : (
+                <>
+                  <line x1="2" y1="5" x2="16" y2="5" />
+                  <line x1="2" y1="9" x2="16" y2="9" />
+                  <line x1="2" y1="13" x2="16" y2="13" />
+                </>
+              )}
+            </svg>
+          </button>
         </div>
 
         {menuOpen ? (
           <nav id="mobile-nav" className="mobile-nav" aria-label="Mobile navigation">
-            {NAV_ITEMS.map((item) => {
+            {MOBILE_NAV_ITEMS.map((item) => {
               const active = pathname === item.href;
               return (
                 <Link
@@ -277,32 +271,76 @@ export function SiteShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {!isFullStageRoute && !isGroundRoute ? (
+      <div className="floating-corner-stack">
         <button
           type="button"
-          className={showAscend ? "floating-ascend is-visible" : "floating-ascend"}
-          aria-label="Ascend to top of page"
-          aria-hidden={!showAscend || undefined}
-          tabIndex={showAscend ? 0 : -1}
-          onClick={scrollToTop}
+          className={motionPaused ? "sky-fan-btn is-paused" : "sky-fan-btn"}
+          disabled={reducedMotion}
+          aria-label={fanLabel}
+          aria-pressed={motionPaused}
+          title={fanLabel}
+          onClick={togglePaused}
         >
           <svg
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            className="sky-fan-icon"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="currentColor"
             aria-hidden="true"
           >
-            <path d="M8 13V3" />
-            <path d="M3.5 7.5L8 3l4.5 4.5" />
+            <circle cx="12" cy="12" r="2.2" />
+            <path d="M12 9.4C10.5 7.4 10.6 3.8 12.6 2.8C14.7 1.8 16.5 4.2 15.2 7.1C14.5 8.5 13.4 9.5 12 9.4Z" />
+            <path
+              d="M12 9.4C10.5 7.4 10.6 3.8 12.6 2.8C14.7 1.8 16.5 4.2 15.2 7.1C14.5 8.5 13.4 9.5 12 9.4Z"
+              transform="rotate(120 12 12)"
+            />
+            <path
+              d="M12 9.4C10.5 7.4 10.6 3.8 12.6 2.8C14.7 1.8 16.5 4.2 15.2 7.1C14.5 8.5 13.4 9.5 12 9.4Z"
+              transform="rotate(240 12 12)"
+            />
           </svg>
-          <span>Ascend</span>
         </button>
-      ) : null}
+
+        {!isFullStageRoute && !isGroundRoute ? (
+          <div
+            className={
+              showAscend
+                ? "floating-ascend-slot is-visible"
+                : "floating-ascend-slot"
+            }
+          >
+            <div className="floating-ascend-slot-inner">
+              <button
+                type="button"
+                className={
+                  showAscend ? "floating-ascend is-visible" : "floating-ascend"
+                }
+                aria-label="Ascend to top of page"
+                aria-hidden={!showAscend || undefined}
+                tabIndex={showAscend ? 0 : -1}
+                onClick={scrollToTop}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M8 13V3" />
+                  <path d="M3.5 7.5L8 3l4.5 4.5" />
+                </svg>
+                <span>Ascend</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
 
       {!isFullStageRoute && !isGroundRoute ? (
         <footer id="lets-work-together" className="site-footer site-footer-land">

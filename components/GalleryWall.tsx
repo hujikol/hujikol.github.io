@@ -21,7 +21,9 @@ export function GalleryWall() {
   const [nearestIndex, setNearestIndex] = useState(0);
 
   const stageRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
   const albumElsRef = useRef<Map<string, HTMLElement>>(new Map());
 
   const camRef = useRef({ x: 0, y: 0 });
@@ -75,7 +77,7 @@ export function GalleryWall() {
         const edgeFadeX = Math.max(0, Math.min(1, (halfW - Math.abs(dx)) / 180));
         const edgeFadeY = Math.max(0, Math.min(1, (halfH - Math.abs(dy)) / 140));
         const matchesFilter = filterId === "all" || album.id === filterId;
-        const alpha = (edgeFadeX * edgeFadeY) * (matchesFilter ? 1 : 0.25);
+        const alpha = edgeFadeX * edgeFadeY * (matchesFilter ? 1 : 0.25);
 
         el.style.transform = `translate3d(${screenX.toFixed(1)}px, ${(screenY + bobY).toFixed(1)}px, 0) rotate(${coord.tiltDeg}deg)`;
         el.style.opacity = alpha.toFixed(3);
@@ -141,22 +143,33 @@ export function GalleryWall() {
     [applyWorldTransforms, syncHud],
   );
 
-  const openAlbum = useCallback((index: number) => {
-    setActiveAlbumIdx(index);
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-    }
-    if (dialog) {
-      dialog.scrollTop = 0;
-    }
+  const resetOverlayScroll = useCallback(() => {
+    const el = overlayRef.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    el.style.setProperty("--overlay-scroll", "0");
+    el.dataset.scrollContrast = "0.00";
   }, []);
 
+  const openAlbum = useCallback(
+    (index: number) => {
+      if (document.activeElement instanceof HTMLElement) {
+        lastTriggerRef.current = document.activeElement;
+      }
+      setActiveAlbumIdx(index);
+      requestAnimationFrame(() => {
+        resetOverlayScroll();
+        closeBtnRef.current?.focus({ preventScroll: true });
+      });
+    },
+    [resetOverlayScroll],
+  );
+
   const closeAlbum = useCallback(() => {
-    const dialog = dialogRef.current;
-    if (dialog && dialog.open) {
-      dialog.close();
-    }
+    setActiveAlbumIdx(null);
+    requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus({ preventScroll: true });
+    });
   }, []);
 
   const showRelativeAlbum = useCallback(
@@ -165,11 +178,22 @@ export function GalleryWall() {
       const next = (cur + delta + GALLERY_ALBUMS.length) % GALLERY_ALBUMS.length;
       flyToAlbum(next);
       setActiveAlbumIdx(next);
-      if (dialogRef.current) {
-        dialogRef.current.scrollTop = 0;
-      }
+      requestAnimationFrame(() => {
+        resetOverlayScroll();
+      });
     },
-    [flyToAlbum],
+    [flyToAlbum, resetOverlayScroll],
+  );
+
+  const handleOverlayScroll = useCallback(
+    (event: React.UIEvent<HTMLDivElement>) => {
+      const el = event.currentTarget;
+      const maxScroll = Math.max(el.scrollHeight - el.clientHeight, 1);
+      const ratio = Math.max(0, Math.min(1, el.scrollTop / maxScroll));
+      el.style.setProperty("--overlay-scroll", ratio.toFixed(3));
+      el.dataset.scrollContrast = ratio.toFixed(2);
+    },
+    [],
   );
 
   const handleSelectFilter = useCallback(
@@ -300,7 +324,7 @@ export function GalleryWall() {
     if (!stage) return;
 
     const onWheel = (event: WheelEvent) => {
-      if (dialogRef.current?.open) return;
+      if (activeAlbumIdxRef.current !== null) return;
       event.preventDefault();
       autopilotRef.current = null;
       const mult = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 400 : 1;
@@ -340,9 +364,16 @@ export function GalleryWall() {
       );
     };
 
+    const onCloseEvent = () => {
+      setActiveAlbumIdx(null);
+    };
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (activeAlbumIdxRef.current !== null) {
-        if (event.key === "ArrowRight") {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeAlbum();
+        } else if (event.key === "ArrowRight") {
           event.preventDefault();
           showRelativeAlbum(1);
         } else if (event.key === "ArrowLeft") {
@@ -389,69 +420,26 @@ export function GalleryWall() {
       keysRef.current.clear();
     };
 
+    window.addEventListener("close-gallery-album", onCloseEvent);
+    window.addEventListener("close-project-detail", onCloseEvent);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
     return () => {
+      window.removeEventListener("close-gallery-album", onCloseEvent);
+      window.removeEventListener("close-project-detail", onCloseEvent);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [flyToAlbum, showRelativeAlbum]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const onClose = () => {
-      setActiveAlbumIdx(null);
-      dialog.returnValue = "";
-    };
-    dialog.addEventListener("close", onClose);
-
-    const supportsClosedBy = "closedBy" in HTMLDialogElement.prototype;
-    let pressedOutside = false;
-
-    const isOutside = (event: PointerEvent) => {
-      const rect = dialog.getBoundingClientRect();
-      return (
-        event.clientX < rect.left ||
-        event.clientX > rect.right ||
-        event.clientY < rect.top ||
-        event.clientY > rect.bottom
-      );
-    };
-
-    const onPointerDown = (event: PointerEvent) => {
-      pressedOutside = isOutside(event);
-    };
-    const onPointerUp = (event: PointerEvent) => {
-      if (pressedOutside && isOutside(event)) {
-        dialog.close();
-      }
-      pressedOutside = false;
-    };
-
-    if (!supportsClosedBy) {
-      dialog.addEventListener("pointerdown", onPointerDown);
-      dialog.addEventListener("pointerup", onPointerUp);
-    }
-
-    return () => {
-      dialog.removeEventListener("close", onClose);
-      if (!supportsClosedBy) {
-        dialog.removeEventListener("pointerdown", onPointerDown);
-        dialog.removeEventListener("pointerup", onPointerUp);
-      }
-    };
-  }, []);
+  }, [closeAlbum, flyToAlbum, showRelativeAlbum]);
 
   const handleStagePointerDown = (
     event: React.PointerEvent<HTMLDivElement>,
   ) => {
     if (event.button !== 0) return;
-    if (dialogRef.current?.open) return;
-    if ((event.target as Element)?.closest(".bottom-filter-shell")) return;
+    if (activeAlbumIdxRef.current !== null) return;
+    if ((event.target as Element)?.closest(".bottom-filter-shell, .album-story-overlay")) return;
 
     dragRef.current = {
       active: true,
@@ -616,144 +604,155 @@ export function GalleryWall() {
         })}
       </div>
 
-      {/* Bottom-middle horizontal-scroll album filter (top-left HUD and radar map removed) */}
-      <div className="bottom-filter-shell">
-        <div
-          className="bottom-filter-bar"
-          role="group"
-          aria-label="Filter gallery albums"
-        >
-          <button
-            type="button"
-            className={
-              selectedFilterId === "all"
-                ? "bottom-filter-pill is-active"
-                : "bottom-filter-pill"
-            }
-            aria-pressed={selectedFilterId === "all"}
-            onClick={() => handleSelectFilter("all")}
+      {/* Bottom-middle horizontal-scroll album filter */}
+      {!activeAlbum ? (
+        <div className="bottom-filter-shell">
+          <div
+            className="bottom-filter-bar"
+            role="group"
+            aria-label="Filter gallery albums"
           >
-            <span>All Albums</span>
-            <span className="bottom-filter-count">({GALLERY_ALBUMS.length})</span>
-          </button>
-          {GALLERY_ALBUMS.map((album) => {
-            const active = selectedFilterId === album.id;
-            return (
-              <button
-                key={album.id}
-                type="button"
-                className={
-                  active ? "bottom-filter-pill is-active" : "bottom-filter-pill"
-                }
-                aria-pressed={active}
-                onClick={() => handleSelectFilter(album.id)}
-              >
-                <span>{album.title}</span>
-                <span className="bottom-filter-count">
-                  ({album.photos.length})
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Scrollable full-album sheet dialog */}
-      <dialog
-        ref={dialogRef}
-        className="album-dialog"
-        aria-labelledby="album-dialog-title"
-        {...({ closedby: "any" } as Record<string, string>)}
-      >
-        {activeAlbum ? (
-          <div className="album-dialog-shell">
-            <header className="album-dialog-header">
-              <div className="album-dialog-header-inner">
-                <div>
-                  <h2 id="album-dialog-title" className="album-dialog-title">
-                    {activeAlbum.title}
-                  </h2>
-                </div>
-                <div className="album-dialog-actions">
-                  <button
-                    type="button"
-                    className="story-close-btn"
-                    aria-label="Close album"
-                    autoFocus
-                    onClick={closeAlbum}
-                  >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 18 18"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      aria-hidden="true"
-                    >
-                      <line x1="4" y1="4" x2="14" y2="14" />
-                      <line x1="14" y1="4" x2="4" y2="14" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            </header>
-
-            <div className="album-dialog-body">
-              <p className="album-dialog-intro">{activeAlbum.subtitle}</p>
-
-              <ol className="album-photo-stream">
-                {activeAlbum.photos.map((photo, pIdx) => (
-                  <li key={photo.id} className="album-stream-item">
-                    <figure className="album-stream-figure">
-                      <div className="album-stream-frame">
-                        <img
-                          src={photo.src}
-                          alt={photo.alt}
-                          width={photo.width}
-                          height={photo.height}
-                          loading={pIdx === 0 ? "eager" : "lazy"}
-                          className="album-stream-img"
-                        />
-                      </div>
-                      <figcaption className="album-stream-caption">
-                        <div className="album-stream-meta-row">
-                          <span className="album-stream-index">
-                            {String(pIdx + 1).padStart(2, "0")} /{" "}
-                            {String(activeAlbum.photos.length).padStart(2, "0")}
-                          </span>
-                          <span className="album-stream-title">{photo.title}</span>
-                          <span className="album-stream-spec">{photo.meta}</span>
-                        </div>
-                        <p className="album-stream-note">{photo.caption}</p>
-                      </figcaption>
-                    </figure>
-                  </li>
-                ))}
-              </ol>
-
-              <footer className="album-dialog-footer">
+            <button
+              type="button"
+              className={
+                selectedFilterId === "all"
+                  ? "bottom-filter-pill is-active"
+                  : "bottom-filter-pill"
+              }
+              aria-pressed={selectedFilterId === "all"}
+              onClick={() => handleSelectFilter("all")}
+            >
+              <span>All Albums</span>
+              <span className="bottom-filter-count">({GALLERY_ALBUMS.length})</span>
+            </button>
+            {GALLERY_ALBUMS.map((album) => {
+              const active = selectedFilterId === album.id;
+              return (
                 <button
+                  key={album.id}
                   type="button"
-                  className="story-next-card"
-                  onClick={() => showRelativeAlbum(1)}
+                  className={
+                    active ? "bottom-filter-pill is-active" : "bottom-filter-pill"
+                  }
+                  aria-pressed={active}
+                  onClick={() => handleSelectFilter(album.id)}
                 >
-                  <span className="story-next-label">Explore next album</span>
-                  <span className="story-next-title-row">
-                    <span className="story-next-title">
-                      {GALLERY_ALBUMS[((activeAlbumIdx ?? 0) + 1) % GALLERY_ALBUMS.length]?.title}
-                    </span>
-                    <span className="story-next-arrow" aria-hidden="true">
-                      &#8599;
-                    </span>
+                  <span>{album.title}</span>
+                  <span className="bottom-filter-count">
+                    ({album.photos.length})
                   </span>
                 </button>
-              </footer>
-            </div>
+              );
+            })}
           </div>
-        ) : null}
-      </dialog>
+        </div>
+      ) : null}
+
+      {/* Transparent non-top-layer album overlay keeping sticky header and moving sky visible */}
+      {activeAlbum ? (
+        <div
+          ref={overlayRef}
+          className="album-story-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="album-dialog-title"
+          data-scroll-contrast="0.00"
+          onScroll={handleOverlayScroll}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              closeAlbum();
+            }
+          }}
+        >
+          <div className="story-close-dock">
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="story-close-btn"
+              aria-label="Close album"
+              onClick={closeAlbum}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <line x1="4" y1="4" x2="14" y2="14" />
+                <line x1="14" y1="4" x2="4" y2="14" />
+              </svg>
+            </button>
+          </div>
+
+          <article className="album-story-article">
+            <header className="album-story-header">
+              <p className="album-story-kicker">
+                {activeAlbum.photos.length} Photographs
+              </p>
+              <h2 id="album-dialog-title" className="album-dialog-title">
+                {activeAlbum.title}
+              </h2>
+              <p className="album-dialog-intro">{activeAlbum.subtitle}</p>
+            </header>
+
+            <ol className="album-photo-stream">
+              {activeAlbum.photos.map((photo, pIdx) => (
+                <li key={photo.id} className="album-stream-item">
+                  <figure className="album-stream-figure">
+                    <div className="album-stream-frame">
+                      <img
+                        src={photo.src}
+                        alt={photo.alt}
+                        width={photo.width}
+                        height={photo.height}
+                        loading={pIdx === 0 ? "eager" : "lazy"}
+                        className="album-stream-img"
+                      />
+                    </div>
+                    <figcaption className="album-stream-caption">
+                      <div className="album-stream-meta-row">
+                        <span className="album-stream-index">
+                          {String(pIdx + 1).padStart(2, "0")} /{" "}
+                          {String(activeAlbum.photos.length).padStart(2, "0")}
+                        </span>
+                        <span className="album-stream-title">{photo.title}</span>
+                        <span className="album-stream-spec">{photo.meta}</span>
+                      </div>
+                      <p className="album-stream-note">{photo.caption}</p>
+                    </figcaption>
+                  </figure>
+                </li>
+              ))}
+            </ol>
+
+            <footer className="album-dialog-footer">
+              <button
+                type="button"
+                className="story-next-card album-next-card"
+                onClick={() => showRelativeAlbum(1)}
+              >
+                <span className="story-next-label">Explore next album</span>
+                <span className="story-next-title-row">
+                  <span className="story-next-title">
+                    {
+                      GALLERY_ALBUMS[
+                        ((activeAlbumIdx ?? 0) + 1) % GALLERY_ALBUMS.length
+                      ]?.title
+                    }
+                  </span>
+                  <span className="story-next-arrow" aria-hidden="true">
+                    &#8599;
+                  </span>
+                </span>
+              </button>
+            </footer>
+          </article>
+        </div>
+      ) : null}
     </div>
   );
 }

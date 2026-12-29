@@ -3,7 +3,7 @@ export const SITE_PROFILE = {
   fullName: "Nicholas Nanda Sulaksana",
   role: "Information Technology Business Analyst",
   location: "Jakarta, Indonesia",
-  email: "nikolasnanda@gmail.com",
+  email: "hi@sulaksana.dev",
   linkedin: "https://linkedin.com/in/nicholasnandasulaksana",
   github: "https://github.com/hujikol",
   instagram: "https://www.instagram.com/nicholas_nanda",

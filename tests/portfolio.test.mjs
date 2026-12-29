@@ -184,7 +184,8 @@ test("buildMailtoHref encodes subject and body for safe mailto launch", () => {
     message: "Checking availability for Q1 workflow review?",
   };
   const href = buildMailtoHref(values);
-  assert.ok(href.startsWith("mailto:nikolasnanda@gmail.com?subject="));
+  assert.equal(SITE_PROFILE.email, "hi@sulaksana.dev");
+  assert.ok(href.startsWith("mailto:hi@sulaksana.dev?subject="));
   assert.ok(href.includes(encodeURIComponent(buildContactSubject(values))));
   assert.ok(href.includes(encodeURIComponent(buildContactBody(values))));
 });

@@ -16,7 +16,7 @@ export function SloganShowcase() {
               height={800}
               loading="lazy"
               decoding="async"
-              className="slogan-photo"
+              className="slogan-photo slogan-photo-application"
             />
           </span>
         </span>
@@ -29,10 +29,10 @@ export function SloganShowcase() {
                 src="/images/perspective/decision.jpg"
                 alt=""
                 width={1200}
-                height={727}
+                height={800}
                 loading="lazy"
                 decoding="async"
-                className="slogan-photo"
+                className="slogan-photo slogan-photo-decision"
               />
             </span>
             <span className="slogan-strip-dot" />
@@ -54,7 +54,7 @@ export function SloganShowcase() {
               height={800}
               loading="lazy"
               decoding="async"
-              className="slogan-photo"
+              className="slogan-photo slogan-photo-business"
             />
           </span>
         </span>
@@ -66,10 +66,10 @@ export function SloganShowcase() {
               src="/images/perspective/problem.jpg"
               alt=""
               width={1200}
-              height={801}
+              height={795}
               loading="lazy"
               decoding="async"
-              className="slogan-photo"
+              className="slogan-photo slogan-photo-problem"
             />
           </span>{" "}
           <span className="slogan-word">PROBLEM</span>

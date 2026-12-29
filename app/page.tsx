@@ -2,12 +2,7 @@ import Link from "next/link";
 import { DashboardHero } from "@/components/DashboardHero";
 import { DashboardMetrics } from "@/components/DashboardMetrics";
 import { SloganShowcase } from "@/components/SloganShowcase";
-import {
-  GALLERY_ALBUMS,
-  GALLERY_ITEMS,
-  PROJECT_SLOTS,
-  SITE_PROFILE,
-} from "@/lib/portfolio-data";
+import { SITE_PROFILE } from "@/lib/portfolio-data";
 
 const QUICK_FOCUS_PILLARS = [
   {
@@ -28,8 +23,6 @@ const QUICK_FOCUS_PILLARS = [
 ] as const;
 
 export default function HomePage() {
-  const realGalleryCount = GALLERY_ITEMS.filter((item) => !item.isPlaceholder).length;
-
   return (
     <div className="dashboard-flow">
       <DashboardHero />
@@ -67,7 +60,7 @@ export default function HomePage() {
         <DashboardMetrics />
       </section>
 
-      {/* 30-second scan: core strengths, career snapshot, and direct archive links */}
+      {/* 30-second scan: core strengths */}
       <section className="dash-section dash-reveal" aria-labelledby="focus-heading">
         <div className="dash-section-head">
           <h2 id="focus-heading">How I align business and engineering</h2>
@@ -80,40 +73,6 @@ export default function HomePage() {
               <p className="competency-detail">{pillar.summary}</p>
             </li>
           ))}
-        </ul>
-
-        <p className="dash-career-line">
-          Indomaret Group · Serangkai.Co · Thought Farm · Bachelor of Science in
-          Informatics Technology (3.77 Grade Point Average) · Bangkit Academy
-        </p>
-
-        <ul className="dir-list dash-compact-dir">
-          <li className="dir-item">
-            <Link className="dir-link" href="/projects">
-              <span className="dir-title">All Projects</span>
-              <span className="dir-right">
-                <span className="dir-note">
-                  {PROJECT_SLOTS.length} case studies
-                </span>
-                <span className="dir-arrow" aria-hidden="true">
-                  &#8599;
-                </span>
-              </span>
-            </Link>
-          </li>
-          <li className="dir-item">
-            <Link className="dir-link" href="/gallery">
-              <span className="dir-title">Photo Galleries</span>
-              <span className="dir-right">
-                <span className="dir-note">
-                  {GALLERY_ALBUMS.length} albums · {realGalleryCount} photographs
-                </span>
-                <span className="dir-arrow" aria-hidden="true">
-                  &#8599;
-                </span>
-              </span>
-            </Link>
-          </li>
         </ul>
       </section>
     </div>
