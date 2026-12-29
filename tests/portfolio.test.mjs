@@ -10,6 +10,7 @@ import {
 } from "../lib/contact.ts";
 import { filterGallery, filterProjects } from "../lib/filters.ts";
 import {
+  ALIGNMENT_PILLARS,
   CAREER_EDUCATION,
   CAREER_EXPERIENCE,
   CAREER_METRICS,
@@ -18,6 +19,7 @@ import {
   GALLERY_ITEMS,
   PROJECT_SLOTS,
   SITE_PROFILE,
+  SKILL_COMPETENCY_ITEMS,
   TECH_STACK_ITEMS,
 } from "../lib/portfolio-data.ts";
 import {
@@ -562,6 +564,12 @@ test("TECH_STACK_ITEMS lists verified technologies with valid SVG logo assets", 
     assert.ok(fs.existsSync(diskPath), `Missing SVG icon file: ${diskPath}`);
     const svgText = fs.readFileSync(diskPath, "utf8");
     assert.ok(svgText.includes("<svg"), `Invalid SVG markup in ${diskPath}`);
+  }
+  assert.ok(SKILL_COMPETENCY_ITEMS.length >= 20);
+  assert.equal(new Set(SKILL_COMPETENCY_ITEMS).size, SKILL_COMPETENCY_ITEMS.length);
+  assert.equal(ALIGNMENT_PILLARS.length, 3);
+  for (const pillar of ALIGNMENT_PILLARS) {
+    assert.ok(pillar.title && pillar.summary && pillar.highlights.length >= 3);
   }
 });
 

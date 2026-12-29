@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { TECH_STACK_ITEMS, type TechStackItem } from "@/lib/portfolio-data";
+import {
+  SKILL_COMPETENCY_ITEMS,
+  TECH_STACK_ITEMS,
+  type TechStackItem,
+} from "@/lib/portfolio-data";
 import { useSky } from "./SkyContext";
 
 interface TechItemPillProps {
@@ -85,6 +89,39 @@ export function TechStackMarquee() {
               />
             ))}
           </ul>
+        </div>
+      </div>
+
+      <div className="dash-skills-block">
+        <h3 id="skills-competencies-heading" className="dash-skills-subtitle">
+          Skills and Competencies
+        </h3>
+        <div
+          className={
+            motionStopped
+              ? "skills-marquee-viewport is-paused"
+              : "skills-marquee-viewport"
+          }
+          aria-labelledby="skills-competencies-heading"
+        >
+          <div className="skills-marquee-track">
+            <ul className="skills-marquee-group">
+              {SKILL_COMPETENCY_ITEMS.map((skill) => (
+                <li key={skill} className="skills-marquee-item">
+                  <span className="skills-marquee-dot" aria-hidden="true" />
+                  <span className="skills-marquee-label">{skill}</span>
+                </li>
+              ))}
+            </ul>
+            <ul className="skills-marquee-group skills-marquee-duplicate" aria-hidden="true">
+              {SKILL_COMPETENCY_ITEMS.map((skill) => (
+                <li key={`dup-${skill}`} className="skills-marquee-item">
+                  <span className="skills-marquee-dot" aria-hidden="true" />
+                  <span className="skills-marquee-label">{skill}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
     </section>

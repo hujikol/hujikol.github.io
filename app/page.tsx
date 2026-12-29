@@ -1,33 +1,16 @@
+import { AlignmentPillarSections } from "@/components/AlignmentPillarSections";
 import { DashboardHero } from "@/components/DashboardHero";
 import { DashboardMetrics } from "@/components/DashboardMetrics";
 import { SmoothNavLink } from "@/components/SmoothNavLink";
 import { TechStackMarquee } from "@/components/TechStackMarquee";
 import { SITE_PROFILE } from "@/lib/portfolio-data";
 
-const QUICK_FOCUS_PILLARS = [
-  {
-    title: "Requirements and Systems",
-    summary:
-      "Clear specifications, integration contracts, and PostgreSQL data mapping across enterprise retail operations.",
-  },
-  {
-    title: "Process and Product Design",
-    summary:
-      "Workflow discovery, approval state modeling, and accessible Figma prototypes aligned with business goals.",
-  },
-  {
-    title: "Quality and Security Governance",
-    summary:
-      "Multi-role staging verification, security remediation requirements, and confident release sign-off.",
-  },
-] as const;
-
 export default function HomePage() {
   return (
     <div className="dashboard-flow">
       <DashboardHero />
 
-      {/* 10-second scan: identity, resume download, primary exploration paths, and verified proof */}
+      {/* Identity, resume download, and primary exploration paths */}
       <section
         id="dashboard-intro"
         className="dash-section dash-reveal"
@@ -74,27 +57,16 @@ export default function HomePage() {
             </a>
           </div>
         </div>
-
-        <DashboardMetrics />
       </section>
 
+      {/* Four separate full-viewport scroll-parallax proof metrics */}
+      <DashboardMetrics />
+
+      {/* Centered Technology Used (L->R) and Skills & Competencies (R->L) marquees */}
       <TechStackMarquee />
 
-      {/* 30-second scan: core strengths */}
-      <section className="dash-section dash-reveal" aria-labelledby="focus-heading">
-        <div className="dash-section-head">
-          <h2 id="focus-heading">How I align business and engineering</h2>
-        </div>
-
-        <ul className="competency-grid">
-          {QUICK_FOCUS_PILLARS.map((pillar) => (
-            <li key={pillar.title} className="competency-item">
-              <h3>{pillar.title}</h3>
-              <p className="competency-detail">{pillar.summary}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {/* Three separate full-viewport split-layout alignment sections */}
+      <AlignmentPillarSections />
     </div>
   );
 }

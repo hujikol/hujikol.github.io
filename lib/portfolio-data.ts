@@ -1072,3 +1072,82 @@ export const TECH_STACK_ITEMS: readonly TechStackItem[] = [
   { id: "jira", name: "Jira", iconSrc: "/icons/tech/jira.svg" },
 ] as const;
 
+export const SKILL_COMPETENCY_ITEMS: readonly string[] = [
+  "Requirements Elicitation",
+  "Statement of Work",
+  "Functional Specifications",
+  "Systems Analysis",
+  "Process Modeling",
+  "Approval State Machines",
+  "Interface Integration Contracts",
+  "Source-to-Target Data Mapping",
+  "Database Parity Audits",
+  "Entity Relationship Diagrams",
+  "Sequence Diagrams",
+  "User Acceptance Testing",
+  "Role-Based Access Control",
+  "Security Remediation",
+  "Root-Cause Triage",
+  "Gap Analysis",
+  "Product Discovery",
+  "Design Systems",
+  "Wireframing and Prototyping",
+  "Release Governance",
+  "Data Cleansing",
+  "Anomaly Detection Rules",
+  "Stakeholder Alignment",
+  "Automated Specification Checks",
+] as const;
+
+export interface AlignmentPillar {
+  id: string;
+  index: string;
+  domain: string;
+  title: string;
+  summary: string;
+  highlights: readonly string[];
+}
+
+export const ALIGNMENT_PILLARS: readonly AlignmentPillar[] = [
+  {
+    id: "pillar-01",
+    index: "01",
+    domain: "Specifications and Data Lineage",
+    title: "Requirements and Systems",
+    summary:
+      "Clear specifications, integration contracts, and PostgreSQL data mapping across enterprise retail operations.",
+    highlights: [
+      "Statements of work and functional specifications",
+      "Gateway and service contracts",
+      "PostgreSQL schema parity",
+    ],
+  },
+  {
+    id: "pillar-02",
+    index: "02",
+    domain: "Workflows and Product Clarity",
+    title: "Process and Product Design",
+    summary:
+      "Workflow discovery, approval state modeling, and accessible Figma prototypes aligned with business goals.",
+    highlights: [
+      "Current-state to future-state workflows",
+      "Approval state machines",
+      "Accessible Figma prototypes",
+    ],
+  },
+  {
+    id: "pillar-03",
+    index: "03",
+    domain: "Verification and Release Readiness",
+    title: "Quality and Security Governance",
+    summary:
+      "Multi-role staging verification, security remediation requirements, and confident release sign-off.",
+    highlights: [
+      "Multi-role acceptance verification",
+      "Security remediation triage",
+      "Stakeholder release sign-off",
+    ],
+  },
+] as const;
+
+
