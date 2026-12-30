@@ -21,6 +21,7 @@ import {
   SITE_PROFILE,
   SKILL_COMPETENCY_ITEMS,
   TECH_STACK_ITEMS,
+  WORK_METHODOLOGY,
 } from "../lib/portfolio-data.ts";
 import {
   AURORA_EASTER_EGG_CHANCE,
@@ -71,26 +72,62 @@ import {
   resolveCameraPanPlan,
   resolveRouteRealm,
 } from "../lib/sky-transitions.ts";
+import {
+  RESUME_GATE_HEADER_NAME,
+  RESUME_GATE_HEADER_VALUE,
+  RESUME_PASSWORD_MAX_LENGTH,
+  SlidingWindowRateLimiter,
+  constantTimePasswordEquals,
+  isSameOriginHeaders,
+  isValidPdfBytes,
+  validateResumePasswordInput,
+} from "../lib/resume-auth.ts";
 
-test("filterProjects narrows 6 verified projects by category and case-insensitive query", () => {
-  assert.equal(PROJECT_SLOTS.length, 6);
-  assert.equal(filterProjects(PROJECT_SLOTS, "All", "").length, 6);
+test("filterProjects narrows 10 verified projects by category and case-insensitive query", () => {
+  assert.equal(PROJECT_SLOTS.length, 10);
+  assert.equal(filterProjects(PROJECT_SLOTS, "All", "").length, 10);
 
   const discovery = filterProjects(PROJECT_SLOTS, "Process and Discovery", "");
-  assert.equal(discovery.length, 2);
+  assert.equal(discovery.length, 4);
   assert.ok(discovery.every((p) => p.category === "Process and Discovery"));
 
+  const requirements = filterProjects(PROJECT_SLOTS, "Requirements and Systems", "");
+  assert.equal(requirements.length, 3);
+  assert.ok(requirements.every((p) => p.category === "Requirements and Systems"));
+
+  const delivery = filterProjects(PROJECT_SLOTS, "User Acceptance Testing and Delivery", "");
+  assert.equal(delivery.length, 3);
+  assert.ok(delivery.every((p) => p.category === "User Acceptance Testing and Delivery"));
+
   const serangkai = filterProjects(PROJECT_SLOTS, "All", "serangkai");
-  assert.equal(serangkai.length, 1);
-  assert.equal(serangkai[0].id, "project-03");
+  assert.deepEqual(
+    serangkai.map((p) => p.id),
+    ["project-04", "project-05"],
+  );
+
+  const vuex = filterProjects(PROJECT_SLOTS, "All", "vuex");
+  assert.equal(vuex.length, 1);
+  assert.equal(vuex[0].id, "project-03");
+
+  const pratama = filterProjects(PROJECT_SLOTS, "All", "pratama");
+  assert.equal(pratama.length, 1);
+  assert.equal(pratama[0].id, "project-06");
 
   const sunflower = filterProjects(PROJECT_SLOTS, "Requirements and Systems", "sunflower");
   assert.equal(sunflower.length, 1);
-  assert.equal(sunflower[0].id, "project-04");
+  assert.equal(sunflower[0].id, "project-07");
+
+  const paroki = filterProjects(PROJECT_SLOTS, "User Acceptance Testing and Delivery", "paroki");
+  assert.equal(paroki.length, 1);
+  assert.equal(paroki[0].id, "project-08");
 
   const englishExam = filterProjects(PROJECT_SLOTS, "User Acceptance Testing and Delivery", "english");
   assert.equal(englishExam.length, 1);
-  assert.equal(englishExam[0].id, "project-06");
+  assert.equal(englishExam[0].id, "project-09");
+
+  const videocreator = filterProjects(PROJECT_SLOTS, "All", "videocreator");
+  assert.equal(videocreator.length, 1);
+  assert.equal(videocreator[0].id, "project-10");
 
   assert.ok(PROJECT_SLOTS.every((p) => p.showcaseFrames.length >= 3));
   assert.ok(PROJECT_SLOTS.every((p) => !p.id.startsWith("BA-")));
@@ -108,14 +145,36 @@ test("filterProjects narrows 6 verified projects by category and case-insensitiv
 test("project dossiers and dashboard data satisfy career profile hygiene and contain zero sector/planet labels", () => {
   assert.equal(SITE_PROFILE.name, "Nicholas Nanda Sulaksana");
   assert.equal(SITE_PROFILE.fullName, "Nicholas Nanda Sulaksana");
-  assert.ok(SITE_PROFILE.resumeHref.endsWith(".pdf"));
+  assert.equal(SITE_PROFILE.resumeHref, "/api/resume");
   assert.ok(
     fs.existsSync(
-      path.join("public", SITE_PROFILE.resumeHref.replace(/^\//, "")),
+      path.join("server-assets", SITE_PROFILE.resumeFileName),
     ),
-    "Official resume PDF must exist in public/",
+    "Resume PDF must exist in private server-assets/ directory",
   );
+  assert.equal(
+    fs.existsSync(path.join("public", SITE_PROFILE.resumeFileName)),
+    false,
+    "Unencrypted resume PDF must not be exposed in public/",
+  );
+  assert.ok(
+    fs.existsSync(path.join("app", "icon.png")),
+    "Custom favicon image must exist at app/icon.png",
+  );
+  assert.equal(WORK_METHODOLOGY.length, 4);
+  for (const step of WORK_METHODOLOGY) {
+    assert.ok(step.phase && step.title && step.principle && step.detail);
+    assert.ok(step.artifacts.length >= 3);
+  }
+  const lastMethodText = JSON.stringify(WORK_METHODOLOGY[3]);
+  assert.equal(/tableau/i.test(lastMethodText), false);
+  assert.ok(lastMethodText.includes("SQL Server"));
+  assert.ok(lastMethodText.includes("PostgreSQL"));
+  assert.ok(lastMethodText.includes("SOW"));
+
   assert.equal(CAREER_METRICS.length, 4);
+  assert.equal(/branch[- ]opening/i.test(JSON.stringify(CAREER_METRICS)), false);
+  assert.equal(/branch[- ]opening/i.test(JSON.stringify(PROJECT_SLOTS)), false);
   assert.equal(CAREER_METRICS[3].value, "70%+");
   assert.ok(CAREER_METRICS[3].detail.includes("1 week to 1-2 days"));
   assert.equal(CORE_COMPETENCIES.length, 6);
@@ -123,12 +182,67 @@ test("project dossiers and dashboard data satisfy career profile hygiene and con
   assert.equal(CAREER_EDUCATION.length, 3);
   assert.ok(SITE_PROFILE.linkedin.includes("linkedin.com/in/"));
 
+  const superApp = PROJECT_SLOTS.find((p) => p.id === "project-01");
+  assert.ok(superApp);
+  const superAppText = JSON.stringify(superApp);
+  assert.equal(/80%|branch-opening|Microsoft AX/i.test(superAppText), false);
+
+  const hrms = PROJECT_SLOTS.find((p) => p.id === "project-03");
+  assert.ok(hrms);
+  const hrmsText = JSON.stringify(hrms);
+  assert.ok(/Vue|Vuex/.test(hrmsText));
+  assert.ok(/payroll/i.test(hrmsText));
+  assert.ok(/exclud|without payroll|non-payroll/i.test(hrmsText));
+
+  const sunflower = PROJECT_SLOTS.find((p) => p.id === "project-07");
+  assert.ok(sunflower);
+  assert.equal(sunflower.showcaseFrames.length, 3);
+  assert.equal(sunflower.showcaseFrames[2].beforeSrc, "/projects/sunflower-profile-before.png");
+  assert.equal(sunflower.showcaseFrames[2].src, "/projects/sunflower-profile.jpg");
+  assert.equal(/auctioneer/i.test(JSON.stringify(sunflower)), false);
+
+  const paroki = PROJECT_SLOTS.find((p) => p.id === "project-08");
+  assert.ok(paroki);
+  assert.equal(paroki.coverSrc, "/projects/paroki-hero.jpg");
+  for (const rel of [
+    "projects/paroki-hero.jpg",
+    "projects/paroki-lahan.jpg",
+    "projects/paroki-logo.png",
+    "projects/paroki-qris.png",
+  ]) {
+    assert.ok(fs.existsSync(path.join("public", rel)), `Missing Paroki Brayut asset: ${rel}`);
+  }
+
+  const englishExam = PROJECT_SLOTS.find((p) => p.id === "project-09");
+  assert.ok(englishExam);
+  assert.equal(englishExam.status, "Work in Progress");
+  assert.ok(/voice-to-text/i.test(JSON.stringify(englishExam)));
+  assert.ok(/low-spec/i.test(JSON.stringify(englishExam)));
+
+  const videoCreator = PROJECT_SLOTS.find((p) => p.id === "project-10");
+  assert.ok(videoCreator);
+  assert.equal(videoCreator.status, "Work in Progress");
+  assert.ok(JSON.stringify(videoCreator).includes("https://github.com/hujikol/VideoCreator"));
+
+  const siteShellSource = fs.readFileSync(path.join("components", "SiteShell.tsx"), "utf8");
+  assert.ok(siteShellSource.includes('"contextmenu"'));
+  assert.ok(siteShellSource.includes("mail@sulaksana.dev"));
+
   for (const project of PROJECT_SLOTS) {
     assert.equal("sourceNote" in project, false);
     assert.equal("sourceUrl" in project, false);
     assert.equal("sector" in project, false);
     assert.equal("starCoordLabel" in project, false);
     assert.equal(project.title.includes("[Draft Slot]"), false);
+
+    for (const imgPath of [
+      project.coverSrc,
+      ...project.showcaseFrames.flatMap((f) => [f.src, f.beforeSrc]),
+    ]) {
+      if (!imgPath) continue;
+      const diskPath = path.join("public", imgPath.replace(/^\//, ""));
+      assert.ok(fs.existsSync(diskPath), `Missing project image asset: ${diskPath}`);
+    }
   }
   const serialized =
     JSON.stringify(PROJECT_SLOTS) +
@@ -288,8 +402,8 @@ test("sky-wander helpers support infinite album wrap and 6 deep-space project co
     x: SPACE_WORLD_BOUNDS.minX,
     y: SPACE_WORLD_BOUNDS.maxY,
   });
-  const proj06 = getProjectStarCoordinate("project-06", 5);
-  assert.equal(findNearestProjectIndex(PROJECT_SLOTS, proj06.x, proj06.y), 5);
+  const proj10 = getProjectStarCoordinate("project-10", 9);
+  assert.equal(findNearestProjectIndex(PROJECT_SLOTS, proj10.x, proj10.y), 9);
   for (let i = 0; i < PROJECT_SLOTS.length; i++) {
     const a = getProjectStarCoordinate(PROJECT_SLOTS[i].id, i);
     assert.ok(a.x >= SPACE_WORLD_BOUNDS.minX && a.x <= SPACE_WORLD_BOUNDS.maxX);
@@ -508,7 +622,7 @@ test("sky-transitions helpers synchronize camera pan arrival and content reveal 
 test("tokenizeProjectText linkifies URLs and Sunflower Land PR numbers without false positives", async () => {
   const { tokenizeProjectText } = await import("../lib/project-links.ts");
 
-  const sunflower = PROJECT_SLOTS.find((p) => p.id === "project-04");
+  const sunflower = PROJECT_SLOTS.find((p) => p.id === "project-07");
   assert.ok(sunflower);
   assert.equal(
     sunflower.prRepoUrl,
@@ -550,6 +664,25 @@ test("tokenizeProjectText linkifies URLs and Sunflower Land PR numbers without f
     domainTokens.filter((s) => s.kind === "link"),
     [{ kind: "link", text: "parokibrayut.org", href: "https://parokibrayut.org" }],
   );
+
+  const projectUrlTokens = tokenizeProjectText(
+    "Sites: https://ptpratamajayagroup.com/ and https://github.com/hujikol/VideoCreator.",
+  );
+  assert.deepEqual(
+    projectUrlTokens.filter((s) => s.kind === "link"),
+    [
+      {
+        kind: "link",
+        text: "https://ptpratamajayagroup.com/",
+        href: "https://ptpratamajayagroup.com/",
+      },
+      {
+        kind: "link",
+        text: "https://github.com/hujikol/VideoCreator",
+        href: "https://github.com/hujikol/VideoCreator",
+      },
+    ],
+  );
 });
 
 test("TECH_STACK_ITEMS lists verified technologies with valid SVG logo assets", () => {
@@ -572,6 +705,82 @@ test("TECH_STACK_ITEMS lists verified technologies with valid SVG logo assets", 
     assert.ok(pillar.title && pillar.summary && pillar.highlights.length >= 3);
   }
 });
+
+test("OWASP resume auth validates input strictly, compares in constant time, enforces CSRF headers and rate limiting", () => {
+  // 1. Strict schema & mass-assignment rejection
+  assert.equal(validateResumePasswordInput(null).ok, false);
+  assert.equal(validateResumePasswordInput([]).ok, false);
+  assert.equal(validateResumePasswordInput({ password: "ok", extra: 1 }).ok, false);
+  assert.equal(validateResumePasswordInput({ password: 12345 }).ok, false);
+  assert.equal(validateResumePasswordInput({ password: "" }).ok, false);
+  assert.equal(
+    validateResumePasswordInput({ password: "a".repeat(RESUME_PASSWORD_MAX_LENGTH + 1) }).ok,
+    false,
+  );
+  // Control chars & null bytes rejected
+  assert.equal(validateResumePasswordInput({ password: "abc\u0000def" }).ok, false);
+  assert.equal(validateResumePasswordInput({ password: "abc\ndef" }).ok, false);
+
+  // Valid passphrase normalized to NFC
+  const valid = validateResumePasswordInput({ password: "caf\u0065\u0301-2026!" });
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.password, "caf\u00e9-2026!");
+  }
+
+  // 2. Constant-time comparison with NFC equivalence
+  assert.equal(constantTimePasswordEquals("caf\u0065\u0301-2026!", "caf\u00e9-2026!"), true);
+  assert.equal(constantTimePasswordEquals("wrong", "expected-secret"), false);
+  assert.equal(constantTimePasswordEquals("", "expected-secret"), false);
+
+  // 3. Same-origin + custom header CSRF protection
+  const okHeaders = new Headers({
+    host: "sulaksana.dev",
+    origin: "https://sulaksana.dev",
+    "sec-fetch-site": "same-origin",
+    [RESUME_GATE_HEADER_NAME]: RESUME_GATE_HEADER_VALUE,
+  });
+  assert.equal(isSameOriginHeaders(okHeaders), true);
+
+  const missingCustom = new Headers({
+    host: "sulaksana.dev",
+    origin: "https://sulaksana.dev",
+  });
+  assert.equal(isSameOriginHeaders(missingCustom), false);
+
+  const crossOrigin = new Headers({
+    host: "sulaksana.dev",
+    origin: "https://evil.example",
+    [RESUME_GATE_HEADER_NAME]: RESUME_GATE_HEADER_VALUE,
+  });
+  assert.equal(isSameOriginHeaders(crossOrigin), false);
+
+  // 4. Sliding-window brute-force rate limiter
+  const limiter = new SlidingWindowRateLimiter(3, 60_000);
+  const t0 = 1_000_000;
+  assert.equal(limiter.check("1.2.3.4", t0).allowed, true);
+  limiter.recordFailure("1.2.3.4", t0);
+  limiter.recordFailure("1.2.3.4", t0 + 100);
+  assert.equal(limiter.check("1.2.3.4", t0 + 200).allowed, true);
+  const blocked = limiter.recordFailure("1.2.3.4", t0 + 300);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSec > 0);
+  limiter.reset("1.2.3.4");
+  assert.equal(limiter.check("1.2.3.4", t0 + 400).allowed, true);
+
+  // 5. Private server-assets resume PDF integrity check
+  const pdfBytes = fs.readFileSync(
+    path.join("server-assets", SITE_PROFILE.resumeFileName),
+  );
+  assert.equal(isValidPdfBytes(pdfBytes), true);
+
+  // 6. Hero tagline centered at 35% from top of viewport
+  const heroRect = computeHeroBoxRect(1440, 900, 0);
+  const visualCenterY = heroRect.top + heroRect.height * 0.48;
+  assert.ok(Math.abs(visualCenterY - 900 * 0.35) < 1.5);
+});
+
+
 
 
 

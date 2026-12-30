@@ -70,7 +70,7 @@ export function computeHeroBoxRect(
     const height = Math.round(width * 0.72);
     return {
       left: (safeW - width) * 0.5,
-      top: Math.max(88, safeH * 0.5 - height * 0.5) - scrollY,
+      top: Math.max(74, safeH * 0.35 - height * 0.5) - scrollY,
       width,
       height,
     };
@@ -79,7 +79,7 @@ export function computeHeroBoxRect(
   const height = Math.round(width * 0.34);
   return {
     left: (safeW - width) * 0.5,
-    top: Math.max(92, safeH * 0.5 - height * 0.5) - scrollY,
+    top: Math.max(76, safeH * 0.35 - height * 0.48) - scrollY,
     width,
     height,
   };

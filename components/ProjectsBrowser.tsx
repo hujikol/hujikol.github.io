@@ -93,10 +93,133 @@ function ShowcasePlateSvg({
         <rect x="424" y="138" width="132" height="114" fill="#18224a" stroke="#8ad8ff" strokeOpacity="0.72" />
         <text x="440" y="176" fill="#8ad8ff" fontSize="11" fontFamily="monospace">23,000+</text>
         <text x="440" y="198" fill="#e9f2ff" fontSize="9.5" fontFamily="monospace">RETAIL STORES</text>
-        <text x="440" y="218" fill="#62d9b2" fontSize="9.5" fontFamily="monospace">80% FASTER FIX</text>
+        <text x="440" y="218" fill="#62d9b2" fontSize="9" fontFamily="monospace">SOCIAL &amp; PRESENCE</text>
         <path d="M180 195 H232 M374 195 H424" stroke="#fff1c9" strokeWidth="2" />
         <circle cx="206" cy="195" r="5" fill="#fff1c9" />
         <circle cx="399" cy="195" r="5" fill="#62d9b2" />
+      </svg>
+    );
+  }
+
+  if (kind === "hierarchy") {
+    return (
+      <svg viewBox="0 0 600 390" fill="none" aria-hidden="true">
+        <rect width="600" height="390" fill="#060f24" />
+        <path
+          d="M0 98 H600 M0 196 H600 M0 294 H600 M150 0 V390 M300 0 V390 M450 0 V390"
+          stroke="#62d9b2"
+          strokeOpacity="0.08"
+          strokeDasharray="4 8"
+        />
+        <rect x="200" y="48" width="200" height="64" fill="#0d2e3d" stroke="#62d9b2" strokeOpacity="0.88" />
+        <text x="234" y="76" fill="#62d9b2" fontSize="11" fontFamily="monospace">RETAIL STORE</text>
+        <text x="220" y="96" fill="#dff4ff" fontSize="9.5" fontFamily="monospace">23,000+ BRANCH TREE</text>
+        <path d="M300 112 V146 M140 146 H460 M140 146 V174 M300 146 V174 M460 146 V174" stroke="#fff1c9" strokeWidth="1.8" />
+        <rect x="66" y="174" width="148" height="58" fill="#132552" stroke="#fff1c9" strokeOpacity="0.72" />
+        <text x="90" y="200" fill="#fff1c9" fontSize="10" fontFamily="monospace">SUPERVISOR</text>
+        <text x="92" y="218" fill="#d9e8ff" fontSize="9" fontFamily="monospace">AREA CHAIN</text>
+        <rect x="226" y="174" width="148" height="58" fill="#132552" stroke="#8ad8ff" strokeOpacity="0.72" />
+        <text x="256" y="200" fill="#8ad8ff" fontSize="10" fontFamily="monospace">EMPLOYEES</text>
+        <text x="244" y="218" fill="#d9e8ff" fontSize="9" fontFamily="monospace">ASSIGNED ROLES</text>
+        <rect x="386" y="174" width="148" height="58" fill="#132552" stroke="#62d9b2" strokeOpacity="0.72" />
+        <text x="412" y="200" fill="#62d9b2" fontSize="10" fontFamily="monospace">BRANCH OPS</text>
+        <text x="408" y="218" fill="#d9e8ff" fontSize="9" fontFamily="monospace">ISSUE TRIAGE</text>
+        <rect x="66" y="274" width="468" height="64" fill="#0b1f3a" stroke="#62d9b2" strokeOpacity="0.78" />
+        <text x="94" y="302" fill="#fff1c9" fontSize="11" fontFamily="monospace">SQL QUERY OPTIMIZATION</text>
+        <text x="328" y="302" fill="#62d9b2" fontSize="11" fontWeight="700" fontFamily="monospace">80% FASTER FIX</text>
+        <text x="94" y="322" fill="#9ec5ff" fontSize="9" fontFamily="monospace">VERIFIED IN SQL SERVER &amp; POSTGRESQL AGAINST SOW</text>
+      </svg>
+    );
+  }
+
+  if (kind === "hrms") {
+    return (
+      <svg viewBox="0 0 600 390" fill="none" aria-hidden="true">
+        <rect width="600" height="390" fill="#080e26" />
+        <path
+          d="M0 98 H600 M0 196 H600 M0 294 H600"
+          stroke="#cfaeff"
+          strokeOpacity="0.09"
+          strokeDasharray="4 8"
+        />
+        <rect x="48" y="88" width="176" height="196" fill="#1a1c3d" stroke="#8ad8ff" strokeOpacity="0.65" />
+        <text x="72" y="128" fill="#8ad8ff" fontSize="10.5" fontFamily="monospace">LEGACY</text>
+        <text x="72" y="150" fill="#ffffff" fontSize="12" fontWeight="700" fontFamily="monospace">MICROSOFT AX</text>
+        <line x1="72" y1="168" x2="196" y2="168" stroke="#9ec5ff" strokeOpacity="0.28" />
+        <text x="72" y="196" fill="#d9e8ff" fontSize="9" fontFamily="monospace">MASTER DATA</text>
+        <text x="72" y="218" fill="#d9e8ff" fontSize="9" fontFamily="monospace">LEGACY FORMS</text>
+        <text x="72" y="240" fill="#d9e8ff" fontSize="9" fontFamily="monospace">HR WORKFLOWS</text>
+        <path d="M224 186 H298" stroke="#fff1c9" strokeWidth="2.2" />
+        <polygon points="298,179 312,186 298,193" fill="#fff1c9" />
+        <text x="230" y="172" fill="#fff1c9" fontSize="8.5" fontFamily="monospace">MIGRATION</text>
+        <rect x="316" y="70" width="236" height="232" fill="#141e4a" stroke="#cfaeff" strokeOpacity="0.88" />
+        <text x="342" y="106" fill="#cfaeff" fontSize="11" fontFamily="monospace">VUE.JS + VUEX</text>
+        <text x="342" y="126" fill="#ffffff" fontSize="10.5" fontWeight="700" fontFamily="monospace">HRMS WEBAPP</text>
+        <line x1="342" y1="142" x2="524" y2="142" stroke="#cfaeff" strokeOpacity="0.3" />
+        <text x="342" y="168" fill="#e9f2ff" fontSize="9.5" fontFamily="monospace">ONBOARDING &amp; MASTER</text>
+        <text x="342" y="192" fill="#e9f2ff" fontSize="9.5" fontFamily="monospace">MUTATION &amp; TRANSFERS</text>
+        <text x="342" y="216" fill="#e9f2ff" fontSize="9.5" fontFamily="monospace">LEAVE, TRAVEL, OFFBOARD</text>
+        <rect x="342" y="242" width="176" height="36" fill="#2f1c3b" stroke="#f39ec4" strokeOpacity="0.72" />
+        <text x="360" y="264" fill="#ffe1ee" fontSize="9.5" fontFamily="monospace">PAYROLL EXCLUDED</text>
+        <text x="48" y="336" fill="#9ec5ff" fontSize="9.5" fontFamily="monospace">STANDALONE WEB MODERNIZATION · SEPARATE FROM SUPER-APP</text>
+      </svg>
+    );
+  }
+
+  if (kind === "paroki-mock") {
+    return (
+      <svg viewBox="0 0 600 390" fill="none" aria-hidden="true">
+        <rect width="600" height="390" fill="#0f172a" />
+        <rect x="0" y="0" width="600" height="34" fill="#091020" />
+        <circle cx="20" cy="17" r="4.5" fill="#f87171" fillOpacity="0.8" />
+        <circle cx="36" cy="17" r="4.5" fill="#fbbf24" fillOpacity="0.8" />
+        <circle cx="52" cy="17" r="4.5" fill="#34d399" fillOpacity="0.8" />
+        <rect x="110" y="8" width="380" height="18" rx="9" fill="#1e293b" />
+        <text x="236" y="20" fill="#cbd5e1" fontSize="9" fontFamily="monospace">parokibrayut.org</text>
+        <text x="34" y="64" fill="#f8fafc" fontSize="11" fontWeight="700" fontFamily="sans-serif">Paroki Brayut</text>
+        <text x="404" y="64" fill="#cbd5e1" fontSize="9.5" fontFamily="sans-serif">Profil   Gereja   Informasi</text>
+        <circle cx="300" cy="158" r="110" fill="#b45309" fillOpacity="0.16" />
+        <text x="210" y="130" fill="#e2e8f0" fontSize="9" letterSpacing="2" fontFamily="sans-serif">SELAMAT DATANG DI RUMAH</text>
+        <text x="158" y="170" fill="#ffffff" fontSize="34" fontWeight="700" fontFamily="sans-serif">Paroki Brayut</text>
+        <text x="174" y="204" fill="#d97706" fontSize="22" fontStyle="italic" fontFamily="Georgia, serif">Santo Yohanes Paulus II</text>
+        <line x1="264" y1="224" x2="336" y2="224" stroke="#ffffff" strokeOpacity="0.35" />
+        <text x="148" y="250" fill="#cbd5e1" fontSize="10" fontFamily="sans-serif">Membangun iman yang hidup, persaudaraan yang tulus.</text>
+        <rect x="0" y="294" width="600" height="96" fill="#FBF8F4" />
+        <rect x="34" y="314" width="164" height="56" rx="8" fill="#ffffff" stroke="#e2e8f0" />
+        <text x="52" y="338" fill="#0f172a" fontSize="9.5" fontWeight="700" fontFamily="sans-serif">Sejarah Paroki</text>
+        <text x="52" y="355" fill="#b45309" fontSize="8.5" fontFamily="sans-serif">NEXT.JS 15 · UI/UX</text>
+        <rect x="218" y="314" width="164" height="56" rx="8" fill="#ffffff" stroke="#e2e8f0" />
+        <text x="236" y="338" fill="#0f172a" fontSize="9.5" fontWeight="700" fontFamily="sans-serif">Jadwal Misa</text>
+        <text x="236" y="355" fill="#64748b" fontSize="8.5" fontFamily="sans-serif">Minggu 06 · 08 · 17 WIB</text>
+        <rect x="402" y="314" width="164" height="56" rx="8" fill="#ffffff" stroke="#e2e8f0" />
+        <text x="420" y="338" fill="#0f172a" fontSize="9.5" fontWeight="700" fontFamily="sans-serif">Warta &amp; Donasi</text>
+        <text x="420" y="355" fill="#64748b" fontSize="8.5" fontFamily="sans-serif">GitHub CMS · QRIS</text>
+      </svg>
+    );
+  }
+
+  if (kind === "studio") {
+    return (
+      <svg viewBox="0 0 600 390" fill="none" aria-hidden="true">
+        <rect width="600" height="390" fill="#070d22" />
+        <rect x="44" y="48" width="512" height="58" fill="#181b44" stroke="#cfaeff" strokeOpacity="0.82" />
+        <text x="66" y="82" fill="#ebd9ff" fontSize="11" fontFamily="monospace">VIDEOCREATOR · YOUTUBE MUSIC STUDIO (WIP)</text>
+        <rect x="44" y="130" width="244" height="106" fill="#0e2046" stroke="#fff1c9" strokeOpacity="0.72" />
+        <text x="64" y="162" fill="#fff1c9" fontSize="10" fontFamily="monospace">ABC 2.1 + ONNX SYNTH</text>
+        <text x="64" y="186" fill="#d9e8ff" fontSize="9" fontFamily="monospace">HTDEMUCS · BASIC PITCH</text>
+        <text x="64" y="208" fill="#8ad8ff" fontSize="9" fontFamily="monospace">SFIZZ SFZ + FLUIDSYNTH</text>
+        <rect x="312" y="130" width="244" height="106" fill="#0d2940" stroke="#62d9b2" strokeOpacity="0.78" />
+        <text x="332" y="162" fill="#62d9b2" fontSize="10" fontFamily="monospace">48 KHZ WEB AUDIO DAW</text>
+        <text x="332" y="186" fill="#d9fff0" fontSize="9" fontFamily="monospace">EQ · COMP · REVERB · LUFS</text>
+        <text x="332" y="208" fill="#fff1c9" fontSize="9" fontFamily="monospace">WAVEFORM + FFMPEG BOUNCE</text>
+        <rect x="44" y="258" width="512" height="82" fill="#131e3d" stroke="#8ad8ff" strokeOpacity="0.7" />
+        <path
+          d="M72 308 Q106 276 140 308 T208 308 T276 308 T344 308"
+          stroke="#62d9b2"
+          strokeWidth="2.2"
+        />
+        <text x="374" y="294" fill="#ffffff" fontSize="10" fontFamily="monospace">1080P H.264 RENDER</text>
+        <text x="374" y="316" fill="#cfaeff" fontSize="9" fontFamily="monospace">YOUTUBE API &amp; STUDIO</text>
       </svg>
     );
   }
@@ -162,7 +285,7 @@ function ShowcasePlateSvg({
           strokeWidth="1.6"
         />
         <rect x="52" y="64" width="286" height="52" fill="#0d2940" stroke="#8ad8ff" strokeOpacity="0.72" />
-        <text x="68" y="95" fill="#dff4ff" fontSize="10.5" fontFamily="monospace">LOCAL SPEECH · SILENCE DETECT</text>
+        <text x="68" y="95" fill="#dff4ff" fontSize="10" fontFamily="monospace">WIP · VOICE-TO-TEXT R&amp;D</text>
         <rect x="374" y="64" width="174" height="262" fill="#132552" stroke="#fff1c9" strokeOpacity="0.76" />
         <text x="392" y="106" fill="#fff1c9" fontSize="10.5" fontFamily="monospace">QUOTE-VERIFIED</text>
         <text x="392" y="128" fill="#fff1c9" fontSize="10.5" fontFamily="monospace">RUBRIC GRADING</text>
@@ -172,7 +295,7 @@ function ShowcasePlateSvg({
         <text x="392" y="236" fill="#e9f2ff" fontSize="10" fontFamily="monospace">64 CUE CARDS</text>
         <text x="392" y="260" fill="#8ad8ff" fontSize="9.5" fontFamily="monospace">LOCAL STORAGE</text>
         <rect x="52" y="274" width="286" height="52" fill="#10214a" stroke="#62d9b2" strokeOpacity="0.65" />
-        <text x="68" y="305" fill="#d9fff0" fontSize="10.5" fontFamily="monospace">NO SERVER · REACT 19</text>
+        <text x="68" y="305" fill="#d9fff0" fontSize="10" fontFamily="monospace">LOW-SPEC BROWSER ASR</text>
       </svg>
     );
   }
@@ -320,6 +443,432 @@ function ShowcasePlateSvg({
       <text x="270" y="206" fill="#fff1c9" fontSize="10.5" fontFamily="monospace">PHASE TWO</text>
       <text x="434" y="186" fill="#d9fff0" fontSize="11" fontFamily="monospace">SCALE</text>
     </svg>
+  );
+}
+
+const PAROKI_SECTIONS = [
+  { id: "beranda", label: "Beranda" },
+  { id: "tentang", label: "Tentang" },
+  { id: "jadwal", label: "Jadwal" },
+  { id: "berita", label: "Berita" },
+  { id: "donasi", label: "Donasi" },
+] as const;
+
+type ParokiSectionId = (typeof PAROKI_SECTIONS)[number]["id"];
+
+function ParokiBrayutLiveMock() {
+  const [activeSection, setActiveSection] = useState<ParokiSectionId>("beranda");
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Partial<Record<ParokiSectionId, HTMLElement | null>>>({});
+
+  const jumpToSection = (id: ParokiSectionId) => {
+    setActiveSection(id);
+    const viewport = viewportRef.current;
+    const target = sectionRefs.current[id];
+    if (!viewport || !target) return;
+    viewport.scrollTo({
+      top: Math.max(0, target.offsetTop),
+      behavior: "smooth",
+    });
+  };
+
+  const handleViewportScroll = () => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const top = viewport.scrollTop + 96;
+    let current: ParokiSectionId = "beranda";
+    for (const sec of PAROKI_SECTIONS) {
+      const el = sectionRefs.current[sec.id];
+      if (el && el.offsetTop <= top) {
+        current = sec.id;
+      }
+    }
+    setActiveSection(current);
+  };
+
+  return (
+    <div
+      className="paroki-mock-browser"
+      role="region"
+      aria-label="Authentic full-page website preview of parokibrayut.org"
+    >
+      <div className="paroki-mock-chrome">
+        <div className="paroki-mock-dots" aria-hidden="true">
+          <span className="is-red" />
+          <span className="is-amber" />
+          <span className="is-green" />
+        </div>
+        <a
+          href="https://parokibrayut.org"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="paroki-mock-url"
+        >
+          <span className="paroki-mock-lock" aria-hidden="true">&#128274;</span>
+          <span>https://parokibrayut.org</span>
+        </a>
+        <div className="paroki-mock-jumpbar" role="tablist" aria-label="Jump to parokibrayut.org section">
+          {PAROKI_SECTIONS.map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              role="tab"
+              aria-selected={activeSection === sec.id}
+              className={
+                activeSection === sec.id
+                  ? "paroki-mock-jump is-active"
+                  : "paroki-mock-jump"
+              }
+              onClick={() => jumpToSection(sec.id)}
+            >
+              {sec.label}
+            </button>
+          ))}
+        </div>
+        <a
+          href="https://parokibrayut.org"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="paroki-mock-visit"
+        >
+          Open Live &#8599;
+        </a>
+      </div>
+
+      <div
+        ref={viewportRef}
+        className="paroki-live-viewport"
+        onScroll={handleViewportScroll}
+      >
+        {/* Authentic ImmersiveHero with real Gereja Santo Yusuf Tambakrejo photo & header overlay */}
+        <section
+          ref={(el) => {
+            sectionRefs.current.beranda = el;
+          }}
+          className="pb-hero"
+        >
+          <img
+            src="/projects/paroki-hero.jpg"
+            alt="Gereja Santo Yusuf Tambakrejo Paroki Brayut"
+            className="pb-hero-bg"
+            loading="lazy"
+          />
+          <div className="pb-hero-scrim" aria-hidden="true" />
+
+          <header className="pb-header">
+            <div className="pb-brand">
+              <img
+                src="/projects/paroki-logo.png"
+                alt="Logo Paroki Brayut"
+                className="pb-logo"
+              />
+              <div className="pb-brand-copy">
+                <strong>Paroki Brayut</strong>
+                <small>Santo Yohanes Paulus II</small>
+              </div>
+            </div>
+            <div className="pb-nav-links" aria-hidden="true">
+              <span>Profil Gereja</span>
+              <span>Gereja</span>
+              <span>Informasi</span>
+            </div>
+            <div className="pb-nav-ctas">
+              <button
+                type="button"
+                className="pb-pill is-solid"
+                onClick={() => jumpToSection("jadwal")}
+              >
+                Jadwal Misa
+              </button>
+              <button
+                type="button"
+                className="pb-pill is-outline"
+                onClick={() => jumpToSection("donasi")}
+              >
+                Donate Us
+              </button>
+            </div>
+          </header>
+
+          <div className="pb-hero-center">
+            <span className="pb-hero-kicker">SELAMAT DATANG DI RUMAH</span>
+            <h5 className="pb-hero-title">
+              <span>Paroki Brayut</span>
+              <em>Santo Yohanes Paulus II</em>
+            </h5>
+            <div className="pb-hero-rule" aria-hidden="true" />
+            <p className="pb-hero-sub">
+              Membangun iman yang hidup, persaudaraan yang tulus, dan kasih yang nyata.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="pb-scroll-cue"
+            onClick={() => jumpToSection("tentang")}
+          >
+            <span>GULIR KE BAWAH</span>
+            <span className="pb-scroll-line" aria-hidden="true" />
+          </button>
+        </section>
+
+        {/* Authentic IdentitySection */}
+        <section
+          ref={(el) => {
+            sectionRefs.current.tentang = el;
+          }}
+          className="pb-identity"
+        >
+          <div className="pb-section-head">
+            <span className="pb-gold-kicker">TENTANG KAMI</span>
+            <h5 className="pb-serif-h2">
+              Gereja bukan sekadar bangunan, melainkan <em>keluarga</em> yang tumbuh dalam kasih <em>Kristus</em>.
+            </h5>
+            <p className="pb-muted-lead">
+              Paroki kami adalah rumah bagi ribuan umat yang rindu melayani, berdoa, dan berbagi. Di sini, setiap orang memiliki tempat, dan setiap talenta dihargai.
+            </p>
+          </div>
+
+          <div className="pb-three-grid">
+            <article className="pb-identity-card">
+              <span className="pb-icon-circle" aria-hidden="true">&#8634;</span>
+              <h6>Sejarah Paroki</h6>
+              <p>Perjalanan iman sejak awal mula</p>
+              <span className="pb-card-more">Selengkapnya &#8594;</span>
+            </article>
+            <article className="pb-identity-card">
+              <span className="pb-icon-circle" aria-hidden="true">&#9787;</span>
+              <h6>Pastor &amp; Tim</h6>
+              <p>Gembala dan pelayan umat</p>
+              <span className="pb-card-more">Selengkapnya &#8594;</span>
+            </article>
+            <article className="pb-identity-card">
+              <span className="pb-icon-circle" aria-hidden="true">&#9825;</span>
+              <h6>Visi &amp; Misi</h6>
+              <p>Arah langkah gerak paroki</p>
+              <span className="pb-card-more">Selengkapnya &#8594;</span>
+            </article>
+          </div>
+
+          <div className="pb-center-action">
+            <a
+              href="https://parokibrayut.org/contact"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pb-outline-pill"
+            >
+              Hubungi Sekretariat &#8594;
+            </a>
+          </div>
+        </section>
+
+        {/* Authentic WorshipInvitation with real live parokibrayut.org Mass times */}
+        <section
+          ref={(el) => {
+            sectionRefs.current.jadwal = el;
+          }}
+          className="pb-worship"
+        >
+          <div className="pb-section-head">
+            <span className="pb-gold-kicker">PERAYAAN EKARISTI</span>
+            <h5 className="pb-serif-h2">
+              Datang dan<br />Rayakan Kasih-Nya
+            </h5>
+            <p className="pb-muted-lead">
+              Ekaristi adalah sumber dan puncak kehidupan Kristiani kita. Kami mengundang Anda untuk bergabung dalam perjamuan kudus ini.
+            </p>
+          </div>
+
+          <div className="pb-four-grid">
+            <article className="pb-schedule-card">
+              <span className="pb-clock-badge" aria-hidden="true">&#9719;</span>
+              <h6>Senin - Jumat</h6>
+              <strong>05.30 WIB</strong>
+              <p>Misa Harian</p>
+            </article>
+            <article className="pb-schedule-card">
+              <span className="pb-clock-badge" aria-hidden="true">&#9719;</span>
+              <h6>Sabtu</h6>
+              <strong>17.00 WIB</strong>
+              <p>Misa Mingguan</p>
+            </article>
+            <article className="pb-schedule-card">
+              <span className="pb-clock-badge" aria-hidden="true">&#9719;</span>
+              <h6>Minggu</h6>
+              <strong>07.00, 07.30, 17.00 WIB</strong>
+              <p>Misa Mingguan</p>
+            </article>
+            <article className="pb-schedule-card">
+              <span className="pb-clock-badge" aria-hidden="true">&#9719;</span>
+              <h6>Jumat Pertama</h6>
+              <strong>18.30 WIB</strong>
+              <p>Adorasi &amp; Misa</p>
+            </article>
+          </div>
+
+          <div className="pb-dual-actions">
+            <a
+              href="https://parokibrayut.org/jadwal-misa"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pb-outline-pill"
+            >
+              Jadwal Lengkap &#8594;
+            </a>
+            <a
+              href="https://parokibrayut.org/event"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pb-outline-pill"
+            >
+              Agenda Kegiatan &#8594;
+            </a>
+          </div>
+        </section>
+
+        {/* Authentic CommunityStories with real live parokibrayut.org articles */}
+        <section
+          ref={(el) => {
+            sectionRefs.current.berita = el;
+          }}
+          className="pb-stories"
+        >
+          <div className="pb-stories-head">
+            <div>
+              <span className="pb-gold-kicker">WARTA PAROKI</span>
+              <h5 className="pb-serif-h2">
+                Cerita <em>Terbaru</em>
+              </h5>
+            </div>
+            <a
+              href="https://parokibrayut.org/artikel"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pb-outline-pill"
+            >
+              Arsip Berita &#8599;
+            </a>
+          </div>
+
+          <div className="pb-stories-grid">
+            <article className="pb-story-card">
+              <span className="pb-story-badge">Warta Paroki</span>
+              <h6>Rapat Pleno Akhir Tahun Paroki Brayut</h6>
+              <div className="pb-story-meta">
+                <span>Desember 2026</span>
+                <small>1 Menit Baca</small>
+              </div>
+            </article>
+            <article className="pb-story-card">
+              <span className="pb-story-badge">Berita</span>
+              <h6>Pelatihan Sirup Jahe dan Minuman Segar Empon-Empon</h6>
+              <div className="pb-story-meta">
+                <span>Oktober 2026</span>
+                <small>2 Menit Baca</small>
+              </div>
+            </article>
+            <article className="pb-story-card">
+              <span className="pb-story-badge">Berita</span>
+              <h6>Ubah Sampah Organik Jadi Berkah, Umat Paroki Brayut Ikuti Workshop Eco Enzyme</h6>
+              <div className="pb-story-meta">
+                <span>Oktober 2026</span>
+                <small>4 Menit Baca</small>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        {/* Authentic ImpactDonation with real LahanPembangunan.jpg & qr_code.png */}
+        <section
+          ref={(el) => {
+            sectionRefs.current.donasi = el;
+          }}
+          className="pb-donation"
+        >
+          <div className="pb-donation-banner">
+            <img
+              src="/projects/paroki-lahan.jpg"
+              alt="Lahan Pembangunan Gereja Paroki Brayut"
+              className="pb-donation-bg"
+              loading="lazy"
+            />
+            <div className="pb-donation-scrim" aria-hidden="true" />
+            <div className="pb-donation-banner-copy">
+              <span className="pb-gold-kicker">PEMBANGUNAN GEREJA</span>
+              <h5 className="pb-serif-h2 is-light">
+                Membangun Rumah Tuhan,<br />Membangun Masa Depan.
+              </h5>
+              <p>
+                Kami umat di Paroki Santo Yohanes Paulus II Brayut merencanakan pengembangan Gereja pusat yang lebih memadai: pastoran, taman doa, gedung pertemuan, dan ruang pelayanan.
+              </p>
+            </div>
+          </div>
+
+          <div className="pb-donation-body">
+            <div className="pb-section-head">
+              <span className="pb-gold-kicker">SALURAN BERKAT</span>
+              <h5 className="pb-serif-h2">Dukungan Anda Sangat Berarti</h5>
+            </div>
+
+            <div className="pb-donation-card">
+              <div className="pb-qris-col">
+                <img
+                  src="/projects/paroki-qris.png"
+                  alt="Scan QRIS Donasi Paroki Brayut"
+                  className="pb-qris-img"
+                  loading="lazy"
+                />
+                <span>SCAN QRIS</span>
+              </div>
+              <div className="pb-banks-col">
+                <div className="pb-bank-row">
+                  <strong>Bank Mandiri</strong>
+                  <span>137-00-1632682-5</span>
+                </div>
+                <div className="pb-bank-row">
+                  <strong>Bank BRI</strong>
+                  <span>7307-01-015723-53-5</span>
+                </div>
+                <div className="pb-bank-row">
+                  <strong>Bank BCA</strong>
+                  <span>846-703-0862</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pb-contacts-row">
+              <div>
+                <small>NARAHUBUNG</small>
+                <strong>Bpk. Marcus Budi Santosa</strong>
+                <span>(+62) 812-1555-752</span>
+              </div>
+              <div>
+                <small>NARAHUBUNG</small>
+                <strong>Romo B. Hanjar Krisnawan, Pr</strong>
+                <span>(+62) 813-9243-4199</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Authentic Paroki Brayut Footer */}
+        <footer className="pb-footer">
+          <div className="pb-footer-top">
+            <div>
+              <h6>Gereja Utama</h6>
+              <p>Gereja Santo Yusuf Tambakrejo · Rejodani 1, Sariharjo, Ngaglik, Sleman, DIY 55581</p>
+            </div>
+            <div>
+              <h6>Sekretariat</h6>
+              <p>Jogopaten, Pandowoharjo · Selasa - Minggu · Senin &amp; Libur Nasional Tutup</p>
+            </div>
+          </div>
+          <p className="pb-footer-copy">
+            &copy; 2026 KOMSOS Paroki Santo Yohanes Paulus II Brayut. All rights reserved.
+          </p>
+        </footer>
+      </div>
+    </div>
   );
 }
 
@@ -954,11 +1503,17 @@ export function ProjectsBrowser() {
   const constellationLines = useMemo(() => {
     const pairs: Array<[number, number]> = [
       [0, 1],
-      [1, 2],
+      [0, 2],
       [0, 3],
+      [0, 7],
       [3, 4],
-      [3, 5],
+      [7, 4],
+      [1, 5],
       [2, 5],
+      [2, 6],
+      [3, 6],
+      [6, 8],
+      [6, 9],
     ];
     return pairs.filter(
       ([aIdx, bIdx]) => aIdx < starCoords.length && bIdx < starCoords.length,
@@ -1265,9 +1820,11 @@ export function ProjectsBrowser() {
                           walkthroughPlateRefs.current[fIdx] = node;
                         }}
                         className={
-                          frame.maxWidthPx
-                            ? "story-plate story-plate-compact"
-                            : "story-plate"
+                          frame.mockKind === "paroki-brayut"
+                            ? "story-plate-mock-wrap"
+                            : frame.maxWidthPx
+                              ? "story-plate story-plate-compact"
+                              : "story-plate"
                         }
                         style={
                           frame.maxWidthPx
@@ -1277,7 +1834,37 @@ export function ProjectsBrowser() {
                             : undefined
                         }
                       >
-                        {frame.src ? (
+                        {frame.mockKind === "paroki-brayut" ? (
+                          <ParokiBrayutLiveMock />
+                        ) : frame.beforeSrc && frame.src ? (
+                          <div className="story-compare-stack">
+                            <div className="story-compare-panel is-before">
+                              <span className="story-compare-badge">
+                                {frame.beforeLabel ?? "Before"}
+                              </span>
+                              <img
+                                src={frame.beforeSrc}
+                                alt={`${activeProject.title}: ${frame.title} (${frame.beforeLabel ?? "Before"})`}
+                                className="story-compare-img is-before"
+                                loading="lazy"
+                              />
+                            </div>
+                            <div className="story-compare-arrow" aria-hidden="true">
+                              <span>&#8595; Redesigned</span>
+                            </div>
+                            <div className="story-compare-panel is-after">
+                              <span className="story-compare-badge is-after">
+                                {frame.afterLabel ?? "After"}
+                              </span>
+                              <img
+                                src={frame.src}
+                                alt={`${activeProject.title}: ${frame.title} (${frame.afterLabel ?? "After"})`}
+                                className="story-compare-img is-after"
+                                loading="lazy"
+                              />
+                            </div>
+                          </div>
+                        ) : frame.src ? (
                           <img
                             src={frame.src}
                             alt={`${activeProject.title}: ${frame.title}`}

@@ -7,7 +7,7 @@ export const SITE_PROFILE = {
   linkedin: "https://linkedin.com/in/nicholasnandasulaksana",
   github: "https://github.com/hujikol",
   instagram: "https://www.instagram.com/nicholas_nanda",
-  resumeHref: "/Resume_Nicholas_Nanda_Sulaksana_IT_BA_ATS.pdf",
+  resumeHref: "/api/resume",
   resumeFileName: "Resume_Nicholas_Nanda_Sulaksana_IT_BA_ATS.pdf",
 } as const;
 
@@ -22,12 +22,13 @@ export const CAREER_METRICS: readonly CareerMetric[] = [
     value: "23,000+",
     label: "Retail stores served",
     detail:
-      "Enterprise employee super-application, custom content system, and human resources modernization.",
+      "Employee social and presence super-application and modernized Vue/Vuex HRMS web migration.",
   },
   {
-    value: "80%",
-    label: "Faster issue resolution",
-    detail: "Root-cause triage for new branch opening operational blockers.",
+    value: "195",
+    label: "SQL routines audited",
+    detail:
+      "Audited 195 PostgreSQL routines and 199 tables across staging databases with zero schema disruption.",
   },
   {
     value: "330 / 330",
@@ -111,7 +112,7 @@ export const CAREER_EXPERIENCE: readonly CareerEntry[] = [
     organization: "Indomaret Group (PT. Indomarco Prismatama)",
     location: "Jakarta, Indonesia",
     summary:
-      "Lead functional specifications, integration contracts, security remediation requirements, and human resources and attendance modernization for an employee super-application serving 23,000+ retail stores.",
+      "Lead functional specifications, integration contracts, security remediation requirements, a social and presence employee super-application, and a modernized Vue/Vuex HRMS web migration across 23,000+ retail stores.",
   },
   {
     period: "September 2021 to July 2023",
@@ -119,7 +120,7 @@ export const CAREER_EXPERIENCE: readonly CareerEntry[] = [
     organization: "Serangkai.Co",
     location: "Yogyakarta, Indonesia",
     summary:
-      "Delivered an end-to-end Notary Management System uniting intake, deed tracking, and accounting, plus a Next.js and Python Flask point-of-sale cashier platform.",
+      "Delivered an end-to-end Notary Management System uniting intake, deed tracking, and accounting, plus UI/UX design and frontend engineering for an Electron-installed multipurpose UMKM management desktop app (car wash, laundry, carpet wash, refill water gallon, and employee/customer operations).",
   },
   {
     period: "June 2022 to February 2023",
@@ -182,8 +183,16 @@ export interface ProjectShowcaseFrame {
     | "api"
     | "cloud"
     | "architecture"
-    | "simulator";
+    | "simulator"
+    | "hierarchy"
+    | "hrms"
+    | "paroki-mock"
+    | "studio";
   src?: string;
+  beforeSrc?: string;
+  beforeLabel?: string;
+  afterLabel?: string;
+  mockKind?: "paroki-brayut";
   maxWidthPx?: number;
   isPlaceholder: boolean;
 }
@@ -197,7 +206,17 @@ export interface ProjectSlot {
   role: string;
   status: string;
   starTone: "gold" | "cyan" | "violet" | "emerald";
-  thumbKind: "api" | "cloud" | "workflow" | "economy" | "architecture" | "simulator";
+  thumbKind:
+    | "api"
+    | "cloud"
+    | "workflow"
+    | "economy"
+    | "architecture"
+    | "simulator"
+    | "hierarchy"
+    | "hrms"
+    | "paroki-mock"
+    | "studio";
   coverSrc?: string;
   prRepoUrl?: string;
   summary: string;
@@ -215,33 +234,33 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
     displayCode: "Project 01",
     shortTitle: "Employee Super-Application",
     category: "Requirements and Systems",
-    title: "Enterprise Employee Super-Application, Integration Contracts and Security",
+    title: "Enterprise Employee Super-Application: Social, Presence, Contracts and Security",
     role: "Information Technology Business Analyst",
     status: "Live and Verified",
     starTone: "gold",
     thumbKind: "api",
     summary:
-      "Functional governance, version four gateway-service interface contracts, database parity audits, and security remediation across 23,000+ retail stores.",
+      "Functional governance, version four gateway-service interface contracts, database parity audits, and security remediation for an employee social media and presence super-application serving 23,000+ retail stores.",
     problemContext:
-      "Modernizing legacy Microsoft AX human resources modules and an internal social super-application serving 23,000+ stores required strict gateway-service boundaries, auditable database behavior, and closure of multi-cycle web, mobile, and interface security findings.",
+      "Operating an internal social media and presence super-application across 23,000+ retail stores required strict gateway-service boundaries, auditable PostgreSQL behavior, and closure of multi-cycle web, mobile, and interface security findings.",
     analysisApproach:
-      "Authored formal statements of work, functional specifications, and role-based access policies across Flutter, Laravel, Firebase, and a scoped Go Hexagonal migration, backing every contract with automated role-based staging verification and static red-team reconciliation.",
+      "Authored formal statements of work, functional specifications, and role-based access policies across Flutter, Laravel, Firebase, Redis, PostgreSQL, and a scoped Go Hexagonal backend migration, backing every contract with automated role-based staging verification and static red-team reconciliation.",
     deliverables: [
-      "Standardized 107 version four interface routes (57 Gateway, 50 Service) with authentication and role matrices",
+      "Standardized 107 version four interface routes (57 Gateway, 50 Service) with authentication and role matrices for social and presence features",
       "Built a 178-request Bruno and Postman suite with automated signed request verification",
       "Audited 195 PostgreSQL routines and 199 tables (21 stored procedures, 38 functions) with zero schema mutations",
       "Reconciled 13 Cybershield security test findings and led static audit across 5 repositories",
-      "Authored Go (Echo version four) backend migration specifications and fast human resources reporting schemas",
+      "Authored Go (Echo version four) backend migration specifications for core social and presence endpoints",
     ],
     outcome:
-      "Reduced new branch-opening issue resolution time by 80%, passed 330 of 330 multi-role staging interface tests across 110 variants, and resolved 10 of 10 red-team findings alongside 2024 and 2026 security closures.",
+      "Passed 330 of 330 multi-role staging interface tests across 110 endpoint variants, audited 195 PostgreSQL routines with zero schema disruption, and resolved 10 of 10 red-team security findings alongside 2024 and 2026 compliance closures.",
     timeframe: "Indomaret Group · August 2023 to Present",
     showcaseFrames: [
       {
         fig: "Figure 01",
         title: "Gateway-service contract boundary (107 version four routes)",
         quote:
-          "Enforcing clean boundaries between 57 Gateway routes and 50 Service routes turns tangled backend calls into verifiable contracts.",
+          "Enforcing clean boundaries between 57 Gateway routes and 50 Service routes turns tangled social and presence calls into verifiable contracts.",
         context:
           "Documented request boundaries, cookie session flows, and downstream dependencies across Laravel, PostgreSQL, Redis, and Firebase.",
         dimensions: "System Contract Plate",
@@ -289,7 +308,7 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
     starTone: "cyan",
     thumbKind: "cloud",
     summary:
-      "End-to-end specifications for remote, office, and multi-store geofencing, Bluetooth floor detection, offline attendance synchronization, business travel approvals, and analytics.",
+      "End-to-end specifications for remote, office, and multi-store geofencing, Bluetooth floor detection, offline attendance synchronization, business travel approvals, and a one-time presence-data visualization.",
     problemContext:
       "Field and head-office employees operate across diverse connectivity, floor layouts, and approval chains. Policy memos, attendance anomalies, and offline edge cases needed unambiguous state machines and cost-security trade-off studies.",
     analysisApproach:
@@ -299,7 +318,7 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
       "Architected offline attendance synchronization plan using queued messaging, outbox storage, and background workers",
       "Authored business travel statements of work, functional specifications, and state machines with automated consistency checks",
       "Designed deterministic proxy-attendance fraud rules and employee identifier migration specifications",
-      "Built a 69-screen accessible Figma pipeline and a 2.5-year Tableau attendance-deviation prototype",
+      "Built a 69-screen accessible Figma pipeline and extracted 2.5 years of SQL Server attendance records in Python for a one-time Tableau presence-deviation visualization prototype",
     ],
     outcome:
       "Cut formal specification drafting turnaround from one week to 1 to 2 days, accelerated Figma prototype exploration across 69 screens, and delivered a 5-step human resources attendance verification workflow.",
@@ -333,11 +352,11 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
       },
       {
         fig: "Figure 03",
-        title: "Accessible design pipeline and 2.5-year analytics prototype",
+        title: "Accessible design pipeline and one-time presence visualization",
         quote:
-          "Pairing reusable accessible components with cleansed attendance data shortens discovery from weeks to days.",
+          "Pairing reusable accessible components with cleansed attendance records shortens discovery from weeks to days.",
         context:
-          "Automated 69 mobile screens in Figma and cleansed 2.5 years of database attendance records in Python for a Tableau deviation prototype.",
+          "Automated 69 mobile screens in Figma and cleansed 2.5 years of SQL Server presence records in Python for a one-time Tableau deviation visualization prototype.",
         dimensions: "Workflow Velocity Plate",
         layout: "center-solo",
         boxTone: "ice",
@@ -349,29 +368,96 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
   {
     id: "project-03",
     displayCode: "Project 03",
+    shortTitle: "HRMS Web Modernization",
+    category: "Requirements and Systems",
+    title: "Enterprise HRMS Lifecycle Modernization (Microsoft AX to Vue/Vuex)",
+    role: "Information Technology Business Analyst",
+    status: "Enterprise Modernization",
+    starTone: "violet",
+    thumbKind: "hrms",
+    summary:
+      "Modernizing legacy Microsoft AX human resources modules into a standalone Vue.js and Vuex web application covering the complete HRMS employee lifecycle, excluding payroll scope.",
+    problemContext:
+      "Separate from the mobile social and presence super-application, core enterprise HR operations still depended on aging Microsoft AX workflows that slowed employee lifecycle updates, policy rollouts, and cross-module data traceability.",
+    analysisApproach:
+      "Translated executive HR policy memoranda and legacy Microsoft AX behaviors into BRD/FSD specifications, normalized relational ERDs, approval state machines, RBAC matrices, and Vuex modular state flows spanning the full employee lifecycle without payroll.",
+    deliverables: [
+      "End-to-end HRMS lifecycle BRD and FSD specifications (onboarding, master data, mutations, transfers, leave and travel governance, offboarding; payroll excluded)",
+      "Microsoft AX to modern relational schema source-to-target data mapping",
+      "Role-based access control matrices and approval state machines for Vue/Vuex web modules",
+      "Direct SQL Server and PostgreSQL verification queries validating migration rules against SOW targets",
+    ],
+    outcome:
+      "Established structured functional governance and clean domain boundaries to migrate the full non-payroll HRMS lifecycle off legacy Microsoft AX onto a maintainable Vue/Vuex web platform.",
+    timeframe: "Indomaret Group · August 2023 to Present",
+    showcaseFrames: [
+      {
+        fig: "Figure 01",
+        title: "Legacy Microsoft AX to Vue/Vuex web migration architecture",
+        quote:
+          "Separating the web HRMS migration from the mobile super-app keeps complex lifecycle rules clear and independently testable.",
+        context:
+          "Mapped legacy AX forms and business logic into modular Vue/Vuex state stores and clean REST endpoints, strictly excluding payroll.",
+        dimensions: "Migration Architecture Plate",
+        layout: "lead-left",
+        boxTone: "cobalt",
+        diagramKind: "hrms",
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 02",
+        title: "Complete non-payroll HRMS employee lifecycle flows",
+        quote:
+          "Modeling onboarding, transfers, approvals, and offboarding as explicit state transitions eliminates inconsistent HR records.",
+        context:
+          "Standardized cross-department handoffs and policy rules across every stage of the employee journey outside payroll.",
+        dimensions: "Lifecycle Workflow Plate",
+        layout: "stagger-right",
+        boxTone: "sun",
+        diagramKind: "workflow",
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 03",
+        title: "RBAC policies and source-to-target data parity",
+        quote:
+          "Clear field-level lineage and access rules protect sensitive employee records throughout the platform cutover.",
+        context:
+          "Documented authorization gates and SQL Server to PostgreSQL data mapping checks prior to release sign-off.",
+        dimensions: "Governance Matrix Plate",
+        layout: "center-solo",
+        boxTone: "ice",
+        diagramKind: "rules",
+        isPlaceholder: false,
+      },
+    ],
+  },
+  {
+    id: "project-04",
+    displayCode: "Project 04",
     shortTitle: "Serangkai Notary",
     category: "Process and Discovery",
-    title: "Serangkai.Co: Notary Management and Point-of-Sale Digitization",
+    title: "Serangkai.Co: Notary Management System Digitization",
     role: "Business Analyst, Database Designer and Web Developer",
     status: "Shipped Platform",
     starTone: "emerald",
     thumbKind: "workflow",
     coverSrc: "/projects/serangkai-banner.jpg",
     summary:
-      "End-to-end Notary Management System uniting intake, Akta deed tracking, and accounting, alongside a Next.js and Flask car-wash point-of-sale system.",
+      "End-to-end Notary Management System uniting client intake, Akta deed tracking, deadline scheduling, and accounting on a normalized relational database.",
     problemContext:
-      "On-site interviews with notary staff and retail service owners surfaced manual bottlenecks: abandoned jobs from missing files, missed deadlines, fragmented handoffs, fake order entries, and paper-based billing.",
+      "On-site interviews with notary staff surfaced manual bottlenecks: abandoned jobs from missing files, missed deed deadlines, fragmented handoffs, unlogged changes, and paper-based billing.",
     analysisApproach:
-      "Conducted user interviews to map current-state bottlenecks into future-state digital workflows, normalized relational schemas, Tailwind component systems, and full-stack point-of-sale delivery across a lean 6-person team.",
+      "Conducted user interviews to map current-state bottlenecks into future-state digital workflows, normalized relational schemas, Tailwind component systems, and clickable Figma prototypes across a lean 6-person team.",
     deliverables: [
       "On-site user research and 6 operational bottleneck findings",
       "Functional requirements, current-state and future-state workflows, and sprint documentation",
       "Normalized relational database schema and operational validation modals",
-      "Tailwind component system, interactive Figma prototype, and Next.js with Flask point-of-sale platform",
+      "Tailwind component system and interactive Figma prototype for deed intake and accounting",
     ],
     outcome:
       "Delivered across a 6-month build and testing cycle plus 3 months of maintenance, replacing scattered spreadsheets and paper registers with auditable digital operations.",
-    timeframe: "Serangkai.Co · September 2021 to July 2023",
+    timeframe: "Serangkai.Co · September 2021 to June 2022",
     showcaseFrames: [
       {
         fig: "Figure 01",
@@ -391,7 +477,7 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         fig: "Figure 02",
         title: "Operational modals and data-entry guards",
         quote:
-          "Structured modal guards stop incomplete files from slipping downstream and create an auditable trail against fake orders.",
+          "Structured modal guards stop incomplete files from slipping downstream and create an auditable trail against missing records.",
         context:
           "Modal workflows enforcing required documents, deadlines, and role ownership across front-desk and deed stages.",
         dimensions: "1100 by 574 pixels",
@@ -432,8 +518,167 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
     ],
   },
   {
-    id: "project-04",
-    displayCode: "Project 04",
+    id: "project-05",
+    displayCode: "Project 05",
+    shortTitle: "UMKM Desktop Suite",
+    category: "Process and Discovery",
+    title: "Serangkai.Co: Multipurpose UMKM Management Desktop App (Electron)",
+    role: "UI/UX Designer and Frontend Developer",
+    status: "Shipped Desktop App",
+    starTone: "cyan",
+    thumbKind: "workflow",
+    coverSrc: "/projects/umkm-dashboard.jpg",
+    summary:
+      "UI/UX design and frontend engineering for an Electron-installed desktop management platform (E-Kharisma Abadi) unifying car wash, laundry, carpet wash, refill water gallon, employee, and customer operations.",
+    problemContext:
+      "Multi-service UMKM operators running car wash, laundry, carpet wash, and refill water gallon counters on paper logs struggled with gross-versus-net revenue tracking, per-employee commission tallying, and high daily order volume.",
+    analysisApproach:
+      "Designed the complete desktop UI/UX in Figma and developed the frontend in Next.js packaged inside Electron backed by a Python Flask REST API, optimizing fast cashier order entry, searchable 8,000+ row tables, receipt printing, and employee earnings visibility.",
+    deliverables: [
+      "Complete UI/UX design system and multi-service sidebar navigation for car wash, laundry, carpet wash, and refill water gallon units",
+      "Electron-installed Next.js desktop frontend integrated with a Python Flask REST API",
+      "Daily, monthly, and annual gross-versus-net revenue dashboards with one-click order launchers",
+      "Employee earnings ledger, dated service history, and refill water gallon customer directory",
+    ],
+    outcome:
+      "Shipped into daily shop operations handling 8,200+ tracked service orders across four UMKM business units with real-time gross/net dashboards, receipt printing, and transparent employee payout tracking.",
+    timeframe: "Serangkai.Co · March to July 2023",
+    showcaseFrames: [
+      {
+        fig: "Figure 01",
+        title: "Multi-service revenue dashboard and quick order launcher",
+        quote:
+          "Bringing car wash, laundry, carpet wash, and refill water gallon revenue onto one desktop view gives owners instant daily clarity.",
+        context:
+          "Electron desktop dashboard showing period toggles, gross-versus-net cards, four quick-order buttons, and annual revenue charts.",
+        dimensions: "1400 by 734 pixels",
+        layout: "lead-left",
+        boxTone: "sun",
+        diagramKind: "workflow",
+        src: "/projects/umkm-dashboard.jpg",
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 02",
+        title: "High-volume car wash order ledger (8,227+ records)",
+        quote:
+          "Fast filtering, pagination, and one-click receipt printing keep cashier queues moving through peak weekend volume.",
+        context:
+          "Searchable order table displaying vehicle plates, job tiers, assigned workers, dates, pricing, and instant print triggers.",
+        dimensions: "1400 by 735 pixels",
+        layout: "stagger-right",
+        boxTone: "cobalt",
+        diagramKind: "uat",
+        src: "/projects/umkm-orders.jpg",
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 03",
+        title: "Employee directory with daily and monthly earnings",
+        quote:
+          "Tracking live daily and monthly totals per staff member eliminates end-of-month payout disputes.",
+        context:
+          "Staff management view summarizing contact info and real-time accrued income alongside customer management settings.",
+        dimensions: "1400 by 735 pixels",
+        layout: "center-solo",
+        boxTone: "ice",
+        diagramKind: "rules",
+        src: "/projects/umkm-employees.jpg",
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 04",
+        title: "Employee detail view and dated service history",
+        quote:
+          "Drilling straight into a staff member's dated job log makes commissions and vehicle counts auditable at a glance.",
+        context:
+          "Per-employee detail view with date-range filters, completed vehicle counts, earnings summary, and full job history table.",
+        dimensions: "1400 by 724 pixels",
+        layout: "lead-left",
+        boxTone: "cobalt",
+        diagramKind: "handoff",
+        src: "/projects/umkm-employee-detail.jpg",
+        isPlaceholder: false,
+      },
+    ],
+  },
+  {
+    id: "project-06",
+    displayCode: "Project 06",
+    shortTitle: "Pratama Jaya Group",
+    category: "Process and Discovery",
+    title: "Pratama Jaya Group: B2B Garment Manufacturer Web UI",
+    role: "UI Designer",
+    status: "Live Production",
+    starTone: "gold",
+    thumbKind: "workflow",
+    coverSrc: "/projects/pratama-cover.jpg",
+    summary:
+      "Web UI design for an Indonesian B2B OEM, ODM, and private-label garment manufacturer, spanning the landing page, filterable product catalog, and technical garment detail view (live at https://ptpratamajayagroup.com/).",
+    problemContext:
+      "International apparel brands, retailers, and distributors evaluating factory-direct garment partners need immediate clarity on minimum order quantities (MOQ), fabric GSM weights, customization options, and fast quote pathways.",
+    analysisApproach:
+      "Crafted a crisp, industrial-modern visual hierarchy pairing factory photography with structured manufacturing specs, clear MOQ and Best Seller badges, multi-facet category and color filters, and persistent WhatsApp and email quote calls to action.",
+    deliverables: [
+      "Full-page B2B brand landing page highlighting capacity metrics (1,000+ orders served, 5+ years in production), category cards, and buyer FAQ accordion",
+      "Filterable product catalog UI with category navigation, color swatch filters, MOQ tags, and direct quote buttons",
+      "Technical product detail specification layout covering fabric composition, GSM weight, knit construction, lead time, GOTS certification, and customization options",
+      "Consistent light-surface visual design language deployed live at https://ptpratamajayagroup.com/",
+    ],
+    outcome:
+      "Shipped live at https://ptpratamajayagroup.com/ with clear B2B quote conversion paths across landing, catalog, and technical product specification views.",
+    timeframe: "Client Web UI · https://ptpratamajayagroup.com/",
+    showcaseFrames: [
+      {
+        fig: "Figure 01",
+        title: "Factory-direct landing page, capabilities and buyer FAQ",
+        quote:
+          "Putting production scale, MOQ flexibility, and direct quote buttons above the fold builds instant trust with overseas buyers.",
+        context:
+          "Full-page landing UI combining factory hero imagery, category discovery cards, capability highlights, and expandable FAQ items.",
+        dimensions: "825 by 2000 pixels",
+        layout: "lead-left",
+        boxTone: "sun",
+        diagramKind: "workflow",
+        src: "/projects/pratama-home.jpg",
+        maxWidthPx: 540,
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 02",
+        title: "Multi-facet product catalog with category, color and MOQ filters",
+        quote:
+          "Pairing clean swatch filters with visible GSM specs and MOQ tags lets procurement teams shortlist styles rapidly.",
+        context:
+          "Structured B2B catalog grid with sidebar category and color filters, OEM/ODM tags, and dual Request Quote / See Detail actions.",
+        dimensions: "1280 by 1579 pixels",
+        layout: "stagger-right",
+        boxTone: "cobalt",
+        diagramKind: "rules",
+        src: "/projects/pratama-catalog.jpg",
+        maxWidthPx: 760,
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 03",
+        title: "Technical garment detail and quote conversion view",
+        quote:
+          "Organizing fabric weight, knit construction, certifications, and lead times beside the MOQ callout reduces back-and-forth sales inquiries.",
+        context:
+          "Product detail UI with thumbnail gallery, color variant selector, technical specification table, and related garment cards.",
+        dimensions: "1280 by 1521 pixels",
+        layout: "center-solo",
+        boxTone: "ice",
+        diagramKind: "roadmap",
+        src: "/projects/pratama-detail.jpg",
+        maxWidthPx: 760,
+        isPlaceholder: false,
+      },
+    ],
+  },
+  {
+    id: "project-07",
+    displayCode: "Project 07",
     shortTitle: "Sunflower Land",
     category: "Requirements and Systems",
     title: "Sunflower Land: Open-Source Product Analysis and Interface Design",
@@ -446,15 +691,15 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
     summary:
       "State-visibility analysis and five merged React interface improvements for Thought Farm's open-source farming role-playing game.",
     problemContext:
-      "Players managing crafting queues, digital collectible items, and live auctions faced ambiguous system states: missing ingredient counts, duplicate avatar states, unbounded achievement counters, and cluttered auction timers.",
+      "Players managing crafting queues, digital collectible items, and character progression faced ambiguous system states: missing ingredient counts, duplicate avatar states, unbounded achievement counters, and oversized HUD skill-point banners.",
     analysisApproach:
-      "Audited core player journeys with remote maintainers to separate actionable system feedback from visual noise, shipping focused React pull requests alongside structured interface hierarchy studies.",
+      "Audited core player journeys with remote maintainers to separate actionable system feedback from visual noise, shipping focused React pull requests alongside structured before-and-after interface hierarchy studies.",
     deliverables: [
       "Crafting item remnants indicator (pull request #1238, merged)",
       "Collectible-aware farmer bathing state rule (pull request #1396, merged)",
       "Completed achievement state cap (pull request #1747, merged)",
       "Building progress bar and ready-state concept (adopted in pull request #1759)",
-      "Bumpkin experience ring and Auctioneer Live versus Upcoming split",
+      "Bumpkin experience ring and compact unspent skill-point alert redesign (pull requests #1651 and #1766)",
     ],
     outcome:
       "Merged five production pull requests (#1238, #1396, #1747, #1755, #1761) and shaped community pull requests #1759, #1651, and #1766.",
@@ -491,135 +736,126 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
       },
       {
         fig: "Figure 03",
-        title: "Dynamic Bumpkin profile and level ring",
+        title: "Dynamic Bumpkin profile and level ring (Before and After)",
         quote:
-          "Consolidating level progress and unspent skill-point alerts around one focal node removes clutter while keeping cues clear.",
+          "Replacing the wide red skill-point banner with a unified circular experience ring and compact alert badge reclaims screen space while keeping cues clear.",
         context:
-          "Two-stage redesign aligning avatar states, circular experience progress, and unspent skill alerts (pull requests #1651 and #1766).",
-        dimensions: "1032 by 322 pixels",
+          "Before-and-after redesign consolidating avatar states, circular experience progress, and unspent skill alerts around one focal node (pull requests #1651 and #1766).",
+        dimensions: "Before: 848 by 546 px · After: 1032 by 322 px",
         layout: "center-solo",
         boxTone: "ice",
         diagramKind: "rules",
+        beforeSrc: "/projects/sunflower-profile-before.png",
+        beforeLabel: "Before",
         src: "/projects/sunflower-profile.jpg",
-        isPlaceholder: false,
-      },
-      {
-        fig: "Figure 04",
-        title: "Auctioneer: Live versus Upcoming hierarchy",
-        quote:
-          "Separating active countdowns from upcoming release dates removes duplicate time and stock signals from urgent flows.",
-        context:
-          "Proposed Live Auction view keeping only active countdown and remaining supply, paired with Upcoming date ranges.",
-        dimensions: "760 by 214 pixels",
-        layout: "lead-left",
-        boxTone: "sun",
-        diagramKind: "roadmap",
-        src: "/projects/sunflower-auction-live.jpg",
+        afterLabel: "After",
         isPlaceholder: false,
       },
     ],
   },
   {
-    id: "project-05",
-    displayCode: "Project 05",
+    id: "project-08",
+    displayCode: "Project 08",
     shortTitle: "Paroki Brayut",
     category: "User Acceptance Testing and Delivery",
-    title: "Web Paroki Brayut: Zero-Cost Composable Platform",
-    role: "Solutions Architect and Full-Stack Engineer",
+    title: "Web Paroki Brayut: Parish UI/UX, Next.js Build and Zero-Cost Architecture",
+    role: "UI/UX Designer, Next.js Developer and Solutions Architect",
     status: "Live Production",
     starTone: "violet",
-    thumbKind: "architecture",
+    thumbKind: "paroki-mock",
+    coverSrc: "/projects/paroki-hero.jpg",
     summary:
-      "Frugal split-storage parish platform (Next.js 15, GitHub content store, Firebase role access) running at zero hosting cost with 6 governance roles.",
+      "End-to-end UI/UX design, layouting, Next.js 15 development, full deployment setup, and zero-cost split-storage architecture for Paroki Brayut Santo Yohanes Paulus II (parokibrayut.org, https://github.com/hujikol/web-paroki-md).",
     problemContext:
-      "A non-profit parish community needed news publishing, room scheduling without double-bookings, asset inventory tracking, and multi-role administration on a strict zero-dollar monthly infrastructure budget.",
+      "A non-profit parish community needed a welcoming editorial identity, Mass schedules, news publishing, room scheduling without double-bookings, asset inventory tracking, and multi-role administration on a strict zero-dollar monthly infrastructure budget.",
     analysisApproach:
-      "Evaluated free-tier storage, compute, and caching trade-offs to split structured editorial content, compressed media delivery, and transactional room-booking state across four zero-cost cloud services.",
+      "Owned the entire lifecycle from UI/UX design and responsive page layouting (Rubik and Libre Baskerville typography with a warm dark-navy and gold editorial system) through Next.js 15 development, Vercel/GitHub/Firebase deployment setup, and free-tier storage trade-offs.",
     deliverables: [
-      "Zero-cost split-storage stack (Vercel Hobby, GitHub content repository, cached Google Drive media proxy, Firebase Spark)",
-      "Six defense-in-depth access roles across Next.js 15 Server Actions and 5-day Firebase session cookies",
-      "Firestore room-booking overlap prevention, waiting lists, and parish inventory tracking",
-      "Strict content security headers, WebP image compression, and automated Vitest production deploy gate",
+      "Complete UI/UX design and responsive layouting across hero, parish identity, Mass schedule, community news, gallery, and QRIS donation flows",
+      "Full Next.js 15 App Router development with Framer Motion, Lenis smooth scrolling, and GitHub Markdown CMS",
+      "End-to-end production deployment setup on Vercel Hobby, GitHub App content repository, Google Drive media proxy, and Firebase Spark",
+      "Six defense-in-depth access roles, room-booking conflict guards, and strict security headers",
     ],
     outcome:
-      "Running live in production at parokibrayut.org with zero recurring infrastructure cost, automated test gating on every deploy, and a documented scaling path.",
+      "Designed, built in Next.js, and deployed live at parokibrayut.org at zero recurring hosting cost with full editorial publishing, Mass scheduling, and parish administration.",
     timeframe: "Live Production · parokibrayut.org",
     showcaseFrames: [
       {
         fig: "Figure 01",
+        title: "Authentic full-page website showcase (parokibrayut.org)",
+        quote:
+          "Pairing real church photography with warm editorial storytelling, clear Mass schedules, and QRIS donation flows turns a parish portal into a welcoming home online.",
+        context:
+          "Built directly from the production parokibrayut.org assets and sections (ImmersiveHero, IdentitySection, WorshipInvitation, CommunityStories, ImpactDonation, and Footer). Scroll inside the frame or jump between sections; parokibrayut.org enforces X-Frame-Options: DENY against third-party iframes.",
+        dimensions: "Authentic Full-Page Showcase · parokibrayut.org",
+        layout: "lead-left",
+        boxTone: "sun",
+        diagramKind: "paroki-mock",
+        mockKind: "paroki-brayut",
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 02",
         title: "Zero-cost split-storage composable topology",
         quote:
           "Matching each data type to the right free-tier primitive eliminates recurring software bills without sacrificing editorial speed.",
         context:
           "Combines GitHub content commits, 7-day cached Google Drive media proxying, and Firestore for live scheduling state.",
         dimensions: "Frugal Topology Plate",
-        layout: "lead-left",
+        layout: "stagger-right",
         boxTone: "cobalt",
         diagramKind: "architecture",
         isPlaceholder: false,
       },
       {
-        fig: "Figure 02",
-        title: "Six-role defense-in-depth access matrix",
-        quote:
-          "Enforcing six granular roles directly inside Server Actions protects community operations even when editors rotate.",
-        context:
-          "Separates super administrator, parish administrator, regional administrator, news administrator, news reporter, and data administrator permissions with strict content security headers.",
-        dimensions: "Role Access Policy Plate",
-        layout: "stagger-right",
-        boxTone: "sun",
-        diagramKind: "handoff",
-        isPlaceholder: false,
-      },
-      {
         fig: "Figure 03",
-        title: "Booking conflict guard and Vitest deploy gate",
+        title: "Six-role defense-in-depth access and deployment setup",
         quote:
-          "Deterministic overlap guards and automated Vitest gates turn volunteer-run releases into reliable operations.",
+          "Enforcing six granular roles directly inside Server Actions alongside automated Vercel deployments keeps community publishing safe as volunteers rotate.",
         context:
-          "Prevents room double-booking with automatic waiting-list promotion and blocks regressions before production rollout.",
-        dimensions: "Release Gate Plate",
+          "Separates super administrator, parish administrator, regional administrator, news administrator, news reporter, and data administrator permissions with full environment and security header setup.",
+        dimensions: "Role Access and Deploy Plate",
         layout: "center-solo",
         boxTone: "ice",
-        diagramKind: "uat",
+        diagramKind: "handoff",
         isPlaceholder: false,
       },
     ],
   },
   {
-    id: "project-06",
-    displayCode: "Project 06",
+    id: "project-09",
+    displayCode: "Project 09",
     shortTitle: "English Exam Studio",
     category: "User Acceptance Testing and Delivery",
-    title: "English Exam Studio: Offline-First Artificial Intelligence Simulator",
+    title: "English Exam Studio: Offline-First AI Simulator (WIP)",
     role: "Application Engineer and System Designer",
-    status: "Verified Build",
+    status: "Work in Progress",
     starTone: "cyan",
     thumbKind: "simulator",
     summary:
-      "Zero-backend React 19 and TypeScript exam simulator pairing local Kokoro neural speech, quote-verified language model grading, and 494 automated tests.",
+      "Work-in-progress zero-backend React 19 and TypeScript exam simulator pairing local Kokoro neural speech, quote-verified rubric grading, and 494 automated tests, while researching accurate lightweight browser voice-to-text models for low-spec laptops.",
     problemContext:
-      "Self-study international English learners lacked realistic timed exam practice with natural examiner audio, transparent scoring rules, and private offline persistence without paying recurring server fees.",
+      "Self-study English learners need realistic timed exam practice without recurring server fees. The simulator is actively being refined because finding a voice-to-text model that stays accurate yet lightweight enough to run in the browser on low-spec laptops remains an open challenge.",
     analysisApproach:
-      "Separated deterministic objective scoring from quote-verified language model rubric evaluation, running neural text-to-speech locally in WebAssembly and verifying grading consistency with a benchmark calibration harness.",
+      "Separated deterministic objective scoring from quote-verified language model rubric evaluation and local Kokoro WebAssembly text-to-speech, while actively benchmarking native Web Speech API against quantized ONNX and WebAssembly speech-to-text models on memory-constrained laptops.",
     deliverables: [
       "React 19 and TypeScript zero-backend exam simulator with IndexedDB and Web Audio recording",
-      "Local Kokoro WebAssembly neural speech synthesis with browser speech transcription and silence detection",
+      "Local Kokoro WebAssembly neural speech synthesis with silence detection and ongoing browser voice-to-text model evaluation",
       "80+ Speaking Part 1 topics, 64 cue cards, and 14 Reading question types with deterministic scoring",
       "Quote-verified rubric evaluation for Writing and Speaking plus calibration harness and 494 automated tests",
     ],
     outcome:
-      "Delivered a complete offline-first exam simulator backed by 494 passing automated unit and integration tests and calibrated human-benchmark rubric checks.",
-    timeframe: "Independent Engineering · Open Source",
+      "Active Work in Progress (494 passing unit and integration tests on core reading, listening, writing, and speaking flows); currently focused on selecting an accurate, low-memory browser voice-to-text model that runs reliably on low-spec laptops.",
+    timeframe: "Independent Engineering (WIP) · https://github.com/hujikol/IELTS-Practice",
     showcaseFrames: [
       {
         fig: "Figure 01",
-        title: "Local WebAssembly speech and audio loop",
+        title: "Local WebAssembly speech and voice-to-text evaluation loop",
         quote:
-          "Running neural voices and voice-activity silence detection directly in the browser delivers low-latency examiner realism offline.",
+          "Balancing transcription accuracy against CPU and RAM budgets on low-spec laptops is the central engineering trade-off still in active development.",
         context:
-          "Integrates quantized Kokoro speech models alongside Web Audio recording and local IndexedDB sessions.",
-        dimensions: "Local Speech Pipeline Plate",
+          "Integrates quantized Kokoro speech synthesis with Web Audio recording while benchmarking lightweight browser voice-to-text options.",
+        dimensions: "WIP Speech Pipeline Plate",
         layout: "lead-left",
         boxTone: "sun",
         diagramKind: "simulator",
@@ -642,13 +878,80 @@ export const PROJECT_SLOTS: ProjectSlot[] = [
         fig: "Figure 03",
         title: "494-test verification and benchmark calibration",
         quote:
-          "Treating prompt rubrics and scoring parsers like deterministic software makes automated assessment repeatable and trustworthy.",
+          "Treating prompt rubrics and scoring parsers like deterministic software makes automated assessment repeatable while speech recognition matures.",
         context:
           "Covers 80+ Speaking topics, 64 cue cards, and 14 Reading types under 494 automated unit and integration checks.",
         dimensions: "Test Harness Plate",
         layout: "center-solo",
         boxTone: "ice",
         diagramKind: "uat",
+        isPlaceholder: false,
+      },
+    ],
+  },
+  {
+    id: "project-10",
+    displayCode: "Project 10",
+    shortTitle: "YouTube Music Studio",
+    category: "User Acceptance Testing and Delivery",
+    title: "VideoCreator: Local AI Music Composition and YouTube Video Studio (WIP)",
+    role: "Creator and Full-Stack Systems Engineer",
+    status: "Work in Progress",
+    starTone: "violet",
+    thumbKind: "studio",
+    summary:
+      "Work-in-progress 100% local Go, React 19, and Python studio (https://github.com/hujikol/VideoCreator) for full AI instrumental music generation, ONNX audio-to-MIDI/ABC transcription, browser DAW mixing, 1080p video rendering, and automated YouTube publishing.",
+    problemContext:
+      "Producing long-form ambient music channels normally requires juggling disconnected DAWs, sample libraries, video editors, thumbnail tools, and manual YouTube uploads. Building one unified local workstation removes recurring cloud rendering fees while preserving full creative control.",
+    analysisApproach:
+      "Architected a Go 1.26 REST and SSE orchestrator embedding a React 19 + TypeScript + StyleX Studio UI alongside a local Python FastAPI ABC 2.1 Ambient Synth sidecar (sfizz_render SFZ banks, FluidSynth, pedalboard, ONNX htdemucs 4-stem separation, and Basic Pitch transcription) and a 48 kHz Web Audio multi-track DAW mixer.",
+    deliverables: [
+      "Local ABC 2.1 ambient music composition and ONNX 4-stem / Basic Pitch audio-to-MIDI and ABC transcription workbench",
+      "Browser-based 48 kHz Web Audio multi-track DAW mixer with EQ, compression, reverb, LUFS normalization, and FFmpeg bounce",
+      "Crossfaded album mastering, 1080p H.264 hardware-accelerated FFmpeg video rendering, and AI art-directed dynamic thumbnails",
+      "Persistent background schedule queue, YouTube channel analyzer presets, and YouTube Data API v3 / Studio automation",
+    ],
+    outcome:
+      "Active Work in Progress at https://github.com/hujikol/VideoCreator, integrating full local instrumental music synthesis, DAW mixing, and 1080p YouTube video production into one self-hosted workstation.",
+    timeframe: "Independent Engineering (WIP) · https://github.com/hujikol/VideoCreator",
+    showcaseFrames: [
+      {
+        fig: "Figure 01",
+        title: "Full musical generation, ONNX transcription and SFZ synthesis",
+        quote:
+          "Combining structured ABC 2.1 composition with local SFZ and FluidSynth stems brings instrumental album generation fully offline.",
+        context:
+          "Supports audio-to-MIDI/ABC transcription via htdemucs and Basic Pitch ONNX models plus instant instrument replacement.",
+        dimensions: "Music Synthesis Plate",
+        layout: "lead-left",
+        boxTone: "sun",
+        diagramKind: "studio",
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 02",
+        title: "48 kHz browser DAW mixer and 1080p video pipeline",
+        quote:
+          "Mixing stems in Web Audio and rendering straight to 1080p H.264 via FFmpeg collapses music mastering and video creation into one queue.",
+        context:
+          "Adds per-track EQ, compression, reverb, LUFS mastering, dynamic thumbnails, and chapter timestamp generation.",
+        dimensions: "DAW and Video Pipeline Plate",
+        layout: "stagger-right",
+        boxTone: "cobalt",
+        diagramKind: "workflow",
+        isPlaceholder: false,
+      },
+      {
+        fig: "Figure 03",
+        title: "Go, React and Python FastAPI local sidecar topology",
+        quote:
+          "Embedding the React Studio SPA inside a Go binary supervising a Python synth sidecar keeps deployment single-machine and predictable.",
+        context:
+          "Uses SSE live logs, persistent schedule queues, Google Drive sync, and YouTube Data API / Studio automation.",
+        dimensions: "Workstation Topology Plate",
+        layout: "center-solo",
+        boxTone: "ice",
+        diagramKind: "architecture",
         isPlaceholder: false,
       },
     ],
@@ -1149,5 +1452,75 @@ export const ALIGNMENT_PILLARS: readonly AlignmentPillar[] = [
     ],
   },
 ] as const;
+
+export interface MethodologyStep {
+  id: string;
+  index: string;
+  phase: string;
+  title: string;
+  principle: string;
+  detail: string;
+  artifacts: readonly string[];
+}
+
+export const WORK_METHODOLOGY: readonly MethodologyStep[] = [
+  {
+    id: "method-01",
+    index: "01",
+    phase: "Discover and Align",
+    title: "Find the real bottleneck before writing a ticket.",
+    principle: "Operational clarity comes before feature requests.",
+    detail:
+      "I run stakeholder elicitation sessions, map current and target workflows in BPMN 2.0, and turn executive policy into clear gap and root-cause analyses.",
+    artifacts: [
+      "Requirements Elicitation",
+      "BPMN 2.0 Workflows",
+      "Root-Cause Analysis",
+    ],
+  },
+  {
+    id: "method-02",
+    index: "02",
+    phase: "Specify and Prototype",
+    title: "Turn ambiguity into clear contracts and UX flows.",
+    principle: "Specs, designs, and APIs should speak the same language.",
+    detail:
+      "I write BRD, FSD, and SOW specifications paired with UX-first Figma flows, state machines, ERDs, and REST API contracts so engineering can build without guesswork.",
+    artifacts: [
+      "BRD / FSD / SOW",
+      "UX-First Figma Flows",
+      "REST API Contracts & RBAC",
+    ],
+  },
+  {
+    id: "method-03",
+    index: "03",
+    phase: "Validate and Harden",
+    title: "Verify data parity and security before release.",
+    principle: "Catch edge cases in staging, not in production.",
+    detail:
+      "I audit SQL routines and data mappings without disrupting schemas, run multi-role Postman and Bruno suites, and triage OWASP findings into clear engineering fixes.",
+    artifacts: [
+      "SQL Parity Audits",
+      "Postman & Bruno Suites",
+      "OWASP Triage & UAT",
+    ],
+  },
+  {
+    id: "method-04",
+    index: "04",
+    phase: "Deliver and Iterate",
+    title: "Keep business and engineering moving together.",
+    principle: "Alignment continues from backlog through rollout.",
+    detail:
+      "I groom prioritized Jira backlogs across Agile sprints, weigh cloud and architecture trade-offs with engineers, and verify outcomes by querying SQL Server and PostgreSQL directly, running independent research, and comparing results against targeted SOW outcomes.",
+    artifacts: [
+      "Agile Backlog Grooming",
+      "SQL Server & PostgreSQL Checks",
+      "SOW Outcome Verification",
+    ],
+  },
+] as const;
+
 
 

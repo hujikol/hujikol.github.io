@@ -5,7 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath } from "@/lib/sky-transitions";
 import { MeadowContactCallout } from "./MeadowContactCallout";
+import { NavCtaBrushCanvas } from "./NavCtaBrushCanvas";
+import { ResumeGateDialog } from "./ResumeGateDialog";
 import { useSky } from "./SkyContext";
+import { MinimalStageFooter } from "./StoryOverlayFooter";
 
 const CENTER_NAV_ITEMS = [
   { href: "/projects", label: "Projects" },
@@ -33,9 +36,11 @@ export function SiteShell({ children }: { children: ReactNode }) {
   } = useSky();
   const [menuOpen, setMenuOpen] = useState(false);
   const [showAscend, setShowAscend] = useState(false);
+  const [ctaHovered, setCtaHovered] = useState(false);
   const leaveTimerRef = useRef<number | null>(null);
 
   const motionPaused = paused || reducedMotion;
+  const isDashboardRoute = pathname === "/";
   const isWanderRoute = pathname === "/gallery";
   const isSpaceRoute = pathname === "/projects";
   const isGroundRoute = pathname === "/contact";
@@ -61,7 +66,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   }, [setMeadowSunBloom]);
 
   useEffect(() => {
-    if (isFullStageRoute || isGroundRoute) {
+    if (!isDashboardRoute) {
       setShowAscend(false);
       return;
     }
@@ -88,6 +93,59 @@ export function SiteShell({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [menuOpen]);
+
+  useEffect(() => {
+    let lastNoticeTs = 0;
+    let wasDevToolsOpen = false;
+
+    const printConsoleNotice = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastNoticeTs < 4000) return;
+      lastNoticeTs = now;
+      console.log(
+        "%cHey! What are you looking for in here?\n%cFind something useful? Inform me at mail@sulaksana.dev if so.\nAnd no, the resume password is not here either :), please kindly email me.",
+        "font-size: 16px; font-weight: 700; color: #fff1c9; background: #071434; padding: 6px 10px; border-radius: 6px;",
+        "font-size: 13px; color: #cde2ff; line-height: 1.6;",
+      );
+    };
+
+    const onContextMenu = (event: globalThis.MouseEvent) => {
+      event.preventDefault();
+    };
+
+    const onInspectKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const mod = event.ctrlKey || event.metaKey;
+      const isInspectShortcut =
+        event.key === "F12" ||
+        (mod && event.shiftKey && (key === "i" || key === "j" || key === "c")) ||
+        (mod && key === "u");
+      if (isInspectShortcut) {
+        printConsoleNotice();
+      }
+    };
+
+    const checkDevToolsDock = () => {
+      const widthGap = window.outerWidth - window.innerWidth;
+      const heightGap = window.outerHeight - window.innerHeight;
+      const isOpen = widthGap > 160 || heightGap > 160;
+      if (isOpen && !wasDevToolsOpen) {
+        printConsoleNotice();
+      }
+      wasDevToolsOpen = isOpen;
+    };
+
+    printConsoleNotice(true);
+    checkDevToolsDock();
+    window.addEventListener("contextmenu", onContextMenu);
+    window.addEventListener("keydown", onInspectKeyDown);
+    window.addEventListener("resize", checkDevToolsDock, { passive: true });
+    return () => {
+      window.removeEventListener("contextmenu", onContextMenu);
+      window.removeEventListener("keydown", onInspectKeyDown);
+      window.removeEventListener("resize", checkDevToolsDock);
+    };
+  }, []);
 
   const handleSmoothNav = useCallback(
     (event: MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -198,17 +256,18 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
             <Link
               href={CONTACT_NAV_ITEM.href}
-              className={
-                pathname === CONTACT_NAV_ITEM.href
-                  ? "nav-link nav-link-cta nav-link-active"
-                  : "nav-link nav-link-cta"
-              }
+              className="nav-link nav-link-cta"
               aria-current={
                 pathname === CONTACT_NAV_ITEM.href ? "page" : undefined
               }
               aria-label={CONTACT_NAV_ITEM.label}
               onClick={(event) => handleSmoothNav(event, CONTACT_NAV_ITEM.href)}
+              onPointerEnter={() => setCtaHovered(true)}
+              onPointerLeave={() => setCtaHovered(false)}
+              onFocus={() => setCtaHovered(true)}
+              onBlur={() => setCtaHovered(false)}
             >
+              <NavCtaBrushCanvas active={ctaHovered} />
               <span className="nav-cta-text">
                 <span className="nav-cta-line">Let&apos;s Work</span>
                 <span className="nav-cta-line">Together</span>
@@ -261,7 +320,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                   className={[
                     "mobile-nav-link",
                     isContact ? "nav-link-cta" : "",
-                    active ? "nav-link-active" : "",
+                    active && !isContact ? "nav-link-active" : "",
                   ]
                     .filter(Boolean)
                     .join(" ")}
@@ -284,7 +343,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
       <div className="floating-corner-stack">
         <div className="floating-corner-inner">
-          {!isFullStageRoute && !isGroundRoute ? (
+          {isDashboardRoute ? (
             <div
               className={
                 showAscend
@@ -347,11 +406,20 @@ export function SiteShell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      {!isFullStageRoute && !isGroundRoute ? (
-        <footer id="lets-work-together" className="site-footer site-footer-land">
-          <MeadowContactCallout />
-        </footer>
+      {isDashboardRoute ? (
+        <>
+          <section
+            id="lets-work-together"
+            className="site-footer site-footer-land"
+            aria-label="Let's work together"
+          >
+            <MeadowContactCallout hideFooterBar />
+          </section>
+          <MinimalStageFooter variant="dashboard" />
+        </>
       ) : null}
+
+      <ResumeGateDialog />
     </div>
   );
 }

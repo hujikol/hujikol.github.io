@@ -1,6 +1,6 @@
-import { AlignmentPillarSections } from "@/components/AlignmentPillarSections";
 import { DashboardHero } from "@/components/DashboardHero";
-import { DashboardMetrics } from "@/components/DashboardMetrics";
+import { MethodologySections } from "@/components/MethodologySections";
+import { ResumeGateButton } from "@/components/ResumeGateButton";
 import { SmoothNavLink } from "@/components/SmoothNavLink";
 import { TechStackMarquee } from "@/components/TechStackMarquee";
 import { SITE_PROFILE } from "@/lib/portfolio-data";
@@ -10,7 +10,7 @@ export default function HomePage() {
     <div className="dashboard-flow">
       <DashboardHero />
 
-      {/* Identity, resume download, and primary exploration paths */}
+      {/* Quick summary intro, gated resume viewer, and primary exploration paths */}
       <section
         id="dashboard-intro"
         className="dash-section dash-reveal"
@@ -41,32 +41,22 @@ export default function HomePage() {
               </span>
               <span className="breeze-sun-filament" aria-hidden="true" />
             </SmoothNavLink>
-            <a
-              href={SITE_PROFILE.resumeHref}
-              download={SITE_PROFILE.resumeFileName}
-              className="breeze-link dash-breeze-link"
-            >
-              <span className="breeze-link-text">Download Resume</span>
-              <span
-                className="breeze-link-arrow breeze-link-arrow-down"
-                aria-hidden="true"
-              >
-                &#8595;
+            <ResumeGateButton className="breeze-link dash-breeze-link resume-gate-trigger">
+              <span className="breeze-link-text">View Resume</span>
+              <span className="breeze-link-arrow" aria-hidden="true">
+                &#8599;
               </span>
               <span className="breeze-sun-filament" aria-hidden="true" />
-            </a>
+            </ResumeGateButton>
           </div>
         </div>
       </section>
 
-      {/* Four separate full-viewport scroll-parallax proof metrics */}
-      <DashboardMetrics />
-
       {/* Centered Technology Used (L->R) and Skills & Competencies (R->L) marquees */}
       <TechStackMarquee />
 
-      {/* Three separate full-viewport split-layout alignment sections */}
-      <AlignmentPillarSections />
+      {/* Merged How I Work & Business-Engineering Alignment stages */}
+      <MethodologySections />
     </div>
   );
 }

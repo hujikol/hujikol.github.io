@@ -696,24 +696,51 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       col = mix(col, fCol, fMask);
     }
 
-    // 6. Thin crisp white wind streaks drifting at a calm, unhurried constant velocity
-    float windVis = smoothstep(0.25, 0.95, panT);
+    // 6. Realistic aerodynamic wind ribbons sweeping over the rolling hills with organic laminar waves, gust breathing, and soft curled tails
+    float windVis = smoothstep(0.22, 0.92, panT);
     if (windVis > 0.01) {
-      float slopeY = -0.22;
-      for (int k = 0; k < 5; k++) {
+      float hillLift = mainHillHeight(clamp(gUv.x + 0.14, 0.0, 1.0));
+      for (int k = 0; k < 7; k++) {
         float fk = float(k);
-        float speed = 0.15 + mod(fk, 3.0) * 0.038;
-        float period = 1.75 + mod(fk, 2.0) * 0.40;
-        float headX = mod(time * speed * alive + fk * 0.41, period) - 0.30;
-        float baseY = 0.48 + mod(fk * 0.13, 0.36);
+        float layerDepth = fract(fk * 0.37 + 0.19);
+        float speed = mix(0.11, 0.22, layerDepth);
+        float period = 1.95 + mod(fk, 3.0) * 0.42;
+        float gustPhase = time * 0.38 * alive + fk * 1.9;
+        float drift = time * speed * alive + sin(gustPhase) * 0.032;
+        float headX = mod(drift + fk * 0.39, period) - 0.38;
+
+        float streakLen = mix(0.20, 0.38, fract(fk * 0.61 + 0.13));
         float relX = gUv.x - headX;
-        float streakLen = 0.15 + mod(fk, 3.0) * 0.05;
-        float inSpan = step(-streakLen, relX) * step(relX, 0.0);
-        float taper = smoothstep(-streakLen, -streakLen * 0.65, relX) * smoothstep(0.0, -0.025, relX);
-        float curveY = baseY + relX * slopeY + sin(gUv.x * 14.0 - time * 1.05 * alive + fk * 2.1) * 0.007;
+        float u = -relX / streakLen; // 0 at leading nose, 1 at trailing tail
+        if (u < 0.0 || u > 1.0) continue;
+
+        // Smooth aerodynamic streamline following the hill crest plus multi-harmonic flow turbulence.
+        float baseY = 0.34 + fract(fk * 0.29 + 0.11) * 0.50;
+        float crestFollow = (hillLift - 0.34) * mix(0.22, 0.56, 1.0 - layerDepth);
+        float primaryWave = sin(gUv.x * (5.2 + mod(fk, 3.0) * 1.4) - time * (0.72 + layerDepth * 0.45) * alive + fk * 2.3) * 0.022;
+        float secondaryWave = sin(gUv.x * 11.5 - time * 1.35 * alive + fk * 4.7) * 0.0075;
+        float flowDrift = (fbm(vec2(gUv.x * 2.4 - time * 0.14 * alive + fk, fk * 3.1)) - 0.5) * 0.026;
+        // Subtle upward curl at the trailing tail of alternating wind ribbons.
+        float curlSign = mod(fk, 2.0) < 0.5 ? 1.0 : -0.65;
+        float tailCurl = pow(smoothstep(0.58, 1.0, u), 2.1) * 0.024 * curlSign * (0.65 + 0.35 * sin(gustPhase + 1.1));
+        float downslope = relX * (-0.11 - layerDepth * 0.07);
+
+        float curveY = baseY + crestFollow + downslope + primaryWave + secondaryWave + flowDrift + tailCurl;
         float dy = abs(gUv.y - curveY);
-        float line = (1.0 - smoothstep(0.0009, 0.0018, dy)) * inSpan * taper;
-        col = mix(col, vec3(0.99, 0.995, 1.0), line * 0.82 * windVis);
+
+        // Tapered aerodynamic profile: fine leading edge, fuller body, gossamer feathered tail.
+        float noseTaper = smoothstep(0.0, 0.14, u);
+        float tailTaper = pow(1.0 - smoothstep(0.28, 1.0, u), 1.35);
+        float breath = 0.72 + 0.28 * sin(u * 6.2831 - time * 1.4 * alive + fk * 1.7);
+        float profile = noseTaper * tailTaper * breath;
+
+        float coreWidth = mix(0.00055, 0.00145, profile) * mix(0.75, 1.18, layerDepth);
+        float core = 1.0 - smoothstep(coreWidth * 0.55, coreWidth * 1.65, dy);
+        float halo = (1.0 - smoothstep(coreWidth * 1.1, coreWidth * 5.2, dy)) * 0.28;
+        float strength = (core + halo) * profile * mix(0.42, 0.84, layerDepth) * windVis;
+
+        vec3 windCol = mix(vec3(0.86, 0.95, 1.0), vec3(1.0, 1.0, 1.0), core);
+        col = mix(col, windCol, clamp(strength, 0.0, 0.88));
       }
     }
 
@@ -782,7 +809,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     if (starVis > 0.005) {
       vec2 sUv = vec2(uv.x * uAspect + parallax.x * 0.15, uv.y - uCamPages * 0.18);
       float heroTextZone = smoothstep(0.20, 0.34, uv.x) * (1.0 - smoothstep(0.66, 0.80, uv.x))
-        * smoothstep(0.42, 0.52, uv.y) * (1.0 - smoothstep(0.76, 0.88, uv.y));
+        * smoothstep(0.48, 0.58, uv.y) * (1.0 - smoothstep(0.76, 0.88, uv.y));
       float heroDamp = mix(1.0, 0.45, heroTextZone);
       float starLimbMask = mix(1.0, smoothstep(-0.02, 0.14, limbDy), limbActive);
       sky += starfieldLayer(sUv, uTime, heroDamp) * starVis * starLimbMask;
@@ -822,6 +849,32 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       float cAlphaR = smoothstep(0.60, 0.82, cirrusR) * streakMaskR * 0.30;
 
       sky = mix(sky, vec3(0.76, 0.86, 0.98), clamp(cAlphaL + cAlphaR, 0.0, 0.32) * cirrusVis);
+    }
+
+    // Gentle atmospheric slipstream ribbons drifting across the troposphere and cloud-sea sky.
+    float skyWindVis = smoothstep(0.28, 0.72, max(tropo, uCloudSea)) * (1.0 - spaceMix) * (1.0 - groundActive * 0.85);
+    if (skyWindVis > 0.01) {
+      for (int w = 0; w < 4; w++) {
+        float fw = float(w);
+        float wSpeed = 0.09 + mod(fw, 2.0) * 0.045;
+        float wPeriod = 2.15 + fw * 0.32;
+        float wHead = mod(uTime * wSpeed * idleAlive + fw * 0.57 + uWanderPan.x * 0.14, wPeriod) - 0.45;
+        float wLen = 0.28 + mod(fw, 3.0) * 0.07;
+        float wU = -(uv.x - wHead) / wLen;
+        if (wU < 0.0 || wU > 1.0) continue;
+
+        float wBaseY = 0.18 + fw * 0.19 + sin(uTime * 0.24 * idleAlive + fw * 1.9) * 0.025;
+        float wWave =
+          sin(uv.x * (4.4 + fw * 0.9) - uTime * 0.62 * idleAlive + fw * 2.4) * 0.026 +
+          sin(uv.x * 9.8 - uTime * 1.15 * idleAlive + fw * 5.1) * 0.008;
+        float wCurl = pow(smoothstep(0.62, 1.0, wU), 2.0) * 0.022 * (mod(fw, 2.0) < 0.5 ? 1.0 : -1.0);
+        float wDy = abs(uv.y - (wBaseY + wWave + wCurl));
+        float wProf = smoothstep(0.0, 0.16, wU) * pow(1.0 - smoothstep(0.25, 1.0, wU), 1.4);
+        float wThick = mix(0.0005, 0.0014, wProf);
+        float wLine = (1.0 - smoothstep(wThick * 0.5, wThick * 2.0, wDy)) * wProf;
+        float wHalo = (1.0 - smoothstep(wThick * 1.2, wThick * 5.5, wDy)) * wProf * 0.24;
+        sky = mix(sky, vec3(0.95, 0.985, 1.0), clamp((wLine + wHalo) * 0.36 * skyWindVis, 0.0, 0.42));
+      }
     }
 
     // Sweeping bottom dithered stratosphere rim with randomized polar aurora plumes.
@@ -1645,8 +1698,14 @@ export function DitherSkyCanvas() {
       return;
     }
 
+    const isMobileViewport = () =>
+      window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768;
+    const getMaxPixelRatio = () => (isMobileViewport() ? 1.35 : 2);
+
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, getMaxPixelRatio()),
+    );
     renderer.domElement.className = "sky-canvas";
     renderer.domElement.dataset.renderer = "webgl";
     renderer.domElement.dataset.skyRealm = transRef.current.toRealm;
@@ -2026,6 +2085,7 @@ export function DitherSkyCanvas() {
     const timer = new THREE.Timer();
     timer.connect(document);
 
+    let lastImagRectStr = "";
     const updateHeroRect = () => {
       const scrollY = Math.max(window.scrollY, 0);
       const tState = transRef.current;
@@ -2045,7 +2105,11 @@ export function DitherSkyCanvas() {
       trailUniforms.uBoxAspect.value = rect.width / Math.max(rect.height, 1);
 
       const cr = uvBoundsToClientRect(imagBounds, rect);
-      renderer.domElement.dataset.imaginationRect = `${Math.round(cr.left)},${Math.round(cr.top)},${Math.round(cr.width)},${Math.round(cr.height)}`;
+      const nextImagRectStr = `${Math.round(cr.left)},${Math.round(cr.top)},${Math.round(cr.width)},${Math.round(cr.height)}`;
+      if (nextImagRectStr !== lastImagRectStr) {
+        lastImagRectStr = nextImagRectStr;
+        renderer.domElement.dataset.imaginationRect = nextImagRectStr;
+      }
       return rect;
     };
 
@@ -2200,7 +2264,9 @@ export function DitherSkyCanvas() {
       renderTarget.setSize(targetW, targetH);
       postUniforms.uResolution.value.set(targetW, targetH);
       heroUniforms.uResolution.value.set(targetW, targetH);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(
+        Math.min(window.devicePixelRatio || 1, getMaxPixelRatio()),
+      );
       renderer.setSize(safeW, safeH, false);
       rebuildWordmarkTexture();
     };
@@ -2480,21 +2546,22 @@ export function DitherSkyCanvas() {
       trailUniforms.uTime.value = t;
       trailUniforms.uPaused.value = isPaused ? 1 : 0;
 
-      // Birds appear strictly around the cumulus horizon (Dashboard footer & Gallery horizon, never deep space or Earth ground).
+      // Birds fly from the cumulus horizon all the way across the open meadow sky (never in deep space).
       const spaceSuppress = Math.max(0, 1 - spaceMix * 1.4);
       const groundSuppress = 1 - smoothstep(1.08, 1.38, camPos);
+      const meadowBirdLift = smoothstep(0.92, 1.46, camPos);
       const birdVis =
         Math.max(
           smoothstep(0.65, 0.78, camClamped) * (1 - tState.horizonTargetCurrent),
           smoothstep(0.55, 0.95, camClamped) *
             smoothstep(0.25, 0.75, tState.horizonTargetCurrent) *
             0.85,
-        ) *
-        spaceSuppress *
-        groundSuppress;
+          meadowBirdLift * 0.94,
+        ) * spaceSuppress;
       const horizonT = Math.max(
         Math.max(0, Math.min(1, (camClamped - 0.65) / 0.35)),
         smoothstep(0.55, 0.98, camClamped) * tState.horizonTargetCurrent,
+        meadowBirdLift,
       );
       const horizonRise = (1.0 - horizonT) * -0.95;
       birdMat.opacity = birdVis;
@@ -2508,7 +2575,9 @@ export function DitherSkyCanvas() {
         const progress = (t * bird.speed * 0.45 + bird.offset) % 1;
         const rawX = -span + progress * wrapRange - panX * 0.52 * 2.0;
         const x = -span + ((((rawX + span) % wrapRange) + wrapRange) % wrapRange);
-        const baseY = tState.horizonTargetCurrent > 0.35 ? bird.baseY - 0.28 : bird.baseY;
+        const baseY =
+          (tState.horizonTargetCurrent > 0.35 ? bird.baseY - 0.28 : bird.baseY) +
+          meadowBirdLift * 0.24;
         const y = baseY + horizonRise + Math.sin(t * 0.65 + bird.flapPhase) * bird.ampY;
         const flap = Math.sin(t * bird.flapFreq + bird.flapPhase) * 0.58;
         bird.group.position.set(x, y, 0);
@@ -2539,9 +2608,19 @@ export function DitherSkyCanvas() {
         const posAttr = trailGeo.getAttribute("position") as THREE.BufferAttribute;
         const colAttr = trailGeo.getAttribute("color") as THREE.BufferAttribute;
         for (let i = 0; i < TRAIL_POINTS; i++) {
-          const back = (i / (TRAIL_POINTS - 1)) * 0.46;
-          const fade = 1.0 - i / (TRAIL_POINTS - 1);
-          posAttr.setXYZ(i, planeX - 0.015 - back, planeY - back * 0.055, -0.05);
+          const u = i / (TRAIL_POINTS - 1);
+          const back = u * 0.52;
+          const fade = Math.pow(1.0 - u, 1.25);
+          const shear =
+            (Math.sin(u * 9.5 - t * 1.45) * 0.0085 +
+              Math.sin(u * 17.0 - t * 2.2 + 1.3) * 0.0032) *
+            u;
+          posAttr.setXYZ(
+            i,
+            planeX - 0.015 - back,
+            planeY - back * 0.055 + shear,
+            -0.05,
+          );
           colAttr.setXYZ(
             i,
             0.22 + 0.76 * fade,
@@ -2787,8 +2866,15 @@ export function DitherSkyCanvas() {
       timer.update(timestamp);
       const dt = Math.min(timer.getDelta(), 0.05);
       sceneTime += dt;
-      scrollCurrent = scrollTarget;
-      scrollPagesCurrent = scrollPagesTarget;
+      const scrollBlend = isMobileViewport() ? Math.min(1, dt * 22) : 1;
+      scrollCurrent += (scrollTarget - scrollCurrent) * scrollBlend;
+      scrollPagesCurrent += (scrollPagesTarget - scrollPagesCurrent) * scrollBlend;
+      if (Math.abs(scrollTarget - scrollCurrent) < 0.0002) {
+        scrollCurrent = scrollTarget;
+      }
+      if (Math.abs(scrollPagesTarget - scrollPagesCurrent) < 0.0005) {
+        scrollPagesCurrent = scrollPagesTarget;
+      }
       updateScene(sceneTime, dt);
       syncAtmosphere(transRef.current.camPosCurrent);
       renderFrame();
@@ -2853,18 +2939,48 @@ export function DitherSkyCanvas() {
       renderFrame();
     };
 
-    const syncScrollNow = (forceRender: boolean) => {
-      const metrics = computeScrollMetrics();
+    let cachedVh = Math.max(window.innerHeight, 1);
+    let cachedMaxScroll = Math.max(
+      document.documentElement.scrollHeight - cachedVh,
+      0,
+    );
+    let scrollRafId = 0;
+
+    const refreshScrollBounds = () => {
+      const nextVh = Math.max(window.innerHeight, 1);
+      cachedVh = isMobileViewport() ? Math.max(cachedVh, nextVh) : nextVh;
+      cachedMaxScroll = Math.max(
+        document.documentElement.scrollHeight - nextVh,
+        0,
+      );
+    };
+
+    const readCachedScrollMetrics = () => {
+      const y = Math.max(window.scrollY, 0);
+      const safeMax = cachedMaxScroll;
+      return {
+        ratio: safeMax <= 1 ? 0 : Math.min(1, y / safeMax),
+        pages: y / Math.max(cachedVh, 1),
+      };
+    };
+
+    const syncScrollNow = (forceRender: boolean, refreshBounds = false) => {
+      if (refreshBounds) {
+        refreshScrollBounds();
+      }
+      const metrics = refreshBounds
+        ? computeScrollMetrics()
+        : readCachedScrollMetrics();
       scrollTarget = metrics.ratio;
       scrollPagesTarget = metrics.pages;
-      scrollCurrent = scrollTarget;
-      scrollPagesCurrent = scrollPagesTarget;
-      if (hasPointerPos) {
-        evaluateHover(lastClientX, lastClientY);
-      } else {
-        updateHeroRect();
-      }
       if (forceRender || !shouldRun()) {
+        scrollCurrent = scrollTarget;
+        scrollPagesCurrent = scrollPagesTarget;
+        if (hasPointerPos) {
+          evaluateHover(lastClientX, lastClientY);
+        } else {
+          updateHeroRect();
+        }
         updateScene(sceneTime, 0);
         syncAtmosphere(transRef.current.camPosCurrent, true);
         renderFrame();
@@ -2874,18 +2990,39 @@ export function DitherSkyCanvas() {
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
       if (!rect) return;
+      // Ignore small height-only toolbar chrome shifts during mobile touch scroll-up.
+      if (
+        isMobileViewport() &&
+        Math.abs(rect.width - viewportW) < 2 &&
+        Math.abs(rect.height - viewportH) < 160
+      ) {
+        refreshScrollBounds();
+        return;
+      }
       resize(rect.width, rect.height);
-      syncScrollNow(true);
+      syncScrollNow(true, true);
     });
     ro.observe(container);
 
     const bodyRo = new ResizeObserver(() => {
-      syncScrollNow(false);
+      refreshScrollBounds();
+      syncScrollNow(false, false);
     });
     bodyRo.observe(document.body);
 
     const onScroll = () => {
-      syncScrollNow(false);
+      const metrics = readCachedScrollMetrics();
+      scrollTarget = metrics.ratio;
+      scrollPagesTarget = metrics.pages;
+      if (!shouldRun()) {
+        if (scrollRafId === 0) {
+          scrollRafId = window.requestAnimationFrame(() => {
+            scrollRafId = 0;
+            if (disposed) return;
+            syncScrollNow(false, false);
+          });
+        }
+      }
     };
 
     const onVisibility = () => syncLoop();
@@ -2972,6 +3109,7 @@ export function DitherSkyCanvas() {
 
     return () => {
       disposed = true;
+      if (scrollRafId !== 0) window.cancelAnimationFrame(scrollRafId);
       document.body.classList.remove("cursor-imagination");
       wanderStateRef.current.onManualMove = null;
       renderer.setAnimationLoop(null);

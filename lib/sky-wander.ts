@@ -203,19 +203,23 @@ export interface SpaceStarCoordinate {
 }
 
 export const SPACE_WORLD_BOUNDS = {
-  minX: -540,
-  maxX: 560,
-  minY: -330,
-  maxY: 300,
+  minX: -940,
+  maxX: 960,
+  minY: -440,
+  maxY: 500,
 } as const;
 
 export const SPACE_PROJECT_COORDS: Record<string, SpaceStarCoordinate> = {
-  "project-01": { x: 195, y: -275, depth: 1.02, ringRadius: 44 },
-  "project-02": { x: 495, y: -100, depth: 0.96, ringRadius: 40 },
-  "project-03": { x: -15, y: -30, depth: 1.04, ringRadius: 42 },
-  "project-04": { x: -465, y: 85, depth: 0.99, ringRadius: 44 },
-  "project-05": { x: 405, y: 225, depth: 0.95, ringRadius: 38 },
-  "project-06": { x: -150, y: 245, depth: 1.01, ringRadius: 42 },
+  "project-01": { x: -20, y: -120, depth: 1.03, ringRadius: 44 },
+  "project-02": { x: 430, y: -230, depth: 0.97, ringRadius: 40 },
+  "project-03": { x: 390, y: 110, depth: 1.01, ringRadius: 42 },
+  "project-04": { x: -430, y: 115, depth: 0.98, ringRadius: 42 },
+  "project-05": { x: -840, y: -70, depth: 0.96, ringRadius: 44 },
+  "project-06": { x: 860, y: -50, depth: 0.96, ringRadius: 44 },
+  "project-07": { x: -10, y: 270, depth: 1.02, ringRadius: 44 },
+  "project-08": { x: -450, y: -250, depth: 0.99, ringRadius: 42 },
+  "project-09": { x: 460, y: 420, depth: 0.97, ringRadius: 40 },
+  "project-10": { x: -450, y: 425, depth: 0.99, ringRadius: 42 },
 };
 
 export function clampSpaceCamera(x: number, y: number): { x: number; y: number } {
