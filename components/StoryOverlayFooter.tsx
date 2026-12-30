@@ -46,14 +46,16 @@ export function StoryRecommendations({
 export function MinimalStageFooter({
   variant = "overlay",
 }: {
-  variant?: "overlay" | "stage";
+  variant?: "overlay" | "stage" | "dashboard";
 }) {
   return (
     <footer
       className={
-        variant === "stage"
-          ? "stage-footer-bar"
-          : "overlay-footer-bar"
+        variant === "dashboard"
+          ? "stage-footer-bar dashboard-footer-bar"
+          : variant === "stage"
+            ? "stage-footer-bar"
+            : "overlay-footer-bar"
       }
     >
       <div className="footer-inner footer-minimal">

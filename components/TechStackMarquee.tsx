@@ -108,16 +108,20 @@ export function TechStackMarquee() {
             <ul className="skills-marquee-group">
               {SKILL_COMPETENCY_ITEMS.map((skill) => (
                 <li key={skill} className="skills-marquee-item">
-                  <span className="skills-marquee-dot" aria-hidden="true" />
                   <span className="skills-marquee-label">{skill}</span>
+                  <span className="skills-marquee-sep" aria-hidden="true">
+                    &middot;
+                  </span>
                 </li>
               ))}
             </ul>
             <ul className="skills-marquee-group skills-marquee-duplicate" aria-hidden="true">
               {SKILL_COMPETENCY_ITEMS.map((skill) => (
                 <li key={`dup-${skill}`} className="skills-marquee-item">
-                  <span className="skills-marquee-dot" aria-hidden="true" />
                   <span className="skills-marquee-label">{skill}</span>
+                  <span className="skills-marquee-sep" aria-hidden="true">
+                    &middot;
+                  </span>
                 </li>
               ))}
             </ul>

@@ -85,12 +85,13 @@ export function DashboardHero() {
 
       <button
         type="button"
-        className="hero-mouse-scroll"
-        aria-label="Scroll down"
+        className="hero-descent-cue"
+        aria-label="Scroll down to explore"
         onClick={scrollToIntro}
       >
-        <span className="hero-mouse-shell" aria-hidden="true">
-          <span className="hero-mouse-wheel" />
+        <span className="hero-descent-label">Scroll to descend</span>
+        <span className="hero-descent-stream" aria-hidden="true">
+          <span className="hero-descent-spark" />
         </span>
       </button>
     </section>
