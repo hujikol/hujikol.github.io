@@ -1,71 +1,186 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
 import { useSky } from "./SkyContext";
 import { SmoothNavLink } from "./SmoothNavLink";
 
-interface DissolveParticle {
+interface DebrisShard {
   ox: number;
   oy: number;
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
-  size: number;
+  vz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  vrx: number;
+  vry: number;
+  vrz: number;
+  sx: number;
+  sy: number;
+  sz: number;
   seed: number;
-  color: string;
+  reassembleDelay: number;
+  color: THREE.Color;
 }
 
-const PARTICLE_COLORS = [
-  "#fff1c9",
-  "#ffffff",
-  "#bfe8ff",
-  "#8cf7df",
-  "#ffe59e",
+type DebrisPhase = "idle" | "scattered" | "lingering" | "reassembling";
+
+const REASSEMBLE_DELAY_MS = 1650;
+const DEBRIS_PALETTE = [
+  0xfff1c9,
+  0xdbe5f4,
+  0x9ba9c2,
+  0x69768f,
+  0xcfe8ff,
+  0xd7b68a,
+  0x8493ab,
 ] as const;
 
+function createSpaceDebrisGeometry(): THREE.BufferGeometry {
+  const base = new THREE.IcosahedronGeometry(1, 0);
+  const nonIndexed = base.index ? base.toNonIndexed() : base;
+  const pos = nonIndexed.getAttribute("position");
+  const v = new THREE.Vector3();
+
+  // Deterministically sculpt irregular faceted rock/hull shard vertices.
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const hash = Math.sin(v.x * 12.9898 + v.y * 78.233 + v.z * 37.719) * 43758.5453;
+    const n = hash - Math.floor(hash);
+    const radial = 0.68 + n * 0.64;
+    v.multiplyScalar(radial);
+    v.x *= 1.18;
+    v.y *= 0.84;
+    v.z *= 0.72;
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  nonIndexed.computeVertexNormals();
+  if (nonIndexed !== base) base.dispose();
+  return nonIndexed;
+}
+
 export function NotFoundExperience() {
-  const { paused, reducedMotion } = useSky();
+  const { paused, reducedMotion, setNotFoundActive } = useSky();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [hovered, setHovered] = useState(false);
-  const hoveredRef = useRef(false);
-  const pointerRef = useRef({ x: 0, y: 0, active: false });
+  const [dissolving, setDissolving] = useState(false);
 
-  hoveredRef.current = hovered;
+  // Guarantee the Dashboard meadow footer stays removed while on the 404 page.
+  useEffect(() => {
+    setNotFoundActive(true);
+    return () => setNotFoundActive(false);
+  }, [setNotFoundActive]);
 
   useEffect(() => {
     const stage = stageRef.current;
     const canvas = canvasRef.current;
     if (!stage || !canvas) return;
-    if (paused || reducedMotion) return;
+    if (paused || reducedMotion) {
+      setDissolving(false);
+      return;
+    }
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    let renderer: THREE.WebGLRenderer | null = null;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      return;
+    }
 
-    let particles: DissolveParticle[] = [];
-    let width = 0;
-    let height = 0;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let dissolve = 0;
+    renderer.setClearColor(0x000000, 0);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(36, 1, 1, 2600);
+
+    // 3-point cosmic lighting: sunlit rim, cool earth-shine fill, subtle deep-space ambient.
+    const sunLight = new THREE.DirectionalLight(0xfff4d8, 2.75);
+    sunLight.position.set(220, 260, 340);
+    scene.add(sunLight);
+
+    const earthRim = new THREE.DirectionalLight(0x7cc8ff, 1.5);
+    earthRim.position.set(-240, -180, 140);
+    scene.add(earthRim);
+
+    const hemiLight = new THREE.HemisphereLight(0xb5d6ff, 0x162447, 1.05);
+    scene.add(hemiLight);
+
+    const debrisGeo = createSpaceDebrisGeometry();
+    const debrisMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.44,
+      metalness: 0.56,
+      flatShading: true,
+      transparent: true,
+      opacity: 1,
+    });
+
+    const dustGeo = new THREE.BufferGeometry();
+    const dustMat = new THREE.PointsMaterial({
+      color: 0xffeec4,
+      size: 2.1,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const dustPoints = new THREE.Points(dustGeo, dustMat);
+    scene.add(dustPoints);
+
+    let instancedMesh: THREE.InstancedMesh | null = null;
+    let shards: DebrisShard[] = [];
+    let dustPositions: Float32Array = new Float32Array(0);
+    let stageW = 360;
+    let stageH = 140;
+    let canvasW = 684;
+    let canvasH = 350;
+
+    let phase: DebrisPhase = "idle";
+    let leaveStartMs = 0;
+    let reassembleStartMs = 0;
+    let meshOpacity = 0;
     let rafId = 0;
     let lastTs = performance.now();
     let disposed = false;
 
-    const buildParticles = () => {
-      const rect = stage.getBoundingClientRect();
-      width = Math.max(240, Math.round(rect.width));
-      height = Math.max(120, Math.round(rect.height));
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pointer = { x: 0, y: 0, vx: 0, vy: 0, active: false };
+    const dummy = new THREE.Object3D();
+
+    const setDissolvingSafe = (next: boolean) => {
+      setDissolving((prev) => (prev === next ? prev : next));
+    };
+
+    const syncViewportAndCamera = () => {
+      const stageRect = stage.getBoundingClientRect();
+      stageW = Math.max(240, Math.round(stageRect.width));
+      stageH = Math.max(115, Math.round(stageRect.height));
+      canvasW = Math.round(stageW * 1.9);
+      canvasH = Math.round(stageH * 2.5);
+
+      renderer?.setSize(canvasW, canvasH, false);
+      camera.aspect = canvasW / Math.max(1, canvasH);
+      const fovRad = (camera.fov * Math.PI) / 180;
+      camera.position.set(0, 0, (canvasH * 0.5) / Math.tan(fovRad * 0.5));
+      camera.lookAt(0, 0, 0);
+      camera.updateProjectionMatrix();
+    };
+
+    const buildDebrisFromGlyph = () => {
+      syncViewportAndCamera();
 
       const off = document.createElement("canvas");
-      off.width = width;
-      off.height = height;
+      off.width = stageW;
+      off.height = stageH;
       const octx = off.getContext("2d", { willReadFrequently: true });
       if (!octx) return;
 
@@ -75,155 +190,356 @@ export function NotFoundExperience() {
         .filter(Boolean)
         .join(", ");
 
-      const fontSize = Math.min(height * 0.88, width * 0.36);
-      octx.clearRect(0, 0, width, height);
+      const fontSize = Math.min(stageH * 0.88, stageW * 0.36);
+      octx.clearRect(0, 0, stageW, stageH);
       octx.fillStyle = "#fff1c9";
       octx.font = `600 ${Math.round(fontSize)}px ${serifFont}`;
       octx.textAlign = "center";
       octx.textBaseline = "middle";
-      octx.fillText("404", width * 0.5, height * 0.54);
+      octx.fillText("404", stageW * 0.5, stageH * 0.54);
 
-      const img = octx.getImageData(0, 0, width, height).data;
-      const step = width < 360 ? 3 : 4;
-      const next: DissolveParticle[] = [];
+      const img = octx.getImageData(0, 0, stageW, stageH).data;
+      const step = stageW < 340 ? 4 : 5;
+      const nextShards: DebrisShard[] = [];
 
-      for (let py = 0; py < height; py += step) {
-        for (let px = 0; px < width; px += step) {
-          const alpha = img[(py * width + px) * 4 + 3];
-          if (alpha > 96) {
+      for (let py = 0; py < stageH; py += step) {
+        for (let px = 0; px < stageW; px += step) {
+          const alpha = img[(py * stageW + px) * 4 + 3];
+          if (alpha > 105) {
+            const ox = px - stageW * 0.5;
+            const oy = stageH * 0.5 - py;
             const seed = Math.random();
-            next.push({
-              ox: px,
-              oy: py,
-              x: px,
-              y: py,
+            const baseScale = 1.65 + Math.pow(Math.random(), 1.6) * 3.1;
+            nextShards.push({
+              ox,
+              oy,
+              x: ox,
+              y: oy,
+              z: 0,
               vx: 0,
               vy: 0,
-              size: 1.15 + seed * 1.45,
+              vz: 0,
+              rx: 0,
+              ry: 0,
+              rz: 0,
+              vrx: (Math.random() - 0.5) * 4.4,
+              vry: (Math.random() - 0.5) * 4.4,
+              vrz: (Math.random() - 0.5) * 3.4,
+              sx: baseScale * (0.78 + Math.random() * 0.65),
+              sy: baseScale * (0.68 + Math.random() * 0.55),
+              sz: baseScale * (0.55 + Math.random() * 0.55),
               seed: seed * Math.PI * 2,
-              color:
-                PARTICLE_COLORS[
-                  Math.floor(Math.random() * PARTICLE_COLORS.length)
-                ],
+              reassembleDelay: Math.random() * 480,
+              color: new THREE.Color(
+                DEBRIS_PALETTE[Math.floor(Math.random() * DEBRIS_PALETTE.length)],
+              ),
             });
           }
         }
       }
-      particles = next;
-    };
 
-    const render = (now: number) => {
-      rafId = 0;
-      if (disposed) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-
-      const target = hoveredRef.current ? 1 : 0;
-      const rate = target > dissolve ? 4.8 : 4.2;
-      dissolve += (target - dissolve) * (1 - Math.exp(-rate * dt));
-      if (Math.abs(target - dissolve) < 0.004) dissolve = target;
-
-      ctx.clearRect(0, 0, width, height);
-
-      if (dissolve > 0.005) {
-        const ptr = pointerRef.current;
-        const timeSec = now * 0.001;
-        for (let i = 0; i < particles.length; i++) {
-          const p = particles[i];
-          if (target > 0.5) {
-            // Drift outward into soft swirling stardust particles.
-            const angle = p.seed + timeSec * 0.7;
-            const driftX = Math.cos(angle) * (18 + (p.seed % 1) * 34) + 14;
-            const driftY = Math.sin(angle * 1.3) * 20 - 16;
-
-            let repulseX = 0;
-            let repulseY = 0;
-            if (ptr.active) {
-              const dx = p.x - ptr.x;
-              const dy = p.y - ptr.y;
-              const dist = Math.hypot(dx, dy);
-              if (dist > 1 && dist < 96) {
-                const push = ((96 - dist) / 96) * 52;
-                repulseX = (dx / dist) * push;
-                repulseY = (dy / dist) * push;
-              }
-            }
-
-            p.vx += (driftX + repulseX - p.vx) * Math.min(1, dt * 3.8);
-            p.vy += (driftY + repulseY - p.vy) * Math.min(1, dt * 3.8);
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-          } else {
-            // Reassemble smoothly back into the serif 404 glyph.
-            const toX = p.ox - p.x;
-            const toY = p.oy - p.y;
-            p.vx = p.vx * Math.exp(-8 * dt) + toX * 14 * dt;
-            p.vy = p.vy * Math.exp(-8 * dt) + toY * 14 * dt;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-          }
-
-          const travel = Math.hypot(p.x - p.ox, p.y - p.oy);
-          const fade = Math.max(0.12, 1 - travel / 165) * Math.min(1, dissolve * 1.6);
-          ctx.globalAlpha = fade;
-          ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * (0.75 + 0.35 * dissolve), 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
+      if (instancedMesh) {
+        scene.remove(instancedMesh);
+        instancedMesh.dispose();
+        instancedMesh = null;
       }
 
-      const settled =
-        dissolve < 0.005 &&
-        particles.every(
-          (p) => Math.abs(p.x - p.ox) < 0.6 && Math.abs(p.y - p.oy) < 0.6,
-        );
+      shards = nextShards;
+      if (shards.length === 0) return;
 
-      if (!settled) {
-        rafId = window.requestAnimationFrame(render);
+      instancedMesh = new THREE.InstancedMesh(debrisGeo, debrisMat, shards.length);
+      instancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      dustPositions = new Float32Array(shards.length * 3);
+
+      for (let i = 0; i < shards.length; i++) {
+        const s = shards[i];
+        dummy.position.set(s.x, s.y, s.z);
+        dummy.rotation.set(s.rx, s.ry, s.rz);
+        dummy.scale.set(s.sx, s.sy, s.sz);
+        dummy.updateMatrix();
+        instancedMesh.setMatrixAt(i, dummy.matrix);
+        instancedMesh.setColorAt(i, s.color);
+        dustPositions[i * 3] = s.x;
+        dustPositions[i * 3 + 1] = s.y;
+        dustPositions[i * 3 + 2] = s.z;
+      }
+      instancedMesh.instanceMatrix.needsUpdate = true;
+      if (instancedMesh.instanceColor) {
+        instancedMesh.instanceColor.needsUpdate = true;
+      }
+      scene.add(instancedMesh);
+
+      dustGeo.setAttribute(
+        "position",
+        new THREE.BufferAttribute(dustPositions, 3),
+      );
+      if (phase === "idle") {
+        renderer?.clear();
+      }
+    };
+
+    const impulseFracture = () => {
+      for (let i = 0; i < shards.length; i++) {
+        const s = shards[i];
+        const distFromCenter = Math.hypot(s.ox, s.oy) + 18;
+        const dirX = s.ox / distFromCenter;
+        const dirY = s.oy / distFromCenter;
+        const burst = 28 + Math.random() * 88;
+        const swirlAngle = s.seed + 0.65;
+        s.vx += dirX * burst + Math.cos(swirlAngle) * 24 + (Math.random() - 0.5) * 26;
+        s.vy += dirY * burst + Math.sin(swirlAngle) * 20 + (Math.random() - 0.5) * 24;
+        s.vz += (Math.random() - 0.42) * 185;
+        s.vrx = (Math.random() - 0.5) * 5.2;
+        s.vry = (Math.random() - 0.5) * 5.2;
+        s.vrz = (Math.random() - 0.5) * 4.0;
+      }
+    };
+
+    const renderFrame = (now: number) => {
+      rafId = 0;
+      if (disposed || !renderer || !instancedMesh) return;
+
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      const tSec = now * 0.001;
+
+      if (phase === "lingering" && now - leaveStartMs >= REASSEMBLE_DELAY_MS) {
+        phase = "reassembling";
+        reassembleStartMs = now;
+      }
+
+      if (phase === "scattered" || phase === "lingering") {
+        meshOpacity = Math.min(1, meshOpacity + dt * 5.2);
+      }
+
+      let maxOffset = 0;
+      let totalSpeed = 0;
+      const drag = phase === "lingering" ? Math.exp(-1.15 * dt) : Math.exp(-0.92 * dt);
+
+      for (let i = 0; i < shards.length; i++) {
+        const s = shards[i];
+
+        if (phase === "scattered" || phase === "lingering") {
+          // Subtle zero-gravity micro-drift and vacuum inertia.
+          const driftMag = phase === "scattered" ? 13 : 5.5;
+          s.vx += Math.cos(s.seed + tSec * 0.55) * driftMag * dt;
+          s.vy += Math.sin(s.seed * 1.3 + tSec * 0.48) * driftMag * dt;
+          s.vz += Math.cos(s.seed * 0.8 + tSec * 0.35) * 9 * dt;
+
+          // Physical 3D wake impulse when cursor sweeps through suspended debris.
+          if (phase === "scattered" && pointer.active) {
+            const dx = s.x - pointer.x;
+            const dy = s.y - pointer.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 1 && dist < 118) {
+              const falloff = 1 - dist / 118;
+              const push = falloff * falloff * 260;
+              s.vx += ((dx / dist) * push + pointer.vx * 0.14) * dt;
+              s.vy += ((dy / dist) * push + pointer.vy * 0.14) * dt;
+              s.vz += (Math.sin(s.seed + tSec * 3) * 140 * falloff) * dt;
+              s.vrx += (Math.random() - 0.5) * 4.5 * falloff * dt;
+              s.vry += (Math.random() - 0.5) * 4.5 * falloff * dt;
+            }
+          }
+
+          s.vx *= drag;
+          s.vy *= drag;
+          s.vz *= drag;
+
+          // Soft boundary tether so debris stays gracefully framed near the 404 zone.
+          const distO = Math.hypot(s.x - s.ox, s.y - s.oy);
+          if (distO > 155) {
+            const pull = (distO - 155) * 0.55 * dt;
+            s.vx -= ((s.x - s.ox) / distO) * pull;
+            s.vy -= ((s.y - s.oy) / distO) * pull;
+          }
+          if (Math.abs(s.z) > 170) {
+            s.vz -= Math.sign(s.z) * (Math.abs(s.z) - 170) * 1.1 * dt;
+          }
+
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.z += s.vz * dt;
+          s.rx += s.vrx * dt;
+          s.ry += s.vry * dt;
+          s.rz += s.vrz * dt;
+        } else if (phase === "reassembling") {
+          const elapsed = now - reassembleStartMs - s.reassembleDelay;
+          if (elapsed < 0) {
+            // Trailing fragments keep gently drifting until their gravitational pull begins.
+            s.vx *= Math.exp(-1.2 * dt);
+            s.vy *= Math.exp(-1.2 * dt);
+            s.vz *= Math.exp(-1.2 * dt);
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.z += s.vz * dt;
+            s.rx += s.vrx * dt * 0.7;
+            s.ry += s.vry * dt * 0.7;
+            s.rz += s.vrz * dt * 0.7;
+          } else {
+            const ramp = Math.min(1, elapsed / 720);
+            const spring = 5.2 + ramp * 13.5;
+            const damp = Math.exp(-(4.6 + ramp * 3.8) * dt);
+            const dx = s.ox - s.x;
+            const dy = s.oy - s.y;
+            const dz = -s.z;
+
+            // Slight curved orbital arc while pulling back into the letterform.
+            const arc = (1 - ramp) * 1.4;
+            s.vx = s.vx * damp + (dx * spring - dy * arc) * dt;
+            s.vy = s.vy * damp + (dy * spring + dx * arc) * dt;
+            s.vz = s.vz * damp + dz * spring * dt;
+
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.z += s.vz * dt;
+
+            const rotDamp = Math.exp(-6.5 * dt);
+            s.rx *= rotDamp;
+            s.ry *= rotDamp;
+            s.rz *= rotDamp;
+          }
+        }
+
+        const offDist = Math.hypot(s.x - s.ox, s.y - s.oy, s.z * 0.5);
+        if (offDist > maxOffset) maxOffset = offDist;
+        totalSpeed += Math.hypot(s.vx, s.vy, s.vz);
+
+        // Scale shrinks subtly right at rest so cross-fade to crisp serif 404 is seamless.
+        const travelFactor = Math.min(1, offDist / 18);
+        const scalePulse = 0.72 + 0.34 * travelFactor;
+        dummy.position.set(s.x, s.y, s.z);
+        dummy.rotation.set(s.rx, s.ry, s.rz);
+        dummy.scale.set(s.sx * scalePulse, s.sy * scalePulse, s.sz * scalePulse);
+        dummy.updateMatrix();
+        instancedMesh.setMatrixAt(i, dummy.matrix);
+
+        dustPositions[i * 3] = s.x + Math.cos(s.seed + tSec * 1.4) * 5;
+        dustPositions[i * 3 + 1] = s.y + Math.sin(s.seed + tSec * 1.2) * 5;
+        dustPositions[i * 3 + 2] = s.z - 6;
+      }
+
+      instancedMesh.instanceMatrix.needsUpdate = true;
+      const dustPosAttr = dustGeo.getAttribute("position");
+      if (dustPosAttr) {
+        dustPosAttr.needsUpdate = true;
+      }
+
+      if (phase === "reassembling") {
+        const avgSpeed = shards.length ? totalSpeed / shards.length : 0;
+        if (maxOffset < 7.5 && avgSpeed < 18) {
+          setDissolvingSafe(false);
+          meshOpacity = Math.max(0, meshOpacity - dt * 4.4);
+          if (meshOpacity <= 0.01) {
+            phase = "idle";
+            for (let i = 0; i < shards.length; i++) {
+              const s = shards[i];
+              s.x = s.ox;
+              s.y = s.oy;
+              s.z = 0;
+              s.vx = 0;
+              s.vy = 0;
+              s.vz = 0;
+              s.rx = 0;
+              s.ry = 0;
+              s.rz = 0;
+            }
+            renderer.clear();
+            return;
+          }
+        }
+      }
+
+      debrisMat.opacity = meshOpacity;
+      dustMat.opacity = meshOpacity * (phase === "reassembling" ? 0.28 : 0.52);
+
+      renderer.render(scene, camera);
+
+      pointer.vx *= 0.82;
+      pointer.vy *= 0.82;
+
+      if (phase !== "idle") {
+        rafId = window.requestAnimationFrame(renderFrame);
       }
     };
 
     const wake = () => {
       if (disposed || rafId !== 0) return;
       lastTs = performance.now();
-      rafId = window.requestAnimationFrame(render);
+      rafId = window.requestAnimationFrame(renderFrame);
     };
 
-    buildParticles();
+    const mapClientToWorld = (clientX: number, clientY: number) => {
+      const rect = stage.getBoundingClientRect();
+      return {
+        x: clientX - rect.left - rect.width * 0.5,
+        y: rect.height * 0.5 - (clientY - rect.top),
+      };
+    };
+
+    buildDebrisFromGlyph();
     if ("fonts" in document) {
       document.fonts.ready.then(() => {
-        if (!disposed) buildParticles();
+        if (!disposed && phase === "idle") buildDebrisFromGlyph();
       });
     }
 
-    const ro = new ResizeObserver(() => buildParticles());
+    const ro = new ResizeObserver(() => {
+      if (phase === "idle") {
+        buildDebrisFromGlyph();
+      } else {
+        syncViewportAndCamera();
+      }
+    });
     ro.observe(stage);
 
-    const onEnter = () => {
-      hoveredRef.current = true;
-      setHovered(true);
-      wake();
-    };
-    const onMove = (event: PointerEvent) => {
-      const rect = stage.getBoundingClientRect();
-      pointerRef.current = {
-        x: event.clientX - rect.left,
-        y: event.clientY - rect.top,
-        active: true,
-      };
-      if (!hoveredRef.current) {
-        hoveredRef.current = true;
-        setHovered(true);
+    const onEnter = (event: PointerEvent) => {
+      if (!shards.length) buildDebrisFromGlyph();
+      const pt = mapClientToWorld(event.clientX, event.clientY);
+      pointer.x = pt.x;
+      pointer.y = pt.y;
+      pointer.active = true;
+      const wasIdle = phase === "idle";
+      phase = "scattered";
+      setDissolvingSafe(true);
+      if (wasIdle) {
+        meshOpacity = 1;
+        impulseFracture();
       }
       wake();
     };
-    const onLeave = () => {
-      hoveredRef.current = false;
-      pointerRef.current.active = false;
-      setHovered(false);
+
+    const onMove = (event: PointerEvent) => {
+      if (!shards.length) buildDebrisFromGlyph();
+      const pt = mapClientToWorld(event.clientX, event.clientY);
+      if (pointer.active) {
+        pointer.vx = Math.max(-420, Math.min(420, (pt.x - pointer.x) * 30));
+        pointer.vy = Math.max(-420, Math.min(420, (pt.y - pointer.y) * 30));
+      }
+      pointer.x = pt.x;
+      pointer.y = pt.y;
+      pointer.active = true;
+      if (phase !== "scattered") {
+        const wasIdle = phase === "idle";
+        phase = "scattered";
+        setDissolvingSafe(true);
+        if (wasIdle) {
+          meshOpacity = 1;
+          impulseFracture();
+        }
+      }
       wake();
+    };
+
+    const onLeave = () => {
+      pointer.active = false;
+      pointer.vx = 0;
+      pointer.vy = 0;
+      if (phase === "scattered") {
+        phase = "lingering";
+        leaveStartMs = performance.now();
+        wake();
+      }
     };
 
     stage.addEventListener("pointerenter", onEnter);
@@ -237,6 +553,15 @@ export function NotFoundExperience() {
       stage.removeEventListener("pointerenter", onEnter);
       stage.removeEventListener("pointermove", onMove);
       stage.removeEventListener("pointerleave", onLeave);
+      if (instancedMesh) {
+        scene.remove(instancedMesh);
+        instancedMesh.dispose();
+      }
+      debrisGeo.dispose();
+      debrisMat.dispose();
+      dustGeo.dispose();
+      dustMat.dispose();
+      renderer?.dispose();
     };
   }, [paused, reducedMotion]);
 
@@ -246,7 +571,7 @@ export function NotFoundExperience() {
         <div
           ref={stageRef}
           className={
-            hovered && !paused && !reducedMotion
+            dissolving && !paused && !reducedMotion
               ? "not-found-code-stage is-dissolving"
               : "not-found-code-stage"
           }

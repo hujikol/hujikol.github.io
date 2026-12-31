@@ -227,6 +227,20 @@ test("project dossiers and dashboard data satisfy career profile hygiene and con
   const siteShellSource = fs.readFileSync(path.join("components", "SiteShell.tsx"), "utf8");
   assert.ok(siteShellSource.includes('"contextmenu"'));
   assert.ok(siteShellSource.includes("mail@sulaksana.dev"));
+  assert.ok(siteShellSource.includes("!notFoundActive"));
+  assert.ok(siteShellSource.includes('x1="3" y1="6" x2="19" y2="6"'));
+  assert.ok(siteShellSource.includes('x1="8" y1="11" x2="19" y2="11"'));
+  assert.ok(siteShellSource.includes('x1="13" y1="16" x2="19" y2="16"'));
+
+  const notFoundSource = fs.readFileSync(path.join("components", "NotFoundExperience.tsx"), "utf8");
+  assert.ok(notFoundSource.includes("WebGLRenderer"));
+  assert.ok(notFoundSource.includes("InstancedMesh"));
+  assert.ok(notFoundSource.includes("REASSEMBLE_DELAY_MS"));
+  assert.ok(notFoundSource.includes("setNotFoundActive(true)"));
+
+  const globalsCss = fs.readFileSync(path.join("app", "globals.css"), "utf8");
+  const menuBlock = globalsCss.match(/\.menu-toggle\s*\{[\s\S]*?\}/);
+  assert.ok(menuBlock && menuBlock[0].includes("border: 0;"), ".menu-toggle must have no border");
 
   for (const project of PROJECT_SLOTS) {
     assert.equal("sourceNote" in project, false);

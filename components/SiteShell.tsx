@@ -24,11 +24,13 @@ const MOBILE_NAV_ITEMS = [...CENTER_NAV_ITEMS, CONTACT_NAV_ITEM] as const;
 
 export function SiteShell({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const pathname = normalizeRoutePath(usePathname() || "/");
+  const rawPathname = usePathname();
+  const pathname = normalizeRoutePath(rawPathname || "/");
   const {
     paused,
     reducedMotion,
     webglFailed,
+    notFoundActive,
     currentCamPosRef,
     togglePaused,
     setLeavingPath,
@@ -40,7 +42,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const leaveTimerRef = useRef<number | null>(null);
 
   const motionPaused = paused || reducedMotion;
-  const isDashboardRoute = pathname === "/";
+  const isDashboardRoute = rawPathname === "/" && !notFoundActive;
   const isWanderRoute = pathname === "/gallery";
   const isSpaceRoute = pathname === "/projects";
   const isGroundRoute = pathname === "/contact";
@@ -284,24 +286,25 @@ export function SiteShell({ children }: { children: ReactNode }) {
             onClick={() => setMenuOpen((open) => !open)}
           >
             <svg
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
+              width="22"
+              height="22"
+              viewBox="0 0 22 22"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="2.2"
+              strokeLinecap="round"
               aria-hidden="true"
             >
               {menuOpen ? (
                 <>
-                  <line x1="4" y1="4" x2="14" y2="14" />
-                  <line x1="14" y1="4" x2="4" y2="14" />
+                  <line x1="5" y1="5" x2="17" y2="17" />
+                  <line x1="17" y1="5" x2="5" y2="17" />
                 </>
               ) : (
                 <>
-                  <line x1="2" y1="5" x2="16" y2="5" />
-                  <line x1="2" y1="9" x2="16" y2="9" />
-                  <line x1="2" y1="13" x2="16" y2="13" />
+                  <line x1="3" y1="6" x2="19" y2="6" />
+                  <line x1="8" y1="11" x2="19" y2="11" />
+                  <line x1="13" y1="16" x2="19" y2="16" />
                 </>
               )}
             </svg>

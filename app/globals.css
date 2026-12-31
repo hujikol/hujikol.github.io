@@ -583,9 +583,17 @@ summary:focus-visible {
   min-block-size: 2.25rem;
   padding: 0.35rem;
   color: var(--ink-on-sky);
-  background-color: var(--control-fill);
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--radius-sm);
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 8px rgba(3, 14, 46, 0.55));
+  transition: color 180ms ease, opacity 180ms ease;
+}
+
+.menu-toggle:hover,
+.menu-toggle:focus-visible {
+  color: var(--accent-sun);
 }
 
 .mobile-nav {
@@ -3958,6 +3966,7 @@ dialog.lightbox-dialog::backdrop {
   block-size: clamp(7rem, 16vw, 10.75rem);
   margin-block-end: 0.35rem;
   user-select: none;
+  overflow: visible;
 }
 
 .not-found-code {
@@ -3969,7 +3978,7 @@ dialog.lightbox-dialog::backdrop {
   line-height: 0.9;
   color: var(--accent-sun);
   text-shadow: 0 2px 24px rgba(3, 14, 46, 0.55);
-  transition: opacity 220ms ease;
+  transition: opacity 280ms ease;
 }
 
 .not-found-code-stage.is-dissolving .not-found-code {
@@ -3978,9 +3987,10 @@ dialog.lightbox-dialog::backdrop {
 
 .not-found-particle-canvas {
   position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
+  inset-block-start: -75%;
+  inset-inline-start: -45%;
+  inline-size: 190%;
+  block-size: 250%;
   pointer-events: none;
 }
 
