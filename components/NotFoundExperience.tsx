@@ -62,7 +62,7 @@ const GLYPH_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     vec4 g = texture2D(tGlyph, vUv);
     float m = texture2D(tMask, vUv).r;
-    float keep = 1.0 - smoothstep(0.16, 0.70, m);
+    float keep = 1.0 - smoothstep(0.05, 0.34, m);
     float alpha = g.a * keep;
     if (alpha < 0.01) discard;
     gl_FragColor = vec4(g.rgb, alpha);
@@ -216,6 +216,7 @@ export function NotFoundExperience() {
     let dustPositions = new Float32Array(0);
     let stageW = 360;
     let stageH = 140;
+    let sampleStep = 4;
     let canvasW = 684;
     let canvasH = 350;
     let anyActive = false;
@@ -263,7 +264,7 @@ export function NotFoundExperience() {
       const fontWeight = codeStyle.fontWeight || "600";
       const fontFamily = codeStyle.fontFamily || '"Crimson Text", Georgia, serif';
 
-      // High-DPI glyph texture rendered directly inside the Three.js scene.
+      // High-DPI clean glyph texture (no baked shadowBlur halo that could linger as an outline).
       glyphCanvas.width = Math.round(stageW * dpr);
       glyphCanvas.height = Math.round(stageH * dpr);
       const gctx = glyphCanvas.getContext("2d");
@@ -274,9 +275,6 @@ export function NotFoundExperience() {
         gctx.textAlign = "center";
         gctx.textBaseline = "middle";
         gctx.fillStyle = "#fff1c9";
-        gctx.shadowColor = "rgba(3, 14, 46, 0.55)";
-        gctx.shadowBlur = 24;
-        gctx.shadowOffsetY = 2;
         gctx.fillText("404", stageW * 0.5, stageH * 0.52);
         glyphTexture.needsUpdate = true;
       }
@@ -299,7 +297,7 @@ export function NotFoundExperience() {
       glyphMesh.position.set(0, 0, -1);
       scene.add(glyphMesh);
 
-      // Sample clean shadowless mask offscreen at high density for smaller debris splinters.
+      // Sample clean shadowless mask offscreen at high density including anti-aliased edge pixels.
       const sampleCanvas = document.createElement("canvas");
       sampleCanvas.width = stageW;
       sampleCanvas.height = stageH;
@@ -315,12 +313,13 @@ export function NotFoundExperience() {
 
       const img = sctx.getImageData(0, 0, stageW, stageH).data;
       const step = stageW < 360 ? 3 : 4;
+      sampleStep = step;
       const nextShards: DebrisShard[] = [];
 
       for (let py = 0; py < stageH; py += step) {
         for (let px = 0; px < stageW; px += step) {
           const alpha = img[(py * stageW + px) * 4 + 3];
-          if (alpha > 105) {
+          if (alpha > 32) {
             const ox = px - stageW * 0.5;
             const oy = stageH * 0.5 - py;
             const baseScale = 1.05 + Math.pow(Math.random(), 1.65) * 1.65;
@@ -576,11 +575,13 @@ export function NotFoundExperience() {
           }
         }
 
-        // Paint fine localized erosion cutout strictly at this shard's glyph origin.
+        // Paint solid-core localized erosion cutout covering inter-sample gaps and anti-aliased rims.
         if (mctx && s.erode > 0.02) {
-          const r = 4.1 * (0.68 + 0.36 * s.erode);
-          const grd = mctx.createRadialGradient(s.px, s.py, r * 0.25, s.px, s.py, r);
-          grd.addColorStop(0, `rgba(255,255,255,${s.erode.toFixed(3)})`);
+          const r = Math.max(sampleStep * 2.15, 7.6) * (0.45 + 0.55 * s.erode);
+          const a = Math.min(1, s.erode * 1.15).toFixed(3);
+          const grd = mctx.createRadialGradient(s.px, s.py, r * 0.62, s.px, s.py, r);
+          grd.addColorStop(0, `rgba(255,255,255,${a})`);
+          grd.addColorStop(0.62, `rgba(255,255,255,${a})`);
           grd.addColorStop(1, "rgba(255,255,255,0)");
           mctx.fillStyle = grd;
           mctx.beginPath();
