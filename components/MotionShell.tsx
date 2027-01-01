@@ -22,7 +22,10 @@ export function MotionShell({ children }: { children: ReactNode }) {
     paused,
     reducedMotion,
   } = useSky();
-  const effectivePath = notFoundActive ? "/__404__" : pathname;
+  const effectivePath =
+    notFoundActive && resolveRouteRealm(pathname) !== "atmosphere"
+      ? "/__404__"
+      : pathname;
 
   const lastPathRef = useRef(effectivePath);
   const hasNavigatedRef = useRef(false);

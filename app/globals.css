@@ -688,13 +688,13 @@ summary:focus-visible {
 /* Minimalistic borderless dropdown anchored directly beneath the staircase button */
 .mobile-nav {
   position: absolute;
-  inset-block-start: calc(100% + 0.55rem);
-  inset-inline-end: 0.15rem;
+  inset-block-start: calc(100% + 0.35rem);
+  inset-inline-end: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.45rem;
-  padding: 0.2rem 0;
+  gap: 0.15rem;
+  padding: 0.15rem 0;
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -714,8 +714,13 @@ summary:focus-visible {
 
 .mobile-nav-link {
   position: relative;
-  padding: 0.28rem 0.1rem;
-  font-size: 0.96rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-block-size: 42px;
+  min-inline-size: 42px;
+  padding: 0.35rem 0.25rem;
+  font-size: 0.98rem;
   font-weight: 500;
   letter-spacing: 0.01em;
   color: var(--ink-on-sky);
@@ -4062,10 +4067,24 @@ dialog.lightbox-dialog::backdrop {
 }
 
 /* Open floating 404 */
+.site-layer-not-found {
+  overflow-x: clip;
+  max-inline-size: 100%;
+}
+
+.site-layer-not-found .page-main {
+  overflow-x: clip;
+  max-inline-size: 100%;
+  padding-block-end: clamp(4.25rem, 8dvh, 5.5rem);
+}
+
 .not-found-wrap {
   display: grid;
   place-items: center;
-  min-block-size: calc(100svh - var(--header-h) - var(--main-top-pad) - 2rem);
+  min-block-size: calc(100svh - var(--header-h) - var(--main-top-pad) - 5.25rem);
+  inline-size: 100%;
+  max-inline-size: 100%;
+  overflow-x: clip;
   text-align: center;
 }
 
@@ -4098,9 +4117,10 @@ dialog.lightbox-dialog::backdrop {
   line-height: 0.9;
   color: var(--accent-sun);
   text-shadow: 0 2px 24px rgba(3, 14, 46, 0.55);
-  transition: opacity 280ms ease;
+  transition: opacity 200ms ease;
 }
 
+.not-found-code-stage.is-webgl-ready .not-found-code,
 .not-found-code-stage.is-dissolving .not-found-code {
   opacity: 0;
 }
@@ -4657,10 +4677,15 @@ dialog.lightbox-dialog::backdrop {
   }
 
   .site-header .nav-link-cta {
+    position: absolute;
+    inset-inline-start: 50%;
+    inset-block-start: 50%;
+    transform: translate(-50%, -50%);
     margin-inline-start: 0;
     margin-inline-end: 0;
-    padding: 0.28rem 0.2rem;
+    padding: 0.28rem 0.45rem;
     font-size: 0.96rem;
+    text-align: center;
     isolation: auto;
   }
 
@@ -4671,6 +4696,7 @@ dialog.lightbox-dialog::backdrop {
   }
 
   .site-header .nav-link-cta .nav-cta-text {
+    align-items: center;
     mix-blend-mode: normal;
     color: var(--ink-on-sky);
     text-shadow: var(--text-shadow-sky);

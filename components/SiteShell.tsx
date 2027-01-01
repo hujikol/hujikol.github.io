@@ -11,7 +11,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath } from "@/lib/sky-transitions";
+import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath, resolveRouteRealm } from "@/lib/sky-transitions";
 import { MeadowContactCallout } from "./MeadowContactCallout";
 import { NavCtaBrushCanvas } from "./NavCtaBrushCanvas";
 import { ResumeGateDialog } from "./ResumeGateDialog";
@@ -49,7 +49,11 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const menuAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const motionPaused = paused || reducedMotion;
-  const effectivePath = notFoundActive ? "/__404__" : pathname;
+  const isNotFoundPath = notFoundActive || resolveRouteRealm(pathname) === "atmosphere";
+  const effectivePath =
+    notFoundActive && resolveRouteRealm(pathname) !== "atmosphere"
+      ? "/__404__"
+      : pathname;
   const isDashboardRoute = rawPathname === "/" && !notFoundActive;
   const isWanderRoute = pathname === "/gallery" && !notFoundActive;
   const isSpaceRoute = pathname === "/projects" && !notFoundActive;
@@ -228,7 +232,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
     isWanderRoute ? "site-layer-wander" : "",
     isSpaceRoute ? "site-layer-space site-layer-wander" : "",
     isGroundRoute ? "site-layer-ground" : "",
-    notFoundActive ? "site-layer-not-found" : "",
+    isNotFoundPath ? "site-layer-not-found" : "",
     webglFailed ? "sky-webgl-fallback" : "",
   ]
     .filter(Boolean)
@@ -430,6 +434,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </section>
           <MinimalStageFooter variant="dashboard" />
         </>
+      ) : isNotFoundPath ? (
+        <MinimalStageFooter variant="stage" />
       ) : null}
 
       <ResumeGateDialog />

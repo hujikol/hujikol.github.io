@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, type MouseEvent, type ReactNode } from "react";
-import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath } from "@/lib/sky-transitions";
+import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath, resolveRouteRealm } from "@/lib/sky-transitions";
 import { useSky } from "./SkyContext";
 
 interface SmoothNavLinkProps {
@@ -16,7 +16,10 @@ export function SmoothNavLink({ href, className, children }: SmoothNavLinkProps)
   const router = useRouter();
   const pathname = normalizeRoutePath(usePathname() || "/");
   const { paused, reducedMotion, notFoundActive, currentCamPosRef, setLeavingPath } = useSky();
-  const effectivePath = notFoundActive ? "/__404__" : pathname;
+  const effectivePath =
+    notFoundActive && resolveRouteRealm(pathname) !== "atmosphere"
+      ? "/__404__"
+      : pathname;
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {

@@ -1550,7 +1550,10 @@ export function DitherSkyCanvas() {
     setAuroraActive,
     setTransitionState,
   } = useSky();
-  const effectivePath = notFoundActive ? "/__404__" : pathname;
+  const effectivePath =
+    notFoundActive && resolveRouteRealm(pathname) !== "atmosphere"
+      ? "/__404__"
+      : pathname;
   const initialRealm = resolveRouteRealm(effectivePath);
   const initialCamPos = getRealmCamPos(initialRealm);
   const initialCamPages = getRealmCamPages(initialRealm, DEFAULT_DASHBOARD_PAGES);
@@ -1618,7 +1621,9 @@ export function DitherSkyCanvas() {
     );
     if (prevPath === effectivePath) {
       currentCamPosRef.current = tState.camPosCurrent;
-      setTransitionState(plan.toRealm, 0, false, 0, 0);
+      if (!tState.active) {
+        setTransitionState(plan.toRealm, 0, false, 0, 0);
+      }
       return;
     }
 

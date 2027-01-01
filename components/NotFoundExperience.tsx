@@ -34,8 +34,8 @@ interface DebrisShard {
 }
 
 const REASSEMBLE_DELAY_MS = 1650;
-const FRACTURE_RADIUS = 36;
-const WAKE_RADIUS = 66;
+const FRACTURE_RADIUS = 18;
+const WAKE_RADIUS = 34;
 const DEBRIS_PALETTE = [
   0xfff1c9,
   0xdbe5f4,
@@ -121,7 +121,9 @@ export function NotFoundExperience() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const codeRef = useRef<HTMLParagraphElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [webglEngaged, setWebglEngaged] = useState(false);
+  const [webglReady, setWebglReady] = useState(false);
+  const motionPausedRef = useRef(paused || reducedMotion);
+  motionPausedRef.current = paused || reducedMotion;
 
   // Lock 404 to strict outer space and suppress Dashboard meadow footer.
   useEffect(() => {
@@ -134,10 +136,6 @@ export function NotFoundExperience() {
     const codeEl = codeRef.current;
     const canvas = canvasRef.current;
     if (!stage || !codeEl || !canvas) return;
-    if (paused || reducedMotion) {
-      setWebglEngaged(false);
-      return;
-    }
 
     let renderer: THREE.WebGLRenderer | null = null;
     try {
@@ -237,8 +235,8 @@ export function NotFoundExperience() {
     };
     const dummy = new THREE.Object3D();
 
-    const setEngagedSafe = (next: boolean) => {
-      setWebglEngaged((prev) => (prev === next ? prev : next));
+    const setReadySafe = (next: boolean) => {
+      setWebglReady((prev) => (prev === next ? prev : next));
     };
 
     const syncViewportAndCamera = () => {
@@ -265,7 +263,7 @@ export function NotFoundExperience() {
       const fontWeight = codeStyle.fontWeight || "600";
       const fontFamily = codeStyle.fontFamily || '"Crimson Text", Georgia, serif';
 
-      // High-DPI intact glyph texture matching the DOM .not-found-code text.
+      // High-DPI glyph texture rendered directly inside the Three.js scene.
       glyphCanvas.width = Math.round(stageW * dpr);
       glyphCanvas.height = Math.round(stageH * dpr);
       const gctx = glyphCanvas.getContext("2d");
@@ -301,7 +299,7 @@ export function NotFoundExperience() {
       glyphMesh.position.set(0, 0, -1);
       scene.add(glyphMesh);
 
-      // Sample clean shadowless mask offscreen to place debris shards precisely inside "404".
+      // Sample clean shadowless mask offscreen at high density for smaller debris splinters.
       const sampleCanvas = document.createElement("canvas");
       sampleCanvas.width = stageW;
       sampleCanvas.height = stageH;
@@ -316,16 +314,16 @@ export function NotFoundExperience() {
       sctx.fillText("404", stageW * 0.5, stageH * 0.52);
 
       const img = sctx.getImageData(0, 0, stageW, stageH).data;
-      const step = stageW < 340 ? 4 : 5;
+      const step = stageW < 360 ? 3 : 4;
       const nextShards: DebrisShard[] = [];
 
       for (let py = 0; py < stageH; py += step) {
         for (let px = 0; px < stageW; px += step) {
           const alpha = img[(py * stageW + px) * 4 + 3];
-          if (alpha > 110) {
+          if (alpha > 105) {
             const ox = px - stageW * 0.5;
             const oy = stageH * 0.5 - py;
-            const baseScale = 1.6 + Math.pow(Math.random(), 1.55) * 3.0;
+            const baseScale = 1.05 + Math.pow(Math.random(), 1.65) * 1.65;
             nextShards.push({
               ox,
               oy,
@@ -343,9 +341,9 @@ export function NotFoundExperience() {
               vrx: 0,
               vry: 0,
               vrz: 0,
-              sx: baseScale * (0.78 + Math.random() * 0.65),
-              sy: baseScale * (0.68 + Math.random() * 0.55),
-              sz: baseScale * (0.55 + Math.random() * 0.55),
+              sx: baseScale * (0.76 + Math.random() * 0.62),
+              sy: baseScale * (0.66 + Math.random() * 0.52),
+              sz: baseScale * (0.52 + Math.random() * 0.52),
               seed: Math.random() * Math.PI * 2,
               reassembleDelay: Math.random() * 340,
               state: "intact",
@@ -392,8 +390,8 @@ export function NotFoundExperience() {
       dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
 
       anyActive = false;
-      setEngagedSafe(false);
-      renderer?.clear();
+      setReadySafe(true);
+      renderer?.render(scene, camera);
     };
 
     const fractureCrossedShards = (
@@ -403,6 +401,7 @@ export function NotFoundExperience() {
       by: number,
       nowMs: number,
     ) => {
+      if (motionPausedRef.current) return;
       const fracSq = FRACTURE_RADIUS * FRACTURE_RADIUS;
       const wakeSq = WAKE_RADIUS * WAKE_RADIUS;
       let hitAny = false;
@@ -417,19 +416,19 @@ export function NotFoundExperience() {
             const outX = s.ox - hit.cx;
             const outY = s.oy - hit.cy;
             const outLen = Math.hypot(outX, outY) || 1;
-            const burst = (24 + Math.random() * 68) * (0.45 + 0.55 * intensity);
+            const burst = (18 + Math.random() * 54) * (0.45 + 0.55 * intensity);
 
             s.state = "detached";
-            s.erode = Math.max(s.erode, 0.72);
+            s.erode = Math.max(s.erode, 0.78);
             s.lastHitMs = nowMs;
             s.x = s.ox;
             s.y = s.oy;
             s.z = 0;
-            s.vx = (outX / outLen) * burst + pointer.vx * (0.16 + Math.random() * 0.14) + (Math.random() - 0.5) * 24;
-            s.vy = (outY / outLen) * burst + pointer.vy * (0.16 + Math.random() * 0.14) + (Math.random() - 0.5) * 24;
-            s.vz = (Math.random() - 0.42) * 190;
-            s.vrx = (Math.random() - 0.5) * 6.0;
-            s.vry = (Math.random() - 0.5) * 6.0;
+            s.vx = (outX / outLen) * burst + pointer.vx * (0.14 + Math.random() * 0.12) + (Math.random() - 0.5) * 18;
+            s.vy = (outY / outLen) * burst + pointer.vy * (0.14 + Math.random() * 0.12) + (Math.random() - 0.5) * 18;
+            s.vz = (Math.random() - 0.42) * 155;
+            s.vrx = (Math.random() - 0.5) * 6.2;
+            s.vry = (Math.random() - 0.5) * 6.2;
             s.vrz = (Math.random() - 0.5) * 4.8;
             hitAny = true;
           }
@@ -442,12 +441,12 @@ export function NotFoundExperience() {
             const outX = s.x - hit.cx;
             const outY = s.y - hit.cy;
             const outLen = Math.hypot(outX, outY) || 1;
-            const push = falloff * falloff * 52;
+            const push = falloff * falloff * 42;
             s.state = "detached";
             s.lastHitMs = nowMs;
-            s.vx += (outX / outLen) * push + pointer.vx * 0.08 * falloff;
-            s.vy += (outY / outLen) * push + pointer.vy * 0.08 * falloff;
-            s.vz += (Math.random() - 0.5) * 55 * falloff;
+            s.vx += (outX / outLen) * push + pointer.vx * 0.07 * falloff;
+            s.vy += (outY / outLen) * push + pointer.vy * 0.07 * falloff;
+            s.vz += (Math.random() - 0.5) * 46 * falloff;
             s.vrx += (Math.random() - 0.5) * 2.2 * falloff;
             s.vry += (Math.random() - 0.5) * 2.2 * falloff;
             hitAny = true;
@@ -457,13 +456,16 @@ export function NotFoundExperience() {
 
       if (hitAny) {
         anyActive = true;
-        setEngagedSafe(true);
       }
     };
 
     const renderFrame = (now: number) => {
       rafId = 0;
       if (disposed || !renderer || !instancedMesh) return;
+      if (motionPausedRef.current) {
+        renderer.render(scene, camera);
+        return;
+      }
 
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
@@ -505,13 +507,13 @@ export function NotFoundExperience() {
 
           // Soft tether keeps debris gracefully framed around the 404 coordinate.
           const distO = Math.hypot(s.x - s.ox, s.y - s.oy);
-          if (distO > 155) {
-            const pull = (distO - 155) * 0.58 * dt;
+          if (distO > 135) {
+            const pull = (distO - 135) * 0.58 * dt;
             s.vx -= ((s.x - s.ox) / distO) * pull;
             s.vy -= ((s.y - s.oy) / distO) * pull;
           }
-          if (Math.abs(s.z) > 175) {
-            s.vz -= Math.sign(s.z) * (Math.abs(s.z) - 175) * 1.15 * dt;
+          if (Math.abs(s.z) > 160) {
+            s.vz -= Math.sign(s.z) * (Math.abs(s.z) - 160) * 1.15 * dt;
           }
 
           s.x += s.vx * dt;
@@ -550,9 +552,9 @@ export function NotFoundExperience() {
 
           const offDist = Math.hypot(s.ox - s.x, s.oy - s.y, s.z * 0.5);
           const spd = Math.hypot(s.vx, s.vy, s.vz);
-          if (offDist < 8.5 && spd < 24) {
+          if (offDist < 7.5 && spd < 22) {
             s.erode = Math.max(0, s.erode - dt * 5.2);
-            if (s.erode <= 0.02 && offDist < 3.2) {
+            if (s.erode <= 0.02 && offDist < 2.8) {
               s.state = "intact";
               s.erode = 0;
               s.x = s.ox;
@@ -574,9 +576,9 @@ export function NotFoundExperience() {
           }
         }
 
-        // Paint localized erosion cutout strictly at this shard's glyph origin.
+        // Paint fine localized erosion cutout strictly at this shard's glyph origin.
         if (mctx && s.erode > 0.02) {
-          const r = 6.2 * (0.65 + 0.45 * s.erode);
+          const r = 4.1 * (0.68 + 0.36 * s.erode);
           const grd = mctx.createRadialGradient(s.px, s.py, r * 0.25, s.px, s.py, r);
           grd.addColorStop(0, `rgba(255,255,255,${s.erode.toFixed(3)})`);
           grd.addColorStop(1, "rgba(255,255,255,0)");
@@ -594,9 +596,9 @@ export function NotFoundExperience() {
         dummy.updateMatrix();
         instancedMesh.setMatrixAt(i, dummy.matrix);
 
-        dustPositions[i * 3] = s.x + Math.cos(s.seed + tSec * 1.6) * 5;
-        dustPositions[i * 3 + 1] = s.y + Math.sin(s.seed + tSec * 1.4) * 5;
-        dustPositions[i * 3 + 2] = s.z - 5;
+        dustPositions[i * 3] = s.x + Math.cos(s.seed + tSec * 1.6) * 4;
+        dustPositions[i * 3 + 1] = s.y + Math.sin(s.seed + tSec * 1.4) * 4;
+        dustPositions[i * 3 + 2] = s.z - 4;
       }
 
       maskTexture.needsUpdate = true;
@@ -606,14 +608,12 @@ export function NotFoundExperience() {
         dustPosAttr.needsUpdate = true;
       }
 
+      renderer.render(scene, camera);
+
       if (activeCount === 0) {
         anyActive = false;
-        setEngagedSafe(false);
-        renderer.clear();
         return;
       }
-
-      renderer.render(scene, camera);
 
       pointer.vx *= 0.82;
       pointer.vy *= 0.82;
@@ -621,7 +621,7 @@ export function NotFoundExperience() {
     };
 
     const wake = () => {
-      if (disposed || rafId !== 0) return;
+      if (disposed || rafId !== 0 || motionPausedRef.current) return;
       lastTs = performance.now();
       rafId = window.requestAnimationFrame(renderFrame);
     };
@@ -646,9 +646,19 @@ export function NotFoundExperience() {
         buildGlyphAndShards();
       } else {
         syncViewportAndCamera();
+        renderer?.render(scene, camera);
       }
     });
     ro.observe(stage);
+
+    const onMotionSync = () => {
+      if (!motionPausedRef.current && anyActive) {
+        wake();
+      } else {
+        renderer?.render(scene, camera);
+      }
+    };
+    window.addEventListener("sky-motion-sync", onMotionSync);
 
     const onEnter = (event: PointerEvent) => {
       if (!shards.length) buildGlyphAndShards();
@@ -697,6 +707,7 @@ export function NotFoundExperience() {
       disposed = true;
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
       ro.disconnect();
+      window.removeEventListener("sky-motion-sync", onMotionSync);
       stage.removeEventListener("pointerenter", onEnter);
       stage.removeEventListener("pointermove", onMove);
       stage.removeEventListener("pointerleave", onLeave);
@@ -717,7 +728,7 @@ export function NotFoundExperience() {
       dustMat.dispose();
       renderer?.dispose();
     };
-  }, [paused, reducedMotion]);
+  }, []);
 
   return (
     <div className="not-found-wrap">
@@ -725,8 +736,8 @@ export function NotFoundExperience() {
         <div
           ref={stageRef}
           className={
-            webglEngaged && !paused && !reducedMotion
-              ? "not-found-code-stage is-dissolving"
+            webglReady
+              ? "not-found-code-stage is-webgl-ready"
               : "not-found-code-stage"
           }
         >
