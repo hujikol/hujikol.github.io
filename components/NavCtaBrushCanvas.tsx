@@ -177,7 +177,14 @@ export function NavCtaBrushCanvas({ active }: NavCtaBrushCanvasProps) {
     let lastTs = performance.now();
     let disposed = false;
 
+    const mobileMq = window.matchMedia("(max-width: 56rem)");
+
     const resize = () => {
+      if (mobileMq.matches) {
+        uniforms.uProgress.value = 0;
+        renderer.clear();
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(1, Math.round(rect.width));
       const h = Math.max(1, Math.round(rect.height));
@@ -191,6 +198,12 @@ export function NavCtaBrushCanvas({ active }: NavCtaBrushCanvasProps) {
     const step = (now: number) => {
       rafId = 0;
       if (disposed) return;
+      if (mobileMq.matches) {
+        progress = 0;
+        uniforms.uProgress.value = 0;
+        renderer.clear();
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 

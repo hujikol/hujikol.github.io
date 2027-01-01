@@ -1533,20 +1533,14 @@ interface TransitionAnimState {
 }
 
 export function DitherSkyCanvas() {
-  const pathname = normalizeRoutePath(usePathname() || "/");
-  const initialRealm = resolveRouteRealm(pathname);
-  const initialCamPos = getRealmCamPos(initialRealm);
-  const initialCamPages = getRealmCamPages(initialRealm, DEFAULT_DASHBOARD_PAGES);
-  const initialHorizonTarget = initialRealm === "horizon" ? 1 : 0;
-  const isDashboardRef = useRef(pathname === "/");
-  const prevPathRef = useRef(pathname);
-  const pendingOriginRef = useRef<PendingOrigin | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const rawPathname = usePathname();
+  const pathname = normalizeRoutePath(rawPathname || "/");
   const {
     paused,
     reducedMotion,
     auroraActive,
     leavingPath,
+    notFoundActive,
     currentCamPosRef,
     wanderStateRef,
     meadowEffectRef,
@@ -1556,6 +1550,16 @@ export function DitherSkyCanvas() {
     setAuroraActive,
     setTransitionState,
   } = useSky();
+  const effectivePath = notFoundActive ? "/__404__" : pathname;
+  const initialRealm = resolveRouteRealm(effectivePath);
+  const initialCamPos = getRealmCamPos(initialRealm);
+  const initialCamPages = getRealmCamPages(initialRealm, DEFAULT_DASHBOARD_PAGES);
+  const initialHorizonTarget = initialRealm === "horizon" ? 1 : 0;
+  const isDashboardRef = useRef(effectivePath === "/");
+  const notFoundRef = useRef(notFoundActive);
+  const prevPathRef = useRef(effectivePath);
+  const pendingOriginRef = useRef<PendingOrigin | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const motionRef = useRef({ paused, reducedMotion });
   const auroraTargetRef = useRef<number>(auroraActive ? 1 : 0);
   const transRef = useRef<TransitionAnimState>({
@@ -1587,12 +1591,13 @@ export function DitherSkyCanvas() {
   }, [auroraActive]);
 
   useEffect(() => {
-    isDashboardRef.current = pathname === "/";
+    notFoundRef.current = notFoundActive;
+    isDashboardRef.current = effectivePath === "/";
     if (!isDashboardRef.current) {
       document.body.classList.remove("cursor-imagination");
     }
     const prevPath = prevPathRef.current;
-    prevPathRef.current = pathname;
+    prevPathRef.current = effectivePath;
 
     const tState = transRef.current;
     tState.seamlessHoldUntil = 0;
@@ -1608,10 +1613,10 @@ export function DitherSkyCanvas() {
 
     const plan = resolveCameraPanPlan(
       prevPath,
-      pathname,
-      prevPath === pathname ? undefined : originCamPos,
+      effectivePath,
+      prevPath === effectivePath ? undefined : originCamPos,
     );
-    if (prevPath === pathname) {
+    if (prevPath === effectivePath) {
       currentCamPosRef.current = tState.camPosCurrent;
       setTransitionState(plan.toRealm, 0, false, 0, 0);
       return;
@@ -1672,7 +1677,7 @@ export function DitherSkyCanvas() {
       );
     }
     window.dispatchEvent(new Event("sky-motion-sync"));
-  }, [pathname, setTransitionState, currentCamPosRef]);
+  }, [effectivePath, notFoundActive, setTransitionState, currentCamPosRef]);
 
   useEffect(() => {
     motionRef.current = { paused, reducedMotion };
@@ -2387,7 +2392,7 @@ export function DitherSkyCanvas() {
             tState.heroOpacityCurrent =
               1 - smoothstep(0.75, 1.12, scrollPagesCurrent);
           }
-        } else if (tState.toRealm === "space") {
+        } else if (tState.toRealm === "space" || tState.toRealm === "atmosphere" || notFoundRef.current) {
           tState.camPosCurrent = getRealmCamPos("space");
           tState.camPagesCurrent = getRealmCamPages("space", tState.dashboardSpanPages);
           tState.horizonTargetCurrent = 0;
@@ -2414,23 +2419,6 @@ export function DitherSkyCanvas() {
           }
           tState.horizonTargetCurrent = 0;
           tState.heroOpacityCurrent = 0;
-        } else {
-          if (nowMs >= tState.seamlessHoldUntil) {
-            const maxScroll = Math.max(document.documentElement.scrollHeight - vh, 0);
-            const y = Math.max(window.scrollY, 0);
-            const landing = computeFooterLandingCamera(
-              y,
-              maxScroll,
-              vh,
-              ATMOSPHERE_CAM_POS,
-              0.72,
-              tState.dashboardSpanPages,
-            );
-            tState.camPosCurrent = landing.camPos;
-            tState.camPagesCurrent = landing.camPages;
-            tState.horizonTargetCurrent = 0;
-            tState.heroOpacityCurrent = 0;
-          }
         }
         tState.panVelCurrent = 0;
       }

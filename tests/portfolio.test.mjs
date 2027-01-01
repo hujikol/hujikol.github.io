@@ -228,19 +228,33 @@ test("project dossiers and dashboard data satisfy career profile hygiene and con
   assert.ok(siteShellSource.includes('"contextmenu"'));
   assert.ok(siteShellSource.includes("mail@sulaksana.dev"));
   assert.ok(siteShellSource.includes("!notFoundActive"));
-  assert.ok(siteShellSource.includes('x1="3" y1="6" x2="19" y2="6"'));
-  assert.ok(siteShellSource.includes('x1="8" y1="11" x2="19" y2="11"'));
-  assert.ok(siteShellSource.includes('x1="13" y1="16" x2="19" y2="16"'));
+  assert.ok(siteShellSource.includes("mobile-menu-anchor"));
+  assert.ok(siteShellSource.includes("menu-stair-bar is-top"));
+  assert.ok(siteShellSource.includes("menu-stair-bar is-mid"));
+  assert.ok(siteShellSource.includes("menu-stair-bar is-bot"));
 
   const notFoundSource = fs.readFileSync(path.join("components", "NotFoundExperience.tsx"), "utf8");
   assert.ok(notFoundSource.includes("WebGLRenderer"));
   assert.ok(notFoundSource.includes("InstancedMesh"));
+  assert.ok(notFoundSource.includes("GLYPH_FRAGMENT_SHADER"));
+  assert.ok(notFoundSource.includes("FRACTURE_RADIUS"));
   assert.ok(notFoundSource.includes("REASSEMBLE_DELAY_MS"));
   assert.ok(notFoundSource.includes("setNotFoundActive(true)"));
 
   const globalsCss = fs.readFileSync(path.join("app", "globals.css"), "utf8");
   const menuBlock = globalsCss.match(/\.menu-toggle\s*\{[\s\S]*?\}/);
   assert.ok(menuBlock && menuBlock[0].includes("border: 0;"), ".menu-toggle must have no border");
+  const mobileNavBlock = globalsCss.match(/\.mobile-nav\s*\{[\s\S]*?\}/);
+  assert.ok(
+    mobileNavBlock &&
+      mobileNavBlock[0].includes("background: transparent;") &&
+      mobileNavBlock[0].includes("border: 0;"),
+    ".mobile-nav must be borderless and unboxed",
+  );
+  assert.ok(
+    globalsCss.includes(".site-header .nav-link-cta .nav-cta-brush-canvas {\n    display: none !important;"),
+    "Mobile viewport must remove the brush stroke effect from Let's Work Together",
+  );
 
   for (const project of PROJECT_SLOTS) {
     assert.equal("sourceNote" in project, false);
@@ -542,12 +556,22 @@ test("sky-transitions helpers synchronize camera pan arrival and content reveal 
   assert.ok(computeContentRevealDelaySec(1640) < (PAN_START_DELAY_MS + 1640) / 1000);
 
   assert.equal(getRealmCamPos("space"), -0.38);
+  assert.equal(getRealmCamPos("atmosphere"), -0.38);
   assert.equal(getRealmCamPos("dashboard"), 0.0);
   assert.equal(getRealmCamPos("horizon"), 1.0);
   assert.equal(getRealmCamPos("ground"), 1.62);
   assert.equal(getRealmCamPages("space"), -0.95);
+  assert.equal(getRealmCamPages("atmosphere"), -0.95);
   assert.equal(getRealmCamPages("horizon", DEFAULT_DASHBOARD_PAGES), DEFAULT_DASHBOARD_PAGES);
   assert.ok(getRealmCamPages("ground", DEFAULT_DASHBOARD_PAGES) > DEFAULT_DASHBOARD_PAGES);
+
+  // 404 spawns in outer space (-0.38) and pans smoothly downward to Dashboard/Gallery/Contact.
+  const notFoundToDashboard = resolveCameraPanPlan("/unknown", "/", -0.38);
+  const notFoundToContact = resolveCameraPanPlan("/unknown", "/contact", -0.38);
+  assert.equal(notFoundToDashboard.direction, -1);
+  assert.ok(notFoundToDashboard.durationMs > 0);
+  assert.equal(notFoundToContact.direction, -1);
+  assert.ok(notFoundToContact.durationMs > notFoundToDashboard.durationMs);
 
   // Starting from Hero (0.0): Projects is short UP, Gallery is longer DOWN, Contact (ground) is farthest DOWN.
   const heroToProjects = resolveCameraPanPlan("/", "/projects", 0.0);

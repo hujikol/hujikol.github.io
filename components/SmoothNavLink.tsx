@@ -15,7 +15,8 @@ interface SmoothNavLinkProps {
 export function SmoothNavLink({ href, className, children }: SmoothNavLinkProps) {
   const router = useRouter();
   const pathname = normalizeRoutePath(usePathname() || "/");
-  const { paused, reducedMotion, currentCamPosRef, setLeavingPath } = useSky();
+  const { paused, reducedMotion, notFoundActive, currentCamPosRef, setLeavingPath } = useSky();
+  const effectivePath = notFoundActive ? "/__404__" : pathname;
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -40,9 +41,10 @@ export function SmoothNavLink({ href, className, children }: SmoothNavLinkProps)
         return;
       }
       const target = normalizeRoutePath(href);
-      if (target === pathname) return;
+      if (!notFoundActive && target === pathname) return;
 
       const isSeamlessGroundNav =
+        !notFoundActive &&
         target === "/contact" &&
         currentCamPosRef.current >= LAND_SEAMLESS_THRESHOLD;
       if (isSeamlessGroundNav) {
@@ -51,7 +53,7 @@ export function SmoothNavLink({ href, className, children }: SmoothNavLinkProps)
       }
 
       event.preventDefault();
-      setLeavingPath(pathname);
+      setLeavingPath(effectivePath);
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
       }
@@ -61,7 +63,7 @@ export function SmoothNavLink({ href, className, children }: SmoothNavLinkProps)
         router.push(href);
       }, exitDelayMs);
     },
-    [currentCamPosRef, href, pathname, paused, reducedMotion, router, setLeavingPath],
+    [currentCamPosRef, effectivePath, href, notFoundActive, pathname, paused, reducedMotion, router, setLeavingPath],
   );
 
   return (
