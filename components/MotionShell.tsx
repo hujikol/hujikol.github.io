@@ -17,12 +17,17 @@ export function MotionShell({ children }: { children: ReactNode }) {
   const {
     leavingPath,
     setLeavingPath,
+    notFoundActive,
     currentCamPosRef,
     paused,
     reducedMotion,
   } = useSky();
+  const effectivePath =
+    notFoundActive && resolveRouteRealm(pathname) !== "atmosphere"
+      ? "/__404__"
+      : pathname;
 
-  const lastPathRef = useRef(pathname);
+  const lastPathRef = useRef(effectivePath);
   const hasNavigatedRef = useRef(false);
   const entryPlanRef = useRef<{
     dir: -1 | 0 | 1;
@@ -31,12 +36,12 @@ export function MotionShell({ children }: { children: ReactNode }) {
     seamlessGround: boolean;
   }>({ dir: 0, distance: 0, durationMs: 0, seamlessGround: false });
 
-  if (lastPathRef.current !== pathname) {
+  if (lastPathRef.current !== effectivePath) {
     hasNavigatedRef.current = true;
     const fromCam = currentCamPosRef.current;
     const plan = resolveCameraPanPlan(
       lastPathRef.current,
-      pathname,
+      effectivePath,
       fromCam,
     );
     entryPlanRef.current = {
@@ -45,18 +50,19 @@ export function MotionShell({ children }: { children: ReactNode }) {
       durationMs: plan.durationMs,
       seamlessGround:
         plan.direction === 0 &&
-        resolveRouteRealm(pathname) === "ground" &&
+        resolveRouteRealm(effectivePath) === "ground" &&
         fromCam >= LAND_SEAMLESS_THRESHOLD,
     };
-    lastPathRef.current = pathname;
+    lastPathRef.current = effectivePath;
   }
 
   useEffect(() => {
     setLeavingPath(null);
-  }, [pathname, setLeavingPath]);
+  }, [effectivePath, setLeavingPath]);
 
   const staticMode = paused || reducedMotion;
-  const isLeavingThisRoute = leavingPath === pathname;
+  const isLeavingThisRoute =
+    leavingPath === effectivePath || leavingPath === pathname;
   const { dir, distance, durationMs, seamlessGround } = entryPlanRef.current;
 
   const yOffset = staticMode
@@ -101,7 +107,7 @@ export function MotionShell({ children }: { children: ReactNode }) {
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
         <m.div
-          key={pathname}
+          key={effectivePath}
           className={
             isLeavingThisRoute
               ? "route-motion-frame is-route-leaving"

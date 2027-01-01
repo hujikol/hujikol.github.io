@@ -2,8 +2,16 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath } from "@/lib/sky-transitions";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath, resolveRouteRealm } from "@/lib/sky-transitions";
 import { MeadowContactCallout } from "./MeadowContactCallout";
 import { NavCtaBrushCanvas } from "./NavCtaBrushCanvas";
 import { ResumeGateDialog } from "./ResumeGateDialog";
@@ -20,15 +28,15 @@ const CONTACT_NAV_ITEM = {
   label: "Let's Work Together",
 } as const;
 
-const MOBILE_NAV_ITEMS = [...CENTER_NAV_ITEMS, CONTACT_NAV_ITEM] as const;
-
 export function SiteShell({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const pathname = normalizeRoutePath(usePathname() || "/");
+  const rawPathname = usePathname();
+  const pathname = normalizeRoutePath(rawPathname || "/");
   const {
     paused,
     reducedMotion,
     webglFailed,
+    notFoundActive,
     currentCamPosRef,
     togglePaused,
     setLeavingPath,
@@ -38,12 +46,18 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const [showAscend, setShowAscend] = useState(false);
   const [ctaHovered, setCtaHovered] = useState(false);
   const leaveTimerRef = useRef<number | null>(null);
+  const menuAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const motionPaused = paused || reducedMotion;
-  const isDashboardRoute = pathname === "/";
-  const isWanderRoute = pathname === "/gallery";
-  const isSpaceRoute = pathname === "/projects";
-  const isGroundRoute = pathname === "/contact";
+  const isNotFoundPath = notFoundActive || resolveRouteRealm(pathname) === "atmosphere";
+  const effectivePath =
+    notFoundActive && resolveRouteRealm(pathname) !== "atmosphere"
+      ? "/__404__"
+      : pathname;
+  const isDashboardRoute = rawPathname === "/" && !notFoundActive;
+  const isWanderRoute = pathname === "/gallery" && !notFoundActive;
+  const isSpaceRoute = pathname === "/projects" && !notFoundActive;
+  const isGroundRoute = pathname === "/contact" && !notFoundActive;
   const isFullStageRoute = isWanderRoute || isSpaceRoute;
 
   useEffect(() => {
@@ -54,7 +68,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       window.clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
     }
-  }, [pathname, setLeavingPath, setMeadowSunBloom]);
+  }, [effectivePath, setLeavingPath, setMeadowSunBloom]);
 
   useEffect(() => {
     return () => {
@@ -81,7 +95,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       window.removeEventListener("scroll", checkScroll);
       window.removeEventListener("resize", checkScroll);
     };
-  }, [isFullStageRoute, isGroundRoute, pathname]);
+  }, [isDashboardRoute, isFullStageRoute, isGroundRoute, pathname]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -90,8 +104,18 @@ export function SiteShell({ children }: { children: ReactNode }) {
         setMenuOpen(false);
       }
     };
+    const onPointerDown = (event: PointerEvent) => {
+      const anchor = menuAnchorRef.current;
+      if (anchor && event.target instanceof Node && !anchor.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
   }, [menuOpen]);
 
   useEffect(() => {
@@ -163,11 +187,12 @@ export function SiteShell({ children }: { children: ReactNode }) {
       // Close any open non-top-layer detail overlay whenever header nav is clicked.
       window.dispatchEvent(new Event("close-project-detail"));
       window.dispatchEvent(new Event("close-gallery-album"));
-      if (target === pathname) {
+      if (!notFoundActive && target === pathname) {
         setMenuOpen(false);
         return;
       }
       const isSeamlessGroundNav =
+        !notFoundActive &&
         target === "/contact" &&
         currentCamPosRef.current >= LAND_SEAMLESS_THRESHOLD;
       if (isSeamlessGroundNav) {
@@ -181,7 +206,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       }
       event.preventDefault();
       setMenuOpen(false);
-      setLeavingPath(pathname);
+      setLeavingPath(effectivePath);
       if (leaveTimerRef.current !== null) {
         window.clearTimeout(leaveTimerRef.current);
       }
@@ -191,7 +216,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         router.push(href);
       }, exitDelayMs);
     },
-    [currentCamPosRef, motionPaused, pathname, router, setLeavingPath],
+    [currentCamPosRef, effectivePath, motionPaused, notFoundActive, pathname, router, setLeavingPath],
   );
 
   const scrollToTop = () => {
@@ -207,6 +232,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
     isWanderRoute ? "site-layer-wander" : "",
     isSpaceRoute ? "site-layer-space site-layer-wander" : "",
     isGroundRoute ? "site-layer-ground" : "",
+    isNotFoundPath ? "site-layer-not-found" : "",
     webglFailed ? "sky-webgl-fallback" : "",
   ]
     .filter(Boolean)
@@ -239,7 +265,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
           <nav className="desktop-nav" aria-label="Primary">
             <div className="desktop-nav-center">
               {CENTER_NAV_ITEMS.map((item) => {
-                const active = pathname === item.href;
+                const active = pathname === item.href && !notFoundActive;
                 return (
                   <Link
                     key={item.href}
@@ -254,87 +280,78 @@ export function SiteShell({ children }: { children: ReactNode }) {
               })}
             </div>
 
-            <Link
-              href={CONTACT_NAV_ITEM.href}
-              className="nav-link nav-link-cta"
-              aria-current={
-                pathname === CONTACT_NAV_ITEM.href ? "page" : undefined
-              }
-              aria-label={CONTACT_NAV_ITEM.label}
-              onClick={(event) => handleSmoothNav(event, CONTACT_NAV_ITEM.href)}
-              onPointerEnter={() => setCtaHovered(true)}
-              onPointerLeave={() => setCtaHovered(false)}
-              onFocus={() => setCtaHovered(true)}
-              onBlur={() => setCtaHovered(false)}
-            >
-              <NavCtaBrushCanvas active={ctaHovered} />
-              <span className="nav-cta-text">
-                <span className="nav-cta-line">Let&apos;s Work</span>
-                <span className="nav-cta-line">Together</span>
-              </span>
-            </Link>
-          </nav>
+            <div className="header-right-cluster">
+              <Link
+                href={CONTACT_NAV_ITEM.href}
+                className="nav-link nav-link-cta"
+                aria-current={
+                  pathname === CONTACT_NAV_ITEM.href && !notFoundActive
+                    ? "page"
+                    : undefined
+                }
+                aria-label={CONTACT_NAV_ITEM.label}
+                onClick={(event) => handleSmoothNav(event, CONTACT_NAV_ITEM.href)}
+                onPointerEnter={() => setCtaHovered(true)}
+                onPointerLeave={() => setCtaHovered(false)}
+                onFocus={() => setCtaHovered(true)}
+                onBlur={() => setCtaHovered(false)}
+              >
+                <NavCtaBrushCanvas active={ctaHovered} />
+                <span className="nav-cta-text">
+                  <span className="nav-cta-line">Let&apos;s Work</span>
+                  <span className="nav-cta-line">Together</span>
+                </span>
+              </Link>
 
-          <button
-            type="button"
-            className="menu-toggle"
-            aria-expanded={menuOpen}
-            aria-controls="mobile-nav"
-            aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              {menuOpen ? (
-                <>
-                  <line x1="4" y1="4" x2="14" y2="14" />
-                  <line x1="14" y1="4" x2="4" y2="14" />
-                </>
-              ) : (
-                <>
-                  <line x1="2" y1="5" x2="16" y2="5" />
-                  <line x1="2" y1="9" x2="16" y2="9" />
-                  <line x1="2" y1="13" x2="16" y2="13" />
-                </>
-              )}
-            </svg>
-          </button>
-        </div>
-
-        {menuOpen ? (
-          <nav id="mobile-nav" className="mobile-nav" aria-label="Mobile navigation">
-            {MOBILE_NAV_ITEMS.map((item) => {
-              const active = pathname === item.href;
-              const isContact = item.href === CONTACT_NAV_ITEM.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={[
-                    "mobile-nav-link",
-                    isContact ? "nav-link-cta" : "",
-                    active && !isContact ? "nav-link-active" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  aria-current={active ? "page" : undefined}
-                  onClick={(event) => handleSmoothNav(event, item.href)}
+              <div ref={menuAnchorRef} className="mobile-menu-anchor">
+                <button
+                  type="button"
+                  className={menuOpen ? "menu-toggle is-open" : "menu-toggle"}
+                  aria-expanded={menuOpen}
+                  aria-controls="mobile-nav"
+                  aria-label={
+                    menuOpen ? "Close navigation menu" : "Open navigation menu"
+                  }
+                  onClick={() => setMenuOpen((open) => !open)}
                 >
-                  <span className={isContact ? "nav-cta-text" : undefined}>
-                    {item.label}
+                  <span className="menu-stair" aria-hidden="true">
+                    <span className="menu-stair-bar is-top" />
+                    <span className="menu-stair-bar is-mid" />
+                    <span className="menu-stair-bar is-bot" />
                   </span>
-                </Link>
-              );
-            })}
+                </button>
+
+                <nav
+                  id="mobile-nav"
+                  className={menuOpen ? "mobile-nav is-open" : "mobile-nav"}
+                  aria-label="Mobile navigation"
+                  aria-hidden={!menuOpen || undefined}
+                >
+                  {CENTER_NAV_ITEMS.map((item, idx) => {
+                    const active = pathname === item.href && !notFoundActive;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        tabIndex={menuOpen ? 0 : -1}
+                        style={{ "--drop-idx": idx } as CSSProperties}
+                        className={
+                          active
+                            ? "mobile-nav-link nav-link-active"
+                            : "mobile-nav-link"
+                        }
+                        aria-current={active ? "page" : undefined}
+                        onClick={(event) => handleSmoothNav(event, item.href)}
+                      >
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </nav>
+              </div>
+            </div>
           </nav>
-        ) : null}
+        </div>
       </header>
 
       <main id="main-content" className="page-main">
@@ -417,6 +434,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </section>
           <MinimalStageFooter variant="dashboard" />
         </>
+      ) : isNotFoundPath ? (
+        <MinimalStageFooter variant="stage" />
       ) : null}
 
       <ResumeGateDialog />

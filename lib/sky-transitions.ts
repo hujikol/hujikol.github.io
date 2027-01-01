@@ -8,7 +8,7 @@ export type SkyRouteRealm =
 export const DEFAULT_DASHBOARD_PAGES = 2.6;
 export const SPACE_CAM_POS = -0.38;
 export const DASHBOARD_TOP_CAM_POS = 0.0;
-export const ATMOSPHERE_CAM_POS = 0.46;
+export const ATMOSPHERE_CAM_POS = SPACE_CAM_POS;
 export const HORIZON_CAM_POS = 1.0;
 export const GROUND_CAM_POS = 1.62;
 export const LAND_SEAMLESS_THRESHOLD = GROUND_CAM_POS - 0.16;
@@ -74,7 +74,7 @@ export function getRealmCamPages(
     case "dashboard":
       return 0.0;
     case "atmosphere":
-      return span * ATMOSPHERE_CAM_POS;
+      return -0.95;
     case "horizon":
       return span;
     case "ground":

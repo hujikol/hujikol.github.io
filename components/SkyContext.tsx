@@ -47,6 +47,7 @@ export interface SkyState {
   panDurationMs: number;
   isTransitioning: boolean;
   leavingPath: string | null;
+  notFoundActive: boolean;
   currentCamPosRef: MutableRefObject<number>;
   wanderStateRef: MutableRefObject<SkyWanderBridge>;
   meadowEffectRef: MutableRefObject<MeadowEffectBridge>;
@@ -57,6 +58,7 @@ export interface SkyState {
   setAtmosphere: (altitudeKm: number, layerName: string) => void;
   setAuroraActive: (active: boolean) => void;
   setLeavingPath: (path: string | null) => void;
+  setNotFoundActive: (active: boolean) => void;
   setMeadowSunBloom: (active: boolean) => void;
   pulseMeadowSeeds: () => void;
   triggerContactSend: () => void;
@@ -85,6 +87,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [panDurationMs, setPanDurationMs] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [leavingPath, setLeavingPath] = useState<string | null>(null);
+  const [notFoundActive, setNotFoundActive] = useState(false);
 
   const currentCamPosRef = useRef<number>(0);
   const lastSeedPulseMsRef = useRef<number>(0);
@@ -181,6 +184,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       panDurationMs,
       isTransitioning,
       leavingPath,
+      notFoundActive,
       currentCamPosRef,
       wanderStateRef,
       meadowEffectRef,
@@ -191,6 +195,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       setAtmosphere,
       setAuroraActive,
       setLeavingPath,
+      setNotFoundActive,
       setMeadowSunBloom,
       pulseMeadowSeeds,
       triggerContactSend,
@@ -210,6 +215,7 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       panDurationMs,
       isTransitioning,
       leavingPath,
+      notFoundActive,
       togglePaused,
       toggleAurora,
       setAtmosphere,

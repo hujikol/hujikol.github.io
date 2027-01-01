@@ -227,6 +227,53 @@ test("project dossiers and dashboard data satisfy career profile hygiene and con
   const siteShellSource = fs.readFileSync(path.join("components", "SiteShell.tsx"), "utf8");
   assert.ok(siteShellSource.includes('"contextmenu"'));
   assert.ok(siteShellSource.includes("mail@sulaksana.dev"));
+  assert.ok(siteShellSource.includes("!notFoundActive"));
+  assert.ok(siteShellSource.includes("mobile-menu-anchor"));
+  assert.ok(siteShellSource.includes("menu-stair-bar is-top"));
+  assert.ok(siteShellSource.includes("menu-stair-bar is-mid"));
+  assert.ok(siteShellSource.includes("menu-stair-bar is-bot"));
+  assert.ok(
+    siteShellSource.includes('<MinimalStageFooter variant="stage" />'),
+    "404 page must render MinimalStageFooter (Made with Love) aligned with the play/pause fan",
+  );
+
+  const notFoundSource = fs.readFileSync(path.join("components", "NotFoundExperience.tsx"), "utf8");
+  assert.ok(notFoundSource.includes("WebGLRenderer"));
+  assert.ok(notFoundSource.includes("InstancedMesh"));
+  assert.ok(notFoundSource.includes("GLYPH_FRAGMENT_SHADER"));
+  assert.ok(notFoundSource.includes("const FRACTURE_RADIUS = 18;"));
+  assert.ok(notFoundSource.includes("REASSEMBLE_DELAY_MS"));
+  assert.ok(notFoundSource.includes("is-webgl-ready"));
+  assert.ok(notFoundSource.includes("setNotFoundActive(true)"));
+
+  const globalsCss = fs.readFileSync(path.join("app", "globals.css"), "utf8");
+  const menuBlock = globalsCss.match(/\.menu-toggle\s*\{[\s\S]*?\}/);
+  assert.ok(menuBlock && menuBlock[0].includes("border: 0;"), ".menu-toggle must have no border");
+  const mobileNavBlock = globalsCss.match(/\.mobile-nav\s*\{[\s\S]*?\}/);
+  assert.ok(
+    mobileNavBlock &&
+      mobileNavBlock[0].includes("background: transparent;") &&
+      mobileNavBlock[0].includes("border: 0;"),
+    ".mobile-nav must be borderless and unboxed",
+  );
+  const mobileLinkBlock = globalsCss.match(/\.mobile-nav-link\s*\{[\s\S]*?\}/);
+  assert.ok(
+    mobileLinkBlock && mobileLinkBlock[0].includes("min-block-size: 42px;"),
+    ".mobile-nav-link must have a 42px finger-safe touch height",
+  );
+  const notFoundWrapBlock = globalsCss.match(/\.not-found-wrap\s*\{[\s\S]*?\}/);
+  assert.ok(
+    notFoundWrapBlock && notFoundWrapBlock[0].includes("overflow-x: clip;"),
+    ".not-found-wrap must clip horizontal overflow",
+  );
+  assert.ok(
+    globalsCss.includes(".site-header .nav-link-cta .nav-cta-brush-canvas {\n    display: none !important;"),
+    "Mobile viewport must remove the brush stroke effect from Let's Work Together",
+  );
+  assert.ok(
+    globalsCss.includes("inset-inline-start: 50%;\n    inset-block-start: 50%;\n    transform: translate(-50%, -50%);"),
+    "Mobile viewport must center Let's Work Together horizontally in the header",
+  );
 
   for (const project of PROJECT_SLOTS) {
     assert.equal("sourceNote" in project, false);
@@ -528,12 +575,22 @@ test("sky-transitions helpers synchronize camera pan arrival and content reveal 
   assert.ok(computeContentRevealDelaySec(1640) < (PAN_START_DELAY_MS + 1640) / 1000);
 
   assert.equal(getRealmCamPos("space"), -0.38);
+  assert.equal(getRealmCamPos("atmosphere"), -0.38);
   assert.equal(getRealmCamPos("dashboard"), 0.0);
   assert.equal(getRealmCamPos("horizon"), 1.0);
   assert.equal(getRealmCamPos("ground"), 1.62);
   assert.equal(getRealmCamPages("space"), -0.95);
+  assert.equal(getRealmCamPages("atmosphere"), -0.95);
   assert.equal(getRealmCamPages("horizon", DEFAULT_DASHBOARD_PAGES), DEFAULT_DASHBOARD_PAGES);
   assert.ok(getRealmCamPages("ground", DEFAULT_DASHBOARD_PAGES) > DEFAULT_DASHBOARD_PAGES);
+
+  // 404 spawns in outer space (-0.38) and pans smoothly downward to Dashboard/Gallery/Contact.
+  const notFoundToDashboard = resolveCameraPanPlan("/unknown", "/", -0.38);
+  const notFoundToContact = resolveCameraPanPlan("/unknown", "/contact", -0.38);
+  assert.equal(notFoundToDashboard.direction, -1);
+  assert.ok(notFoundToDashboard.durationMs > 0);
+  assert.equal(notFoundToContact.direction, -1);
+  assert.ok(notFoundToContact.durationMs > notFoundToDashboard.durationMs);
 
   // Starting from Hero (0.0): Projects is short UP, Gallery is longer DOWN, Contact (ground) is farthest DOWN.
   const heroToProjects = resolveCameraPanPlan("/", "/projects", 0.0);
