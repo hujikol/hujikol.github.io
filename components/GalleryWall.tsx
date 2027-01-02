@@ -904,7 +904,9 @@ export function GalleryWall() {
       onPointerUp={finishStageDrag}
       onPointerCancel={finishStageDrag}
     >
-      <h1 className="visually-hidden">Photo Galleries</h1>
+      <h1 className="visually-hidden">
+        Photography Gallery by Nicholas Nanda Sulaksana
+      </h1>
 
       <div className="sky-world-origin">
         {GALLERY_ALBUMS.map((album, idx) => {

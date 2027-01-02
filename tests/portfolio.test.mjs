@@ -85,6 +85,31 @@ import {
   isValidPdfBytes,
   validateResumePasswordInput,
 } from "../lib/resume-auth.ts";
+import {
+  AI_CRAWLER_USER_AGENTS,
+  AI_MARKDOWN_PATHS,
+  DEFAULT_SITE_URL,
+  PUBLIC_SAME_AS_URLS,
+  buildCanonicalUrl,
+  buildContactJsonLd,
+  buildGalleryJsonLd,
+  buildHomeJsonLd,
+  buildProjectsJsonLd,
+  buildRobotsConfig,
+  buildRobotsMeta,
+  buildSitemapEntries,
+  buildVerificationConfig,
+  getSiteUrl,
+  isProductionIndexingEnabled,
+  serializeJsonLd,
+} from "../lib/seo.ts";
+import {
+  AI_MARKDOWN_CONTENT_TYPE,
+  buildAiAgentMarkdown,
+  createAiMarkdownResponse,
+  prefersMarkdownResponse,
+  resolveMarkdownAlternatePath,
+} from "../lib/ai-markdown.ts";
 
 test("filterProjects narrows 10 verified projects by category and case-insensitive query", () => {
   assert.equal(PROJECT_SLOTS.length, 10);
@@ -918,3 +943,228 @@ test("404 styling/scroll-lock, contoured cloud rework, and cross-reload 404 pan 
   assert.ok(skyCanvasSrc.includes("consumeInitialSkyPan"));
   assert.ok(skyCanvasSrc.includes("is-webgl-fallback"));
 });
+
+test("SEO helpers resolve canonical URLs, preview noindex protection, verification hooks, robots.txt, and sitemap.xml", () => {
+  assert.equal(getSiteUrl({}), DEFAULT_SITE_URL);
+  assert.equal(
+    getSiteUrl({ NEXT_PUBLIC_SITE_URL: "https://sulaksana.dev/" }),
+    "https://sulaksana.dev",
+  );
+  assert.equal(
+    getSiteUrl({ NEXT_PUBLIC_SITE_URL: "javascript:alert(1)" }),
+    DEFAULT_SITE_URL,
+  );
+  assert.equal(buildCanonicalUrl("/", {}), "https://sulaksana.dev");
+  assert.equal(buildCanonicalUrl("/projects/", {}), "https://sulaksana.dev/projects");
+
+  assert.equal(isProductionIndexingEnabled({}), true);
+  assert.equal(isProductionIndexingEnabled({ VERCEL_ENV: "production" }), true);
+  assert.equal(isProductionIndexingEnabled({ VERCEL_ENV: "preview" }), false);
+  assert.equal(isProductionIndexingEnabled({ VERCEL_ENV: "development" }), false);
+  assert.equal(isProductionIndexingEnabled({ SEO_NOINDEX: "true" }), false);
+
+  assert.equal(buildVerificationConfig({}), undefined);
+  assert.deepEqual(
+    buildVerificationConfig({
+      GOOGLE_SITE_VERIFICATION: "google-token-123",
+      BING_SITE_VERIFICATION: "bing-token-456",
+    }),
+    {
+      google: "google-token-123",
+      other: { "msvalidate.01": "bing-token-456" },
+    },
+  );
+
+  const prodRobotsMeta = buildRobotsMeta({ VERCEL_ENV: "production" });
+  assert.ok(prodRobotsMeta && typeof prodRobotsMeta === "object");
+  assert.equal(prodRobotsMeta.index, true);
+  assert.equal(prodRobotsMeta.follow, true);
+
+  const previewRobotsMeta = buildRobotsMeta({ VERCEL_ENV: "preview" });
+  assert.ok(previewRobotsMeta && typeof previewRobotsMeta === "object");
+  assert.equal(previewRobotsMeta.index, false);
+  assert.equal(previewRobotsMeta.follow, false);
+
+  // robots.txt: production allows traditional search engines and restricts AI bots to contact-only Markdown paths
+  const prodRobots = buildRobotsConfig({ VERCEL_ENV: "production" });
+  assert.equal(prodRobots.sitemap, "https://sulaksana.dev/sitemap.xml");
+  assert.ok(Array.isArray(prodRobots.rules));
+  assert.equal(prodRobots.rules.length, 2);
+  assert.equal(prodRobots.rules[0].userAgent, "*");
+  assert.equal(prodRobots.rules[0].allow, "/");
+  assert.deepEqual(prodRobots.rules[0].disallow, ["/api/", "/_vercel/"]);
+
+  const aiRule = prodRobots.rules[1];
+  assert.ok(Array.isArray(aiRule.userAgent));
+  for (const bot of ["GPTBot", "ClaudeBot", "PerplexityBot", "OAI-SearchBot", "Google-Extended", "CCBot"]) {
+    assert.ok(aiRule.userAgent.includes(bot), `Missing AI bot rule for ${bot}`);
+  }
+  assert.ok(!aiRule.userAgent.includes("Googlebot"));
+  assert.ok(!aiRule.userAgent.includes("Bingbot"));
+  assert.deepEqual(aiRule.allow, [...AI_MARKDOWN_PATHS]);
+  assert.deepEqual(aiRule.disallow, ["/", "/api/", "/_vercel/"]);
+  assert.ok(AI_CRAWLER_USER_AGENTS.length >= 25);
+
+  // robots.txt on preview blocks everything and omits sitemap
+  const previewRobots = buildRobotsConfig({ VERCEL_ENV: "preview" });
+  assert.equal(previewRobots.sitemap, undefined);
+  assert.ok(Array.isArray(previewRobots.rules));
+  assert.deepEqual(previewRobots.rules, [{ userAgent: "*", disallow: "/" }]);
+
+  // sitemap.xml: covers all 4 canonical routes with images and never exposes /api/resume
+  const sitemapEntries = buildSitemapEntries({ VERCEL_ENV: "production" });
+  assert.deepEqual(
+    sitemapEntries.map((entry) => entry.url),
+    [
+      "https://sulaksana.dev",
+      "https://sulaksana.dev/projects",
+      "https://sulaksana.dev/gallery",
+      "https://sulaksana.dev/contact",
+    ],
+  );
+  assert.equal(sitemapEntries[0].priority, 1.0);
+  assert.equal(sitemapEntries[1].priority, 0.9);
+  assert.equal(sitemapEntries[2].priority, 0.9);
+  assert.ok(Array.isArray(sitemapEntries[1].images) && sitemapEntries[1].images.length >= 10);
+  assert.ok(Array.isArray(sitemapEntries[2].images) && sitemapEntries[2].images.length === GALLERY_ITEMS.length);
+  assert.equal(JSON.stringify(sitemapEntries).includes("/api/resume"), false);
+  assert.deepEqual(buildSitemapEntries({ VERCEL_ENV: "preview" }), []);
+});
+
+test("JSON-LD structured data enforces professional privacy boundaries and covers sitelinks, projects, and gallery", () => {
+  const homeLd = buildHomeJsonLd({ VERCEL_ENV: "production" });
+  const graph = homeLd["@graph"];
+  assert.ok(Array.isArray(graph));
+
+  const person = graph.find((node) => node["@type"] === "Person");
+  assert.ok(person);
+  assert.equal(person.name, "Nicholas Nanda Sulaksana");
+  assert.ok(person.alternateName.includes("Nicholas Nanda"));
+  assert.ok(person.alternateName.includes("hujikol"));
+  assert.deepEqual(person.sameAs, [...PUBLIC_SAME_AS_URLS]);
+  assert.equal(person.sameAs.length, 2);
+  assert.equal(JSON.stringify(person).includes("instagram.com"), false);
+  assert.equal(JSON.stringify(person).includes("hi@sulaksana.dev"), false);
+  assert.equal(JSON.stringify(person).includes("/api/resume"), false);
+
+  const nav = graph.find((node) => node["@id"] === "https://sulaksana.dev/#navigation");
+  assert.ok(nav);
+  assert.deepEqual(
+    nav.itemListElement.map((item) => item.name),
+    ["Projects", "Gallery", "Contact"],
+  );
+
+  const projectsLd = buildProjectsJsonLd({ VERCEL_ENV: "production" });
+  const projectsList = projectsLd["@graph"].find((node) => node["@type"] === "ItemList");
+  assert.ok(projectsList);
+  assert.equal(projectsList.numberOfItems, PROJECT_SLOTS.length);
+  assert.equal(projectsList.itemListElement.length, PROJECT_SLOTS.length);
+
+  const galleryLd = buildGalleryJsonLd({ VERCEL_ENV: "production" });
+  const galleryNode = galleryLd["@graph"].find(
+    (node) => Array.isArray(node["@type"]) && node["@type"].includes("ImageGallery"),
+  );
+  assert.ok(galleryNode);
+  assert.equal(galleryNode.hasPart.length, GALLERY_ALBUMS.length);
+  const totalPhotos = galleryNode.hasPart.reduce(
+    (sum, album) => sum + album.image.length,
+    0,
+  );
+  assert.equal(totalPhotos, GALLERY_ITEMS.length);
+
+  const contactLd = buildContactJsonLd({ VERCEL_ENV: "production" });
+  assert.ok(contactLd["@graph"].some((node) => node["@type"] === "ContactPage"));
+
+  // XSS sanitization escapes '<' to '\u003c'
+  const escaped = serializeJsonLd({ note: "</script><script>alert(1)</script>" });
+  assert.equal(escaped.includes("<"), false);
+  assert.ok(escaped.includes("\\u003c/script>"));
+});
+
+test("AI-agent Markdown stays strictly contact-only, excludes personal data, and negotiates Accept headers safely", async () => {
+  const md = buildAiAgentMarkdown({ VERCEL_ENV: "production" });
+  assert.ok(md.includes("# Nicholas Nanda Sulaksana"));
+  assert.ok(md.includes("https://sulaksana.dev"));
+  assert.ok(md.includes("hi@sulaksana.dev"));
+  assert.ok(/Do not scrape/i.test(md));
+
+  // Must not leak employers, education, location, socials, projects, or resume details
+  for (const forbidden of [
+    "Indomaret",
+    "Serangkai",
+    "Thought Farm",
+    "Universitas",
+    "Bangkit",
+    "Jakarta",
+    "linkedin.com",
+    "github.com",
+    "instagram.com",
+    "resume",
+    "Paroki",
+    "Sunflower",
+  ]) {
+    assert.equal(
+      md.toLowerCase().includes(forbidden.toLowerCase()),
+      false,
+      `AI Markdown must not contain ${forbidden}`,
+    );
+  }
+
+  // Content negotiation checks
+  assert.equal(prefersMarkdownResponse("text/markdown"), true);
+  assert.equal(prefersMarkdownResponse("text/x-markdown"), true);
+  assert.equal(prefersMarkdownResponse("text/markdown, text/html;q=0.8"), true);
+  assert.equal(
+    prefersMarkdownResponse(
+      "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    ),
+    false,
+  );
+  assert.equal(prefersMarkdownResponse("*/*"), false);
+  assert.equal(prefersMarkdownResponse("text/markdown;q=0"), false);
+  assert.equal(prefersMarkdownResponse("text/html;q=1.0, text/markdown;q=0.5"), false);
+  assert.equal(prefersMarkdownResponse(null), false);
+
+  assert.equal(resolveMarkdownAlternatePath("/"), "/index.md");
+  assert.equal(resolveMarkdownAlternatePath("/projects/"), "/projects.md");
+  assert.equal(resolveMarkdownAlternatePath("/gallery"), "/gallery.md");
+  assert.equal(resolveMarkdownAlternatePath("/contact"), "/contact.md");
+  assert.equal(resolveMarkdownAlternatePath("/unknown"), "/llms.txt");
+
+  const res = createAiMarkdownResponse({ VERCEL_ENV: "production" });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Type"), AI_MARKDOWN_CONTENT_TYPE);
+  assert.equal(res.headers.get("Vary"), "Accept");
+  assert.equal(res.headers.get("X-Robots-Tag"), "noindex, nofollow, noai, noimageai");
+  assert.equal(await res.text(), md);
+
+  // Static route & Speed Insights wiring assertions
+  for (const requiredFile of [
+    "proxy.ts",
+    "app/robots.ts",
+    "app/sitemap.ts",
+    "app/manifest.ts",
+    "app/opengraph-image.tsx",
+    "app/projects/opengraph-image.tsx",
+    "app/gallery/opengraph-image.tsx",
+    "app/contact/opengraph-image.tsx",
+    "app/llms.txt/route.ts",
+    "app/index.md/route.ts",
+    "app/projects.md/route.ts",
+    "app/gallery.md/route.ts",
+    "app/contact.md/route.ts",
+  ]) {
+    assert.ok(fs.existsSync(requiredFile), `Missing SEO/AI route file: ${requiredFile}`);
+  }
+
+  const layoutSrc = fs.readFileSync(path.join("app", "layout.tsx"), "utf8");
+  assert.ok(layoutSrc.includes("@vercel/speed-insights/next"));
+  assert.ok(layoutSrc.includes("<SpeedInsights />"));
+  assert.ok(layoutSrc.includes("metadataBase"));
+
+  const homeSrc = fs.readFileSync(path.join("app", "page.tsx"), "utf8");
+  assert.ok(homeSrc.includes('<h1 id="intro-heading"'));
+  const heroSrc = fs.readFileSync(path.join("components", "DashboardHero.tsx"), "utf8");
+  assert.ok(heroSrc.includes('<p id="hero-title"'));
+});
+

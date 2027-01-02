@@ -1545,7 +1545,9 @@ export function ProjectsBrowser() {
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
     >
-      <h1 className="visually-hidden">All Projects</h1>
+      <h1 className="visually-hidden">
+        Projects by Nicholas Nanda Sulaksana
+      </h1>
 
       {/* Organic non-cyclic constellation sightlines connecting projects */}
       <svg className="space-constellation-svg" aria-hidden="true">

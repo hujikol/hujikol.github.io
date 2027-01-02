@@ -811,6 +811,7 @@ h1 {
 }
 
 h1 em,
+.hero-canvas-sr em,
 .footer-headline em {
   font-style: italic;
   color: var(--accent-sun);

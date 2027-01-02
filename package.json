@@ -10,6 +10,7 @@
     "test": "node --test tests/portfolio.test.mjs"
   },
   "dependencies": {
+    "@vercel/speed-insights": "^2.1.1",
     "motion": "^12.0.0",
     "next": "^16.0.0",
     "react": "^19.0.0",

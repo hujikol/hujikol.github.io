@@ -24,6 +24,19 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/api/(.*)",
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow, noai, noimageai",
+          },
+        ],
+      },
+      {
+        source: "/:path(projects|gallery|contact)?",
+        headers: [{ key: "Vary", value: "Accept" }],
+      },
     ];
   },
 };

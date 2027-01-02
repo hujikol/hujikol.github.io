@@ -280,9 +280,9 @@ export function ResumeGateDialog() {
             <div className="resume-viewer-shell">
               <div className="resume-viewer-bar">
                 <div>
-                  <h1 id={titleId} className="resume-gate-title">
+                  <h2 id={titleId} className="resume-gate-title">
                     Resume
-                  </h1>
+                  </h2>
                   <p id={descId} className="resume-gate-lead">
                     {SITE_PROFILE.fullName}
                   </p>
@@ -317,9 +317,9 @@ export function ResumeGateDialog() {
           ) : (
             <>
               <div className="resume-gate-intro">
-                <h1 id={titleId} className="resume-gate-title">
+                <h2 id={titleId} className="resume-gate-title">
                   Resume
-                </h1>
+                </h2>
                 <p id={descId} className="resume-gate-lead">
                   Enter password to view.
                 </p>

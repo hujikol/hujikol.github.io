@@ -58,7 +58,7 @@ export function DashboardHero() {
 
   return (
     <section className="hero-stage" aria-labelledby="hero-title">
-      <h1 id="hero-title" className="hero-canvas-sr">
+      <p id="hero-title" className="hero-canvas-sr">
         The <em className="hero-serif-word hero-serif-word-sky">sky</em>{" "}
         isn&apos;t the limit, your{" "}
         <em
@@ -81,7 +81,7 @@ export function DashboardHero() {
           ))}
         </em>{" "}
         is.
-      </h1>
+      </p>
 
       <button
         type="button"
