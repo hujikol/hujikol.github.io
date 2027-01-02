@@ -35,15 +35,15 @@ interface DebrisShard {
 
 const REASSEMBLE_DELAY_MS = 1650;
 const FRACTURE_RADIUS = 18;
-const WAKE_RADIUS = 34;
+const WAKE_RADIUS = 36;
 const DEBRIS_PALETTE = [
-  0xfff1c9,
-  0xdbe5f4,
-  0x9ba9c2,
-  0x69768f,
-  0xcfe8ff,
-  0xd7b68a,
-  0x8493ab,
+  0xffffff,
+  0xf7faff,
+  0xedf3ff,
+  0xdfeaff,
+  0xd0dff7,
+  0xc3d5f2,
+  0xf2f6ff,
 ] as const;
 
 const GLYPH_VERTEX_SHADER = /* glsl */ `
@@ -68,6 +68,29 @@ const GLYPH_FRAGMENT_SHADER = /* glsl */ `
     gl_FragColor = vec4(g.rgb, alpha);
   }
 `;
+
+function createErosionBrushCanvas(): HTMLCanvasElement {
+  const size = 64;
+  const half = size * 0.5;
+  const brush = document.createElement("canvas");
+  brush.width = size;
+  brush.height = size;
+  const bctx = brush.getContext("2d");
+  if (bctx) {
+    const grd = bctx.createRadialGradient(half, half, half * 0.62, half, half, half);
+    grd.addColorStop(0, "rgba(255,255,255,1)");
+    grd.addColorStop(0.62, "rgba(255,255,255,1)");
+    grd.addColorStop(1, "rgba(255,255,255,0)");
+    bctx.fillStyle = grd;
+    bctx.fillRect(0, 0, size, size);
+  }
+  return brush;
+}
+
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
 
 function createSpaceDebrisGeometry(): THREE.BufferGeometry {
   const base = new THREE.IcosahedronGeometry(1, 0);
@@ -125,10 +148,43 @@ export function NotFoundExperience() {
   const motionPausedRef = useRef(paused || reducedMotion);
   motionPausedRef.current = paused || reducedMotion;
 
-  // Lock 404 to strict outer space and suppress Dashboard meadow footer.
+  // Lock 404 to strict outer space, suppress Dashboard meadow footer, and disable vertical scroll.
   useEffect(() => {
     setNotFoundActive(true);
-    return () => setNotFoundActive(false);
+    window.scrollTo(0, 0);
+    document.documentElement.classList.add("not-found-scroll-locked");
+    document.body.classList.add("not-found-scroll-locked");
+
+    const preventVerticalWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) >= Math.abs(event.deltaX)) {
+        event.preventDefault();
+      }
+    };
+
+    const preventVerticalKeyScroll = (event: KeyboardEvent) => {
+      if (
+        event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "PageDown" ||
+        event.key === "PageUp" ||
+        event.key === "Home" ||
+        event.key === "End" ||
+        (event.key === " " && event.target === document.body)
+      ) {
+        event.preventDefault();
+      }
+    };
+
+    window.addEventListener("wheel", preventVerticalWheel, { passive: false });
+    window.addEventListener("keydown", preventVerticalKeyScroll);
+
+    return () => {
+      setNotFoundActive(false);
+      document.documentElement.classList.remove("not-found-scroll-locked");
+      document.body.classList.remove("not-found-scroll-locked");
+      window.removeEventListener("wheel", preventVerticalWheel);
+      window.removeEventListener("keydown", preventVerticalKeyScroll);
+    };
   }, [setNotFoundActive]);
 
   useEffect(() => {
@@ -155,21 +211,22 @@ export function NotFoundExperience() {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, 1, 1, 2600);
 
-    // 3-point cosmic lighting: warm sun key, cool Earth-shine rim, ambient fill.
-    const sunLight = new THREE.DirectionalLight(0xfff4d8, 2.8);
+    // 3-point crisp starlight illumination so white shards read pure white with subtle depth facets.
+    const sunLight = new THREE.DirectionalLight(0xffffff, 2.95);
     sunLight.position.set(220, 260, 340);
     scene.add(sunLight);
 
-    const earthRim = new THREE.DirectionalLight(0x7cc8ff, 1.55);
+    const earthRim = new THREE.DirectionalLight(0x9ed4ff, 1.35);
     earthRim.position.set(-240, -180, 140);
     scene.add(earthRim);
 
-    const hemiLight = new THREE.HemisphereLight(0xb5d6ff, 0x162447, 1.05);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x263a66, 1.35);
     scene.add(hemiLight);
 
     // Crisp eroded glyph quad so untouched parts of "404" stay solid.
     const glyphCanvas = document.createElement("canvas");
     const maskCanvas = document.createElement("canvas");
+    const brushCanvas = createErosionBrushCanvas();
     const glyphTexture = new THREE.CanvasTexture(glyphCanvas);
     glyphTexture.minFilter = THREE.LinearFilter;
     glyphTexture.magFilter = THREE.LinearFilter;
@@ -192,8 +249,8 @@ export function NotFoundExperience() {
     const debrisGeo = createSpaceDebrisGeometry();
     const debrisMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.44,
-      metalness: 0.56,
+      roughness: 0.36,
+      metalness: 0.24,
       flatShading: true,
       transparent: true,
       opacity: 1,
@@ -201,10 +258,10 @@ export function NotFoundExperience() {
 
     const dustGeo = new THREE.BufferGeometry();
     const dustMat = new THREE.PointsMaterial({
-      color: 0xffeec4,
-      size: 2.0,
+      color: 0xf4f9ff,
+      size: 1.85,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.48,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -214,11 +271,11 @@ export function NotFoundExperience() {
     let instancedMesh: THREE.InstancedMesh | null = null;
     let shards: DebrisShard[] = [];
     let dustPositions = new Float32Array(0);
-    let stageW = 360;
-    let stageH = 140;
+    let stageW = 420;
+    let stageH = 180;
     let sampleStep = 4;
-    let canvasW = 684;
-    let canvasH = 350;
+    let canvasW = 798;
+    let canvasH = 450;
     let anyActive = false;
     let rafId = 0;
     let lastTs = performance.now();
@@ -231,6 +288,7 @@ export function NotFoundExperience() {
       prevY: 0,
       vx: 0,
       vy: 0,
+      lastMoveMs: 0,
       active: false,
       hasPrev: false,
     };
@@ -242,8 +300,8 @@ export function NotFoundExperience() {
 
     const syncViewportAndCamera = () => {
       const stageRect = stage.getBoundingClientRect();
-      stageW = Math.max(240, Math.round(stageRect.width));
-      stageH = Math.max(115, Math.round(stageRect.height));
+      stageW = Math.max(260, Math.round(stageRect.width));
+      stageH = Math.max(120, Math.round(stageRect.height));
       canvasW = Math.round(stageW * 1.9);
       canvasH = Math.round(stageH * 2.5);
 
@@ -255,26 +313,42 @@ export function NotFoundExperience() {
       camera.updateProjectionMatrix();
     };
 
+    const applyTypographyToContext = (
+      ctx: CanvasRenderingContext2D,
+      fontWeight: string,
+      fontSize: number,
+      fontFamily: string,
+      letterSpacing: string,
+    ) => {
+      ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if ("letterSpacing" in ctx && letterSpacing && letterSpacing !== "normal") {
+        (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing =
+          letterSpacing;
+      }
+    };
+
     const buildGlyphAndShards = () => {
       syncViewportAndCamera();
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const codeStyle = getComputedStyle(codeEl);
       const fontSize = parseFloat(codeStyle.fontSize) || Math.min(stageH * 0.88, stageW * 0.36);
-      const fontWeight = codeStyle.fontWeight || "600";
-      const fontFamily = codeStyle.fontFamily || '"Crimson Text", Georgia, serif';
+      const fontWeight = codeStyle.fontWeight || "700";
+      const fontFamily =
+        codeStyle.fontFamily || '"Plus Jakarta Sans", "IBM Plex Sans", system-ui, sans-serif';
+      const letterSpacing = codeStyle.letterSpacing || "-0.04em";
 
-      // High-DPI clean glyph texture (no baked shadowBlur halo that could linger as an outline).
+      // High-DPI clean pure-white sans-serif glyph texture (no baked shadowBlur halo).
       glyphCanvas.width = Math.round(stageW * dpr);
       glyphCanvas.height = Math.round(stageH * dpr);
       const gctx = glyphCanvas.getContext("2d");
       if (gctx) {
         gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         gctx.clearRect(0, 0, stageW, stageH);
-        gctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
-        gctx.textAlign = "center";
-        gctx.textBaseline = "middle";
-        gctx.fillStyle = "#fff1c9";
+        applyTypographyToContext(gctx, fontWeight, fontSize, fontFamily, letterSpacing);
+        gctx.fillStyle = "#ffffff";
         gctx.fillText("404", stageW * 0.5, stageH * 0.52);
         glyphTexture.needsUpdate = true;
       }
@@ -284,6 +358,7 @@ export function NotFoundExperience() {
       maskCanvas.height = stageH;
       const mctx = maskCanvas.getContext("2d");
       if (mctx) {
+        mctx.globalAlpha = 1;
         mctx.fillStyle = "#000000";
         mctx.fillRect(0, 0, stageW, stageH);
         maskTexture.needsUpdate = true;
@@ -305,9 +380,7 @@ export function NotFoundExperience() {
       if (!sctx) return;
 
       sctx.clearRect(0, 0, stageW, stageH);
-      sctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
-      sctx.textAlign = "center";
-      sctx.textBaseline = "middle";
+      applyTypographyToContext(sctx, fontWeight, fontSize, fontFamily, letterSpacing);
       sctx.fillStyle = "#ffffff";
       sctx.fillText("404", stageW * 0.5, stageH * 0.52);
 
@@ -322,7 +395,7 @@ export function NotFoundExperience() {
           if (alpha > 32) {
             const ox = px - stageW * 0.5;
             const oy = stageH * 0.5 - py;
-            const baseScale = 1.05 + Math.pow(Math.random(), 1.65) * 1.65;
+            const baseScale = 1.08 + Math.pow(Math.random(), 1.6) * 1.55;
             nextShards.push({
               ox,
               oy,
@@ -340,11 +413,11 @@ export function NotFoundExperience() {
               vrx: 0,
               vry: 0,
               vrz: 0,
-              sx: baseScale * (0.76 + Math.random() * 0.62),
-              sy: baseScale * (0.66 + Math.random() * 0.52),
-              sz: baseScale * (0.52 + Math.random() * 0.52),
+              sx: baseScale * (0.78 + Math.random() * 0.56),
+              sy: baseScale * (0.68 + Math.random() * 0.48),
+              sz: baseScale * (0.54 + Math.random() * 0.48),
               seed: Math.random() * Math.PI * 2,
-              reassembleDelay: Math.random() * 340,
+              reassembleDelay: Math.random() * 380,
               state: "intact",
               erode: 0,
               lastHitMs: 0,
@@ -411,43 +484,49 @@ export function NotFoundExperience() {
           const hit = pointToSegmentDistSq(s.ox, s.oy, ax, ay, bx, by);
           if (hit.distSq <= fracSq) {
             const dist = Math.sqrt(hit.distSq);
-            const intensity = 1 - dist / FRACTURE_RADIUS;
+            const intensity = smoothstep01(FRACTURE_RADIUS, 0, dist);
             const outX = s.ox - hit.cx;
             const outY = s.oy - hit.cy;
             const outLen = Math.hypot(outX, outY) || 1;
-            const burst = (18 + Math.random() * 54) * (0.45 + 0.55 * intensity);
+            const burst = (14 + Math.random() * 34) * (0.45 + 0.55 * intensity);
 
             s.state = "detached";
-            s.erode = Math.max(s.erode, 0.78);
+            s.erode = Math.max(s.erode, 0.16);
             s.lastHitMs = nowMs;
             s.x = s.ox;
             s.y = s.oy;
             s.z = 0;
-            s.vx = (outX / outLen) * burst + pointer.vx * (0.14 + Math.random() * 0.12) + (Math.random() - 0.5) * 18;
-            s.vy = (outY / outLen) * burst + pointer.vy * (0.14 + Math.random() * 0.12) + (Math.random() - 0.5) * 18;
-            s.vz = (Math.random() - 0.42) * 155;
-            s.vrx = (Math.random() - 0.5) * 6.2;
-            s.vry = (Math.random() - 0.5) * 6.2;
-            s.vrz = (Math.random() - 0.5) * 4.8;
+            s.vx =
+              (outX / outLen) * burst +
+              pointer.vx * (0.11 + Math.random() * 0.08) +
+              (Math.random() - 0.5) * 12;
+            s.vy =
+              (outY / outLen) * burst +
+              pointer.vy * (0.11 + Math.random() * 0.08) +
+              (Math.random() - 0.5) * 12;
+            s.vz = (Math.random() - 0.44) * 96;
+            s.vrx = (Math.random() - 0.5) * 3.4;
+            s.vry = (Math.random() - 0.5) * 3.4;
+            s.vrz = (Math.random() - 0.5) * 2.8;
             hitAny = true;
           }
         } else {
-          // Keep already-fractured shards tumbling and refresh their linger timer if cursor sweeps near them.
+          // Smoothly guide already-detached shards in the cursor wake and refresh linger delay.
           const hit = pointToSegmentDistSq(s.x, s.y, ax, ay, bx, by);
           if (hit.distSq <= wakeSq) {
             const dist = Math.sqrt(hit.distSq);
-            const falloff = 1 - dist / WAKE_RADIUS;
+            const falloff = smoothstep01(WAKE_RADIUS, 0, dist);
             const outX = s.x - hit.cx;
             const outY = s.y - hit.cy;
             const outLen = Math.hypot(outX, outY) || 1;
-            const push = falloff * falloff * 42;
+            const push = falloff * 26;
             s.state = "detached";
             s.lastHitMs = nowMs;
-            s.vx += (outX / outLen) * push + pointer.vx * 0.07 * falloff;
-            s.vy += (outY / outLen) * push + pointer.vy * 0.07 * falloff;
-            s.vz += (Math.random() - 0.5) * 46 * falloff;
-            s.vrx += (Math.random() - 0.5) * 2.2 * falloff;
-            s.vry += (Math.random() - 0.5) * 2.2 * falloff;
+            s.vx += (outX / outLen) * push + pointer.vx * 0.055 * falloff;
+            s.vy += (outY / outLen) * push + pointer.vy * 0.055 * falloff;
+            s.vz += (Math.random() - 0.5) * 26 * falloff;
+            s.vrx += (Math.random() - 0.5) * 1.1 * falloff;
+            s.vry += (Math.random() - 0.5) * 1.1 * falloff;
             hitAny = true;
           }
         }
@@ -466,18 +545,23 @@ export function NotFoundExperience() {
         return;
       }
 
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      const dt = Math.min(0.033, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       const tSec = now * 0.001;
 
       const mctx = maskCanvas.getContext("2d");
       if (mctx) {
+        mctx.globalAlpha = 1;
         mctx.fillStyle = "#000000";
         mctx.fillRect(0, 0, stageW, stageH);
       }
 
       let activeCount = 0;
-      const drag = Math.exp(-0.98 * dt);
+      const drag = Math.exp(-1.45 * dt);
+      const spinDrag = Math.exp(-0.55 * dt);
+      const erodeRise = 1 - Math.exp(-11.5 * dt);
+      const erodeFall = 1 - Math.exp(-10.5 * dt);
+      const baseMaskR = Math.max(sampleStep * 2.15, 7.6);
 
       for (let i = 0; i < shards.length; i++) {
         const s = shards[i];
@@ -495,24 +579,29 @@ export function NotFoundExperience() {
         activeCount++;
 
         if (s.state === "detached") {
-          s.erode = Math.min(1, s.erode + dt * 7.5);
-          // Zero-gravity drift while waiting out the 1.65s post-cursor lingering delay.
-          s.vx += Math.cos(s.seed + tSec * 0.6) * 8.5 * dt;
-          s.vy += Math.sin(s.seed * 1.3 + tSec * 0.52) * 8.5 * dt;
-          s.vz += Math.cos(s.seed * 0.8 + tSec * 0.4) * 7.5 * dt;
+          s.erode += (1 - s.erode) * erodeRise;
+          if (s.erode > 0.995) s.erode = 1;
+
+          // Fluid zero-gravity harmonic drift during the post-cursor linger window.
+          s.vx += Math.cos(s.seed + tSec * 0.65) * 6.8 * dt;
+          s.vy += Math.sin(s.seed * 1.27 + tSec * 0.56) * 6.8 * dt;
+          s.vz += Math.cos(s.seed * 0.83 + tSec * 0.44) * 5.8 * dt;
           s.vx *= drag;
           s.vy *= drag;
           s.vz *= drag;
+          s.vrx *= spinDrag;
+          s.vry *= spinDrag;
+          s.vrz *= spinDrag;
 
-          // Soft tether keeps debris gracefully framed around the 404 coordinate.
+          // Soft harmonic tether keeps floating debris gracefully framed around the 404 stage.
           const distO = Math.hypot(s.x - s.ox, s.y - s.oy);
-          if (distO > 135) {
-            const pull = (distO - 135) * 0.58 * dt;
+          if (distO > 125) {
+            const pull = (distO - 125) * 0.62 * dt;
             s.vx -= ((s.x - s.ox) / distO) * pull;
             s.vy -= ((s.y - s.oy) / distO) * pull;
           }
-          if (Math.abs(s.z) > 160) {
-            s.vz -= Math.sign(s.z) * (Math.abs(s.z) - 160) * 1.15 * dt;
+          if (Math.abs(s.z) > 130) {
+            s.vz -= Math.sign(s.z) * (Math.abs(s.z) - 130) * 1.15 * dt;
           }
 
           s.x += s.vx * dt;
@@ -526,82 +615,85 @@ export function NotFoundExperience() {
             s.state = "reassembling";
           }
         } else {
-          // Curved gravitational orbital return to the exact letterform socket.
+          // Critically damped curved orbital return so shards glide seamlessly home without bounce.
           const elapsed = Math.max(0, now - (s.lastHitMs + REASSEMBLE_DELAY_MS + s.reassembleDelay));
-          const ramp = Math.min(1, elapsed / 680);
-          const spring = 5.4 + ramp * 14.0;
-          const damp = Math.exp(-(4.5 + ramp * 4.0) * dt);
+          const ramp = smoothstep01(0, 820, elapsed);
+          const omega = 3.6 + ramp * 5.6;
+          const spring = omega * omega;
+          const damp = Math.exp(-(2.08 * omega) * dt);
           const dx = s.ox - s.x;
           const dy = s.oy - s.y;
           const dz = -s.z;
-          const arc = (1 - ramp) * 1.5;
+          const swirl = (1 - ramp) * 1.15;
 
-          s.vx = s.vx * damp + (dx * spring - dy * arc) * dt;
-          s.vy = s.vy * damp + (dy * spring + dx * arc) * dt;
+          s.vx = s.vx * damp + (dx * spring - dy * swirl * omega) * dt;
+          s.vy = s.vy * damp + (dy * spring + dx * swirl * omega) * dt;
           s.vz = s.vz * damp + dz * spring * dt;
 
           s.x += s.vx * dt;
           s.y += s.vy * dt;
           s.z += s.vz * dt;
 
-          const rotDamp = Math.exp(-6.8 * dt);
+          const rotDamp = Math.exp(-(4.6 + ramp * 4.8) * dt);
           s.rx *= rotDamp;
           s.ry *= rotDamp;
           s.rz *= rotDamp;
 
-          const offDist = Math.hypot(s.ox - s.x, s.oy - s.y, s.z * 0.5);
+          const offDist = Math.hypot(s.ox - s.x, s.oy - s.y, s.z * 0.45);
           const spd = Math.hypot(s.vx, s.vy, s.vz);
-          if (offDist < 7.5 && spd < 22) {
-            s.erode = Math.max(0, s.erode - dt * 5.2);
-            if (s.erode <= 0.02 && offDist < 2.8) {
-              s.state = "intact";
-              s.erode = 0;
-              s.x = s.ox;
-              s.y = s.oy;
-              s.z = 0;
-              s.vx = 0;
-              s.vy = 0;
-              s.vz = 0;
-              s.rx = 0;
-              s.ry = 0;
-              s.rz = 0;
-              dummy.position.set(s.ox, s.oy, 0);
-              dummy.scale.set(0, 0, 0);
-              dummy.updateMatrix();
-              instancedMesh.setMatrixAt(i, dummy.matrix);
-              dustPositions[i * 3 + 2] = -9999;
-              continue;
-            }
+          if (elapsed > 140) {
+            const targetErode = smoothstep01(1.1, 15.0, offDist);
+            s.erode += (targetErode - s.erode) * erodeFall;
+          }
+          if (s.erode <= 0.015 && offDist < 1.1 && spd < 10) {
+            s.state = "intact";
+            s.erode = 0;
+            s.x = s.ox;
+            s.y = s.oy;
+            s.z = 0;
+            s.vx = 0;
+            s.vy = 0;
+            s.vz = 0;
+            s.rx = 0;
+            s.ry = 0;
+            s.rz = 0;
+            dummy.position.set(s.ox, s.oy, 0);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(0, 0, 0);
+            dummy.updateMatrix();
+            instancedMesh.setMatrixAt(i, dummy.matrix);
+            dustPositions[i * 3 + 2] = -9999;
+            continue;
           }
         }
 
-        // Paint solid-core localized erosion cutout covering inter-sample gaps and anti-aliased rims.
-        if (mctx && s.erode > 0.02) {
-          const r = Math.max(sampleStep * 2.15, 7.6) * (0.45 + 0.55 * s.erode);
-          const a = Math.min(1, s.erode * 1.15).toFixed(3);
-          const grd = mctx.createRadialGradient(s.px, s.py, r * 0.62, s.px, s.py, r);
-          grd.addColorStop(0, `rgba(255,255,255,${a})`);
-          grd.addColorStop(0.62, `rgba(255,255,255,${a})`);
-          grd.addColorStop(1, "rgba(255,255,255,0)");
-          mctx.fillStyle = grd;
-          mctx.beginPath();
-          mctx.arc(s.px, s.py, r, 0, Math.PI * 2);
-          mctx.fill();
+        // Stamp pre-rendered solid-core erosion sprite (zero per-frame gradient allocations, zero outline).
+        if (mctx && s.erode > 0.015) {
+          const r = baseMaskR * (0.45 + 0.55 * s.erode);
+          mctx.globalAlpha = Math.min(1, s.erode * 1.15);
+          mctx.drawImage(brushCanvas, s.px - r, s.py - r, r * 2, r * 2);
         }
 
-        // Scale smoothly in/out with erosion so shard transitions cleanly out of the intact glyph.
-        const shardVis = Math.min(1, s.erode * 1.35);
+        // Smooth S-curve scale emergence synced with glyph erosion.
+        const shardVis = smoothstep01(0, 0.85, s.erode);
         dummy.position.set(s.x, s.y, s.z);
         dummy.rotation.set(s.rx, s.ry, s.rz);
         dummy.scale.set(s.sx * shardVis, s.sy * shardVis, s.sz * shardVis);
         dummy.updateMatrix();
         instancedMesh.setMatrixAt(i, dummy.matrix);
 
-        dustPositions[i * 3] = s.x + Math.cos(s.seed + tSec * 1.6) * 4;
-        dustPositions[i * 3 + 1] = s.y + Math.sin(s.seed + tSec * 1.4) * 4;
-        dustPositions[i * 3 + 2] = s.z - 4;
+        if (shardVis > 0.12) {
+          dustPositions[i * 3] = s.x + Math.cos(s.seed + tSec * 1.35) * 3.6 * shardVis;
+          dustPositions[i * 3 + 1] = s.y + Math.sin(s.seed + tSec * 1.2) * 3.6 * shardVis;
+          dustPositions[i * 3 + 2] = s.z - 4;
+        } else {
+          dustPositions[i * 3 + 2] = -9999;
+        }
       }
 
+      if (mctx) {
+        mctx.globalAlpha = 1;
+      }
       maskTexture.needsUpdate = true;
       instancedMesh.instanceMatrix.needsUpdate = true;
       const dustPosAttr = dustGeo.getAttribute("position");
@@ -616,8 +708,9 @@ export function NotFoundExperience() {
         return;
       }
 
-      pointer.vx *= 0.82;
-      pointer.vy *= 0.82;
+      const ptrDecay = Math.exp(-9.0 * dt);
+      pointer.vx *= ptrDecay;
+      pointer.vy *= ptrDecay;
       rafId = window.requestAnimationFrame(renderFrame);
     };
 
@@ -637,7 +730,15 @@ export function NotFoundExperience() {
 
     buildGlyphAndShards();
     if ("fonts" in document) {
-      document.fonts.ready.then(() => {
+      const computedPrimary = getComputedStyle(codeEl).fontFamily.split(",")[0]?.trim();
+      const fontLoads: Array<Promise<unknown>> = [
+        document.fonts.load('700 120px "Plus Jakarta Sans"'),
+        document.fonts.ready,
+      ];
+      if (computedPrimary) {
+        fontLoads.unshift(document.fonts.load(`700 120px ${computedPrimary}`));
+      }
+      Promise.allSettled(fontLoads).then(() => {
         if (!disposed && !anyActive) buildGlyphAndShards();
       });
     }
@@ -663,33 +764,42 @@ export function NotFoundExperience() {
 
     const onEnter = (event: PointerEvent) => {
       if (!shards.length) buildGlyphAndShards();
+      const nowMs = performance.now();
       const pt = mapClientToWorld(event.clientX, event.clientY);
       pointer.x = pt.x;
       pointer.y = pt.y;
       pointer.prevX = pt.x;
       pointer.prevY = pt.y;
+      pointer.vx = 0;
+      pointer.vy = 0;
+      pointer.lastMoveMs = nowMs;
       pointer.active = true;
       pointer.hasPrev = true;
-      fractureCrossedShards(pt.x, pt.y, pt.x, pt.y, performance.now());
+      fractureCrossedShards(pt.x, pt.y, pt.x, pt.y, nowMs);
       if (anyActive) wake();
     };
 
     const onMove = (event: PointerEvent) => {
       if (!shards.length) buildGlyphAndShards();
+      const nowMs = performance.now();
       const pt = mapClientToWorld(event.clientX, event.clientY);
       const ax = pointer.hasPrev ? pointer.x : pt.x;
       const ay = pointer.hasPrev ? pointer.y : pt.y;
       if (pointer.hasPrev) {
-        pointer.vx = Math.max(-420, Math.min(420, (pt.x - ax) * 28));
-        pointer.vy = Math.max(-420, Math.min(420, (pt.y - ay) * 28));
+        const moveDt = Math.max(0.008, Math.min(0.06, (nowMs - pointer.lastMoveMs) / 1000));
+        const rawVx = Math.max(-360, Math.min(360, (pt.x - ax) / moveDt * 0.45));
+        const rawVy = Math.max(-360, Math.min(360, (pt.y - ay) / moveDt * 0.45));
+        pointer.vx += (rawVx - pointer.vx) * 0.35;
+        pointer.vy += (rawVy - pointer.vy) * 0.35;
       }
       pointer.prevX = ax;
       pointer.prevY = ay;
       pointer.x = pt.x;
       pointer.y = pt.y;
+      pointer.lastMoveMs = nowMs;
       pointer.active = true;
       pointer.hasPrev = true;
-      fractureCrossedShards(ax, ay, pt.x, pt.y, performance.now());
+      fractureCrossedShards(ax, ay, pt.x, pt.y, nowMs);
       if (anyActive) wake();
     };
 

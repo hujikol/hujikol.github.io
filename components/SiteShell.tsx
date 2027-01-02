@@ -11,7 +11,12 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath, resolveRouteRealm } from "@/lib/sky-transitions";
+import {
+  LAND_SEAMLESS_THRESHOLD,
+  normalizeRoutePath,
+  resolveRouteRealm,
+  writePendingSkyPan,
+} from "@/lib/sky-transitions";
 import { MeadowContactCallout } from "./MeadowContactCallout";
 import { NavCtaBrushCanvas } from "./NavCtaBrushCanvas";
 import { ResumeGateDialog } from "./ResumeGateDialog";
@@ -36,8 +41,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
     paused,
     reducedMotion,
     webglFailed,
+    auroraActive,
     notFoundActive,
+    isNotFoundActiveFor,
     currentCamPosRef,
+    currentCamPagesRef,
+    currentSceneTimeRef,
+    currentDashboardSpanRef,
     togglePaused,
     setLeavingPath,
     setMeadowSunBloom,
@@ -49,9 +59,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const menuAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const motionPaused = paused || reducedMotion;
-  const isNotFoundPath = notFoundActive || resolveRouteRealm(pathname) === "atmosphere";
+  const isNotFoundPath = isNotFoundActiveFor(pathname);
   const effectivePath =
-    notFoundActive && resolveRouteRealm(pathname) !== "atmosphere"
+    isNotFoundPath && resolveRouteRealm(pathname) !== "atmosphere"
       ? "/__404__"
       : pathname;
   const isDashboardRoute = rawPathname === "/" && !notFoundActive;
@@ -187,12 +197,12 @@ export function SiteShell({ children }: { children: ReactNode }) {
       // Close any open non-top-layer detail overlay whenever header nav is clicked.
       window.dispatchEvent(new Event("close-project-detail"));
       window.dispatchEvent(new Event("close-gallery-album"));
-      if (!notFoundActive && target === pathname) {
+      if (!isNotFoundPath && target === pathname) {
         setMenuOpen(false);
         return;
       }
       const isSeamlessGroundNav =
-        !notFoundActive &&
+        !isNotFoundPath &&
         target === "/contact" &&
         currentCamPosRef.current >= LAND_SEAMLESS_THRESHOLD;
       if (isSeamlessGroundNav) {
@@ -213,10 +223,35 @@ export function SiteShell({ children }: { children: ReactNode }) {
       const exitDelayMs = motionPaused ? 220 : 210;
       leaveTimerRef.current = window.setTimeout(() => {
         leaveTimerRef.current = null;
+        if (isNotFoundPath || notFoundActive) {
+          writePendingSkyPan({
+            fromPath: "/__404__",
+            toPath: target,
+            fromCamPos: currentCamPosRef.current,
+            fromCamPages: currentCamPagesRef.current,
+            dashboardSpanPages: currentDashboardSpanRef.current,
+            sceneTime: currentSceneTimeRef.current,
+            auroraActive,
+            ts: Date.now(),
+          });
+        }
         router.push(href);
       }, exitDelayMs);
     },
-    [currentCamPosRef, effectivePath, motionPaused, notFoundActive, pathname, router, setLeavingPath],
+    [
+      auroraActive,
+      currentCamPagesRef,
+      currentCamPosRef,
+      currentDashboardSpanRef,
+      currentSceneTimeRef,
+      effectivePath,
+      isNotFoundPath,
+      motionPaused,
+      notFoundActive,
+      pathname,
+      router,
+      setLeavingPath,
+    ],
   );
 
   const scrollToTop = () => {

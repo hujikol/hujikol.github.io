@@ -21,8 +21,10 @@ import {
   ATMOSPHERE_CAM_POS,
   DEFAULT_DASHBOARD_PAGES,
   GROUND_CAM_POS,
+  HANDOFF_PAN_START_DELAY_MS,
   LAND_SEAMLESS_THRESHOLD,
   PAN_START_DELAY_MS,
+  PENDING_SKY_PAN_STORAGE_KEY,
   computeFooterLandingCamera,
   computePanEnvelope,
   getRealmCamPages,
@@ -30,6 +32,7 @@ import {
   normalizeRoutePath,
   resolveCameraPanPlan,
   resolveRouteRealm,
+  writePendingSkyPan,
   type SkyRouteRealm,
 } from "@/lib/sky-transitions";
 import { useSky } from "./SkyContext";
@@ -98,51 +101,131 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     return value;
   }
 
-  // Painted cauliflower contour density for a single sculpted cumulus cluster.
+  // Smooth maximum for organic billowing cloud lobe fusion.
+  float smax(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / max(k, 0.0001);
+    return max(a, b) + h * h * k * 0.25;
+  }
+
+  // 3-octave domain-rotated billow FBM producing crisp cauliflower cumulus tufts at Bayer resolution.
+  float billowFbm(vec2 p) {
+    float value = 0.0;
+    float amp = 0.56;
+    mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+    for (int i = 0; i < 3; i++) {
+      float n = noise(p);
+      float b = 1.0 - abs(n * 2.0 - 1.0);
+      b = b * b * (1.5 - 0.5 * b);
+      value += amp * b;
+      p = rot * p * 2.12 + vec2(3.1, 7.4);
+      amp *= 0.46;
+    }
+    return value;
+  }
+
+  // Diverse realistic cumulus formation with flat condensation base, wind shear, and cauliflower billows.
   float cumulusCluster(vec2 p, vec2 center, float size, float seed, float time) {
-    vec2 q = (p - center) / max(size, 0.001);
-    if (abs(q.x) > 2.2 || abs(q.y) > 1.7) return 0.0;
+    vec2 rawQ = (p - center) / max(size, 0.001);
+    if (abs(rawQ.x) > 2.55 || abs(rawQ.y) > 1.65) return 0.0;
 
-    float d = 0.0;
-    vec2 l0 = q - vec2(-0.52, -0.08);
-    vec2 l1 = q - vec2(0.0, 0.24 + (hash21(vec2(seed, 1.1)) - 0.5) * 0.22);
-    vec2 l2 = q - vec2(0.48, -0.05 + (hash21(vec2(seed, 2.3)) - 0.5) * 0.2);
-    vec2 l3 = q - vec2(-0.22 + (hash21(vec2(seed, 3.7)) - 0.5) * 0.2, 0.05);
-    vec2 l4 = q - vec2(0.24, 0.14);
+    float stretch = 0.90 + 0.52 * hash21(vec2(seed, 4.1));
+    float windShear = (hash21(vec2(seed, 5.7)) - 0.34) * 0.22;
+    vec2 q = vec2((rawQ.x - max(0.0, rawQ.y + 0.12) * windShear) / stretch, rawQ.y);
+    if (abs(q.x) > 2.15 || abs(q.y) > 1.45) return 0.0;
 
-    float b0 = 0.88 - length(l0 * vec2(0.88, 1.35));
-    float b1 = 0.96 - length(l1 * vec2(0.85, 1.18));
-    float b2 = 0.86 - length(l2 * vec2(0.85, 1.32));
-    float b3 = 0.92 - length(l3 * vec2(0.75, 1.15));
-    float b4 = 0.84 - length(l4 * vec2(0.92, 1.25));
-    d = max(max(max(b0, b1), max(b2, b3)), b4);
+    float peakX = (hash21(vec2(seed, 1.3)) - 0.5) * 0.46;
+    float peakH = 0.20 + hash21(vec2(seed, 1.9)) * 0.22;
+    float leftH = -0.02 + hash21(vec2(seed, 2.7)) * 0.15;
+    float rightH = -0.04 + hash21(vec2(seed, 3.5)) * 0.17;
+    float midX = -peakX * 0.48 + (hash21(vec2(seed, 6.3)) - 0.5) * 0.26;
+    float tailSign = hash21(vec2(seed, 7.9)) > 0.5 ? 1.0 : -1.0;
 
-    float baseCut = smoothstep(-0.34, -0.10, q.y);
-    d *= mix(0.28, 1.0, baseCut);
+    // 6-lobe smooth-fused cumulus silhouette: flat shelf + towering turret + shoulders + leeward wisp.
+    float bBase = 0.84 - length((q - vec2(0.0, -0.06)) * vec2(0.68, 1.55));
+    float bCrown = 0.92 - length((q - vec2(peakX, peakH)) * vec2(0.92, 1.08));
+    float bLeft = 0.84 - length((q - vec2(-0.56, leftH)) * vec2(0.92, 1.30));
+    float bRight = 0.83 - length((q - vec2(0.56, rightH)) * vec2(0.90, 1.28));
+    float bMid = 0.86 - length((q - vec2(midX, 0.11)) * vec2(0.86, 1.18));
+    float bTail = 0.72 - length((q - vec2(tailSign * 0.94, -0.08)) * vec2(0.98, 1.65));
 
-    float tex = fbm(q * vec2(3.6, 3.9) + vec2(seed * 7.3 + time * 0.014, seed * 3.1));
-    float micro = fbm(q * vec2(8.5, 8.8) + vec2(seed * 13.7, -time * 0.01));
-    return d + (tex - 0.48) * 0.58 + (micro - 0.5) * 0.20;
+    float d = smax(bBase, bCrown, 0.22);
+    d = smax(d, bLeft, 0.20);
+    d = smax(d, bRight, 0.20);
+    d = smax(d, bMid, 0.18);
+    d = smax(d, bTail, 0.16);
+
+    // Early reject empty sky pixels before evaluating any turbulence noise.
+    if (d < 0.08) return 0.0;
+
+    // Lightweight 1-octave convective curl warp + flat LCL condensation base.
+    vec2 drift = vec2(seed * 6.7 + time * 0.010, seed * 2.9 - time * 0.004);
+    float warpA = noise(q * vec2(2.4, 2.6) + drift);
+    float warpB = noise(q * vec2(2.6, 2.4) - drift * 0.6 + vec2(5.2, 1.3));
+    vec2 wq = q + vec2(warpA - 0.5, (warpB - 0.5) * 0.7) * 0.15;
+
+    float basePlane = smoothstep(-0.30, -0.02, q.y + (warpA - 0.5) * 0.09);
+    d *= mix(0.24, 1.0, basePlane);
+
+    float billow = billowFbm(wq * vec2(2.9, 3.2) + drift);
+    float micro = noise(wq * vec2(7.6, 8.0) + vec2(seed * 13.7, -time * 0.009));
+    float topWeight = mix(0.26, 0.56, smoothstep(-0.18, 0.36, q.y));
+    return d + (billow - 0.52) * topWeight + (micro - 0.50) * 0.14;
   }
 
-  // Shades density using directional sun-offset sampling for crisp anime contours.
-  vec4 shadeAnimeCloud(float density, float litDensity, float verticalBias, vec3 sunColor, vec3 midColor, vec3 shadowColor, vec3 deepColor) {
-    float alpha = smoothstep(0.45, 0.515, density);
-    if (alpha <= 0.001) return vec4(0.0);
+  // Realistic volumetric cumulus shading with crisp sunlit contours and aerial perspective.
+  vec4 shadeRealisticCloud(
+    float density,
+    float dLit,
+    float verticalBias,
+    float hazeMix,
+    vec3 skyHazeCol,
+    vec3 sunColor,
+    vec3 midColor,
+    vec3 shadowColor,
+    vec3 deepColor
+  ) {
+    float edgeSoft = mix(0.115, 0.052, smoothstep(-0.18, 0.68, verticalBias));
+    float alpha = smoothstep(0.415, 0.415 + edgeSoft, density);
+    if (alpha <= 0.002) return vec4(0.0);
 
-    float relief = clamp((density - litDensity) * 4.4 + 0.5, 0.0, 1.0);
-    float rimLight = smoothstep(0.42, 0.72, relief + verticalBias * 0.36);
-    float deepCrevice = 1.0 - smoothstep(0.18, 0.46, relief + verticalBias * 0.22);
-    float edgeHighlight = smoothstep(0.46, 0.58, density) * (1.0 - smoothstep(0.58, 0.74, density)) * smoothstep(0.35, 0.85, verticalBias + 0.4);
+    // Sculpted billow normal contour + Beer-Lambert self-shadowing + powder forward scattering.
+    float contourRelief = clamp((density - dLit) * 4.8 + 0.50, 0.0, 1.0);
+    float sunOcc = clamp((dLit - 0.32) * 1.48 + (1.0 - clamp(verticalBias + 0.35, 0.0, 1.0)) * 0.25, 0.0, 1.35);
+    float transmittance = exp(-sunOcc * 1.45);
+    float thickness = max(density - 0.39, 0.0);
+    float powder = 0.56 + 0.44 * (1.0 - exp(-thickness * 6.4));
 
-    vec3 col = mix(shadowColor, midColor, smoothstep(0.22, 0.54, rimLight));
-    col = mix(col, sunColor, smoothstep(0.54, 0.80, rimLight));
-    col = mix(col, deepColor, deepCrevice * 0.62);
-    col = mix(col, sunColor, edgeHighlight * 0.42);
-    return vec4(col, alpha);
+    float heightLit = smoothstep(-0.26, 0.72, verticalBias);
+    float directSun = clamp(
+      contourRelief * 0.54 + transmittance * 0.34 + heightLit * 0.28 - 0.14,
+      0.0,
+      1.0
+    ) * powder;
+
+    // Distinct tonal contour transitions so volumetric billows stay sculpted under Bayer dithering.
+    float bandShadow = smoothstep(0.18, 0.46, directSun);
+    float bandMid = smoothstep(0.44, 0.70, directSun);
+    float bandCrown = smoothstep(0.68, 0.90, directSun);
+
+    float baseAO = (1.0 - smoothstep(-0.28, 0.16, verticalBias)) * smoothstep(0.44, 0.76, density);
+    float creviceAO = (1.0 - smoothstep(0.14, 0.42, contourRelief)) * smoothstep(0.48, 0.78, density);
+
+    vec3 col = mix(deepColor, shadowColor, clamp(0.30 + bandShadow * 0.70 - baseAO * 0.34, 0.0, 1.0));
+    col = mix(col, midColor, bandMid);
+    col = mix(col, sunColor, bandCrown);
+    col = mix(col, deepColor, creviceAO * 0.30 + baseAO * 0.24);
+
+    // Subtle sunlit silver-lining contour rim along upper billow edges.
+    float rimEdge = smoothstep(0.415, 0.505, density) * (1.0 - smoothstep(0.515, 0.68, density));
+    float silverLining = rimEdge * smoothstep(0.32, 0.84, contourRelief) * smoothstep(-0.06, 0.52, verticalBias);
+    col = mix(col, sunColor, silverLining * 0.56);
+
+    // Integrate distant cloud shadows into atmospheric sky haze.
+    col = mix(col, skyHazeCol, hazeMix * (1.0 - bandCrown * 0.55));
+    return vec4(clamp(col, 0.0, 1.0), alpha);
   }
 
-  // World-space 2D tiled cloud spawning anchored strictly to vertical altitude.
+  // World-space 2D tiled cloud spawning anchored to real altitude bounds (returns premultiplied RGBA).
   vec4 anchoredCloudLayer(
     vec2 worldP,
     float time,
@@ -154,14 +237,22 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     float spawnThreshold,
     float seedBase,
     float densityScale,
+    float hazeMix,
+    vec3 skyHazeCol,
     vec3 sunColor,
     vec3 midColor,
     vec3 shadowColor,
     vec3 deepColor
   ) {
+    // Early reject entire layer when pixel altitude is outside this cloud deck's vertical bounds.
+    float padY = max(cellH * 1.1, baseSize * 2.2);
+    if (worldP.y < minWorldY - padY || worldP.y > maxWorldY + padY) {
+      return vec4(0.0);
+    }
+
     float baseCellX = floor(worldP.x / cellW);
     float baseCellY = floor(worldP.y / cellH);
-    vec2 sunDir = normalize(vec2(0.45, 0.88));
+    vec2 sunDir = normalize(vec2(0.44, 0.90));
     vec4 accum = vec4(0.0);
 
     for (int ky = -1; ky <= 1; ky++) {
@@ -172,22 +263,35 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
         if (exists < spawnThreshold) continue;
 
         float seed = ci * 17.3 + cj * 43.7 + seedBase * 31.1;
-        float cx = (ci + 0.18 + 0.64 * hash21(vec2(seed, 0.5))) * cellW;
+        float cx = (ci + 0.16 + 0.68 * hash21(vec2(seed, 0.5))) * cellW;
         float cy = (cj + 0.18 + 0.64 * hash21(vec2(seed, 1.7))) * cellH;
-        if (cy > maxWorldY + 0.05 || cy < minWorldY) continue;
+        if (cy > maxWorldY + 0.06 || cy < minWorldY - 0.06) continue;
 
-        float topFade = 1.0 - smoothstep(maxWorldY - 0.16, maxWorldY + 0.04, cy);
-        if (topFade <= 0.01) continue;
+        float topFade = 1.0 - smoothstep(maxWorldY - 0.16, maxWorldY + 0.05, cy);
+        float botFade = smoothstep(minWorldY - 0.06, minWorldY + 0.18, cy);
+        float altFade = topFade * botFade;
+        if (altFade <= 0.01) continue;
 
-        float sz = baseSize * (0.68 + 0.62 * hash21(vec2(seed, 3.3)));
+        float sz = baseSize * (0.72 + 0.58 * hash21(vec2(seed, 3.3)));
         float d = cumulusCluster(worldP, vec2(cx, cy), sz, seed, time);
-        if (d > 0.44) {
-          float dLit = cumulusCluster(worldP + sunDir * (sz * 0.16), vec2(cx, cy), sz, seed, time);
-          float vBias = clamp((worldP.y - cy) / max(sz * 0.65, 0.001) + 0.15, -0.5, 1.0);
-          vec4 c = shadeAnimeCloud(d, dLit, vBias, sunColor, midColor, shadowColor, deepColor);
-          c.a *= densityScale * topFade;
-          accum.rgb = mix(accum.rgb, c.rgb, c.a);
-          accum.a = max(accum.a, c.a);
+        if (d > 0.41) {
+          float dLit = cumulusCluster(worldP + sunDir * (sz * 0.14), vec2(cx, cy), sz, seed, time);
+          float vBias = clamp((worldP.y - cy) / max(sz * 0.62, 0.001) + 0.12, -0.45, 1.0);
+          vec4 c = shadeRealisticCloud(
+            d,
+            dLit,
+            vBias,
+            hazeMix,
+            skyHazeCol,
+            sunColor,
+            midColor,
+            shadowColor,
+            deepColor
+          );
+          float a = clamp(c.a * densityScale * altFade, 0.0, 1.0);
+          // Premultiplied Porter-Duff over compositing prevents dark halo artifacts at partial opacity.
+          accum.rgb = c.rgb * a + accum.rgb * (1.0 - a);
+          accum.a = a + accum.a * (1.0 - a);
         }
       }
     }
@@ -272,7 +376,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     return clamp(c0 * 0.85 + c1 * 0.92 + c2 * 0.58, 0.0, 1.0);
   }
 
-  // Asymmetric dynamic sculpted anime cumulus range behind the footer (not mirrored).
+  // Asymmetric dynamic sculpted cumulus horizon range for the /gallery cloud sea.
   float footerCumulusRange(vec2 footUv, float aspect, float time) {
     float swayR = sin(time * 0.08) * 0.04 - time * 0.008;
     float swayL = sin(time * 0.065 + 1.4) * 0.03 + time * 0.006;
@@ -283,28 +387,51 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     float r1 = cumulusCluster(p, vec2(0.73 * aspect + swayR * 0.8, 0.20), 0.33, 17.8, time);
     float r2 = cumulusCluster(p, vec2(0.60 * aspect + swayR * 0.55, 0.07), 0.23, 27.3, time);
     float r3 = cumulusCluster(p, vec2(1.00 * aspect + swayR * 1.05, 0.45), 0.42, 31.7, time);
-    float rightMassif = max(max(r0, r1), max(r2, r3));
+    float rightMassif = smax(smax(r0, r1, 0.14), smax(r2, r3, 0.14), 0.14);
 
     // Distinct lower stepped left bank with receding mid-left spire.
     float l0 = cumulusCluster(p, vec2(0.05 * aspect + swayL * 0.7, 0.17), 0.35, 4.2, time);
     float l1 = cumulusCluster(p, vec2(0.20 * aspect + swayL * 0.5, 0.10), 0.25, 11.1, time);
     float lSpire = cumulusCluster(p, vec2(0.29 * aspect + swayL, 0.24), 0.20, 21.5, time);
-    float leftBank = max(max(l0, l1), lSpire);
+    float leftBank = smax(smax(l0, l1, 0.14), lSpire, 0.14);
 
     // Off-center sculpted low horizon shelf dipping into a sunlit valley at x = 0.44.
     float vx = (footUv.x - 0.44) * 3.1;
     float ridgeH = 0.14 + 0.15 * smoothstep(0.48, 0.96, footUv.x)
       + 0.07 * (1.0 - smoothstep(0.0, 0.36, footUv.x))
       - 0.08 * exp(-(vx * vx));
-    float tex = fbm(p * vec2(4.6, 5.2) + vec2(-time * 0.014, 2.2));
-    float fine = fbm(p * vec2(10.8, 11.4) + vec2(time * 0.011, 5.4));
-    float baseShelf = (ridgeH - footUv.y) * 2.4 + 0.46 + (tex - 0.48) * 0.58 + (fine - 0.5) * 0.22;
+    float tex = billowFbm(p * vec2(3.8, 4.4) + vec2(-time * 0.012, 2.2));
+    float fine = fbm(p * vec2(10.2, 10.8) + vec2(time * 0.010, 5.4));
+    float baseShelf = (ridgeH - footUv.y) * 2.4 + 0.45 + (tex - 0.50) * 0.52 + (fine - 0.5) * 0.18;
 
     // Drifting low valley cloud wisp gliding left-to-right across the warm valley gap.
     float wispX = mod(time * 0.032 + 0.35, aspect + 0.9) - 0.45;
     float wisp = cumulusCluster(p, vec2(wispX, 0.05 + sin(time * 0.22) * 0.02), 0.16, 39.2, time);
 
-    return max(max(rightMassif, leftBank), max(baseShelf, wisp));
+    return smax(smax(rightMassif, leftBank, 0.12), max(baseShelf, wisp), 0.10);
+  }
+
+  // High fair-weather cumulus clusters floating serenely ABOVE the meadow ridge line (never behind hills).
+  float meadowCumulusFormation(vec2 mUv, float aspect, float time) {
+    if (mUv.y < 0.42 || mUv.y > 1.05) return 0.0;
+    float driftSlow = sin(time * 0.045) * 0.045;
+    float driftAlt = sin(time * 0.038 + 1.9) * 0.035;
+    vec2 p = vec2(mUv.x * aspect, mUv.y);
+
+    // Sunlit right-sky fair-weather cumulus massif hovering clearly above the right hillside.
+    float c0 = cumulusCluster(p, vec2(0.80 * aspect + driftSlow, 0.65), 0.21, 14.6, time);
+    float c1 = cumulusCluster(p, vec2(0.95 * aspect + driftSlow * 0.8, 0.61), 0.17, 23.2, time);
+    float c2 = cumulusCluster(p, vec2(0.65 * aspect + driftSlow * 1.1, 0.72), 0.135, 34.8, time);
+    float rightGroup = smax(smax(c0, c1, 0.15), c2, 0.14);
+
+    // Subtle high-altitude fair-weather puffs balancing the upper-left and upper-mid sky.
+    float cLeft = cumulusCluster(p, vec2(0.14 * aspect + driftAlt, 0.84), 0.115, 7.3, time);
+    float cFar = cumulusCluster(p, vec2(0.45 * aspect - driftAlt * 0.7, 0.86), 0.095, 42.1, time);
+
+    float combined = max(rightGroup, max(cLeft, cFar));
+    // Softly keep fair-weather bases cleanly above the distant meadow horizon line.
+    float horizonClear = smoothstep(0.44, 0.54, mUv.y);
+    return combined * mix(0.25, 1.0, horizonClear);
   }
 
   // Deep outer space galaxy band, off-center spiral galaxy, layered nebulas, and 3-tier stars.
@@ -833,8 +960,12 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     float sunMix = mix(mix(mix(0.24, 0.85, footerReveal) * entry, 0.72, horizonMode), meadowSunStrength, meadowSkyMix);
     sky = mix(sky, vec3(1.0, 0.95, 0.78), sunGlow * sunMix * (1.0 - spaceMix));
 
+    // Unified atmospheric vertical descent coordinate so all Dashboard cloud layers rise smoothly without stalling behind hills.
+    float skyTravel = max(camPos, 0.0) * 2.55;
+    float cloudPanY = mix(skyTravel, uCamPages + uWanderPan.y, uCloudSea);
+
     // High cirrus streaks appear once descending into the stratosphere.
-    float cirrusWorldY = uv.y - (uCamPages + uWanderPan.y) * 0.24;
+    float cirrusWorldY = uv.y - cloudPanY * 0.22;
     float cirrusVis = mix(entry, 1.0, uCloudSea) * (1.0 - uAurora) * mix(1.0, 0.45, uCloudSea) * (1.0 - spaceMix) * (1.0 - meadowSkyMix * 0.55);
     if (cirrusVis > 0.01) {
       float sideQuiet = smoothstep(0.24, 0.82, uv.x);
@@ -900,95 +1031,128 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       color = color * (1.0 - limbA) + limbRgb * limbActive;
     }
 
-    // High-contrast anime cumulus palette matching sculpted sunlit rims and indigo shadows.
+    // Realistic sunlit cumulus palette with warm ivory crowns, cool cerulean shadows, and atmospheric perspective.
     float stratoTint = (1.0 - smoothstep(0.0, 0.45, sc)) * (1.0 - uCloudSea);
-    vec3 cloudSun = mix(vec3(1.0, 0.97, 0.85), vec3(0.84, 0.90, 0.98), stratoTint * 0.45);
-    vec3 cloudMid = mix(vec3(0.92, 0.92, 0.90), vec3(0.76, 0.84, 0.96), stratoTint * 0.45);
-    vec3 cloudShadow = vec3(0.45, 0.62, 0.87);
-    vec3 cloudDeep = vec3(0.22, 0.39, 0.72);
+    vec3 cloudSun = mix(vec3(1.0, 0.985, 0.93), vec3(0.88, 0.93, 1.0), stratoTint * 0.42);
+    vec3 cloudMid = mix(vec3(0.92, 0.94, 0.96), vec3(0.78, 0.86, 0.97), stratoTint * 0.42);
+    vec3 cloudShadow = vec3(0.49, 0.66, 0.89);
+    vec3 cloudDeep = vec3(0.27, 0.45, 0.76);
+    vec3 localSkyHaze = mix(horizonTop, midTop, smoothstep(0.10, 0.72, uv.y));
 
-    // Three world-anchored sculpted anime cloud layers panning continuously with uCamPages.
-    // Retain a gentle faded veil behind the meadow hill when on land so sky depth stays layered.
-    float cloudEntry = mix(smoothstep(0.12, 0.36, sc), 1.0, uCloudSea) * (1.0 - spaceMix) * mix(1.0, 0.22, meadowSkyMix);
+    // Three world-anchored realistic contoured cumulus layers with physical altitude floors above the meadow.
+    // As you descend toward the meadow, near and mid decks pass smoothly UP overhead instead of hiding behind hills.
+    float meadowPanT = clamp((camPos - 1.00) / 0.62, 0.0, 1.0);
+    float cloudEntry = mix(smoothstep(0.08, 0.30, sc), 1.0, uCloudSea) * (1.0 - spaceMix);
     if (cloudEntry > 0.005) {
-      vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.008 + parallax.x * 0.30 + uWanderPan.x * 0.28, uv.y - (uCamPages + uWanderPan.y) * 0.28);
+      vec2 worldFar = vec2(uv.x * uAspect + uTime * 0.007 + parallax.x * 0.28 + uWanderPan.x * 0.28, uv.y - cloudPanY * 0.28);
       vec4 farLayer = anchoredCloudLayer(
         worldFar, uTime,
-        0.88, 0.40,
-        mix(0.115, 0.145, uCloudSea),
-        mix(-4.5, -8.0, uCloudSea),
-        mix(mix(0.62, -0.04, uAurora), 8.0, uCloudSea),
-        mix(0.46, 0.24, uCloudSea),
+        0.96, 0.42,
+        mix(0.125, 0.150, uCloudSea),
+        mix(-0.56, -8.0, uCloudSea),
+        mix(mix(0.24, -0.14, uAurora), 8.0, uCloudSea),
+        mix(0.42, 0.24, uCloudSea),
         1.7,
-        mix(0.88, 0.90, uCloudSea) * cloudEntry,
+        mix(0.88, 0.90, uCloudSea) * cloudEntry * mix(1.0, 0.62, meadowPanT * (1.0 - uCloudSea)),
+        mix(0.32, 0.20, uCloudSea),
+        localSkyHaze,
         cloudSun, cloudMid, cloudShadow, cloudDeep
       );
-      color = mix(color, farLayer.rgb, farLayer.a);
+      color = farLayer.rgb + color * (1.0 - farLayer.a);
 
-      vec2 worldMid = vec2(uv.x * uAspect + uTime * 0.014 + parallax.x * 0.56 + uWanderPan.x * 0.56, uv.y - (uCamPages + uWanderPan.y) * 0.56);
+      vec2 worldMid = vec2(uv.x * uAspect + uTime * 0.012 + parallax.x * 0.52 + uWanderPan.x * 0.52, uv.y - cloudPanY * 0.46);
       vec4 midLayer = anchoredCloudLayer(
         worldMid, uTime,
-        1.08, 0.46,
-        mix(0.155, 0.195, uCloudSea),
-        mix(-4.5, -8.0, uCloudSea),
-        mix(mix(0.32, -0.12, uAurora), 8.0, uCloudSea),
-        mix(0.50, 0.32, uCloudSea),
+        1.16, 0.48,
+        mix(0.165, 0.200, uCloudSea),
+        mix(-1.06, -8.0, uCloudSea),
+        mix(mix(-0.06, -0.24, uAurora), 8.0, uCloudSea),
+        mix(0.48, 0.32, uCloudSea),
         5.9,
         mix(0.94, 0.95, uCloudSea) * cloudEntry,
+        mix(0.16, 0.10, uCloudSea),
+        localSkyHaze,
         cloudSun, cloudMid, cloudShadow, cloudDeep
       );
-      color = mix(color, midLayer.rgb, midLayer.a);
+      color = midLayer.rgb + color * (1.0 - midLayer.a);
 
-      vec2 worldNear = vec2(uv.x * uAspect + uTime * 0.020 + parallax.x * 0.84 + uWanderPan.x * 0.84, uv.y - (uCamPages + uWanderPan.y) * 0.84);
+      vec2 worldNear = vec2(uv.x * uAspect + uTime * 0.018 + parallax.x * 0.78 + uWanderPan.x * 0.78, uv.y - cloudPanY * 0.68);
       vec4 nearLayer = anchoredCloudLayer(
         worldNear, uTime,
-        1.32, 0.56,
-        mix(0.195, 0.230, uCloudSea),
-        mix(-4.5, -8.0, uCloudSea),
-        mix(mix(0.08, -0.20, uAurora), 8.0, uCloudSea),
-        mix(0.56, 0.44, uCloudSea),
+        1.38, 0.56,
+        mix(0.205, 0.235, uCloudSea),
+        mix(-1.44, -8.0, uCloudSea),
+        mix(mix(-0.30, -0.44, uAurora), 8.0, uCloudSea),
+        mix(0.54, 0.44, uCloudSea),
         11.4,
         0.96 * cloudEntry,
+        0.05,
+        localSkyHaze,
         cloudSun, cloudMid, cloudShadow, cloudDeep
       );
-      color = mix(color, nearLayer.rgb, nearLayer.a);
+      color = nearLayer.rgb + color * (1.0 - nearLayer.a);
     }
 
-    // Wispy diagonal cirrus cloud bands sweeping rightward across the cobalt meadow sky.
-    if (meadowSkyMix > 0.02) {
-      float mPan = (1.0 - meadowSkyMix) * 0.42;
-      vec2 mUv = vec2(uv.x * uAspect - uTime * 0.024 * idleAlive + parallax.x * 0.18, uv.y + mPan);
+    // Meadow sky: diagonal sunlit cirrus + realistic fair-weather cumulus rising cleanly WITH the sky above the hills.
+    if (meadowSkyMix > 0.02 && horizonMode < 0.98) {
+      float meadowSkyRise = (1.0 - meadowPanT) * 0.66;
+      vec2 mUv = vec2(uv.x * uAspect - uTime * 0.024 + parallax.x * 0.18, uv.y + meadowSkyRise * 0.72);
       float diag1 = mUv.y + mUv.x * 0.24;
       float band1 = exp(-pow(abs(diag1 - 0.80) * 14.0, 1.8));
       float band2 = exp(-pow(abs(diag1 - 0.68) * 18.0, 1.8));
       float wispy = fbm(vec2(mUv.x * 3.6 + mUv.y * 1.4, mUv.y * 9.5 - mUv.x * 1.8));
       float wispyFine = fbm(vec2(mUv.x * 10.5 - 0.8, mUv.y * 22.0));
       float cShape = smoothstep(0.42, 0.78, wispy * 0.75 + wispyFine * 0.35) * clamp(band1 + band2 * 0.82, 0.0, 1.0);
-      float cMask = smoothstep(0.18, 0.62, cShape) * smoothstep(0.32, 0.48, uv.y + mPan);
-      vec3 cCol = mix(vec3(0.60, 0.82, 0.99), vec3(0.95, 0.98, 1.0), smoothstep(0.35, 0.82, cShape));
-      color = mix(color, cCol, cMask * meadowSkyMix * 0.76);
+      float cMask = smoothstep(0.18, 0.62, cShape) * smoothstep(0.36, 0.52, uv.y + meadowSkyRise * 0.72);
+      vec3 cCol = mix(vec3(0.60, 0.82, 0.99), vec3(0.96, 0.985, 1.0), smoothstep(0.35, 0.82, cShape));
+      color = mix(color, cCol, cMask * meadowSkyMix * (1.0 - horizonMode) * 0.72);
+
+      // Fair-weather sunlit cumulus clusters rising in coherent parallax ABOVE the meadow hilltops.
+      vec2 mcUv = vec2(uv.x + parallax.x * 0.26, uv.y + meadowSkyRise);
+      float dMeadowC = meadowCumulusFormation(mcUv, uAspect, uTime);
+      if (dMeadowC > 0.41) {
+        vec2 mSunDir = normalize(vec2(0.40, 0.92));
+        float dMeadowLit = meadowCumulusFormation(mcUv + vec2(mSunDir.x / max(uAspect, 0.5), mSunDir.y) * 0.024, uAspect, uTime);
+        float mVbias = clamp((mcUv.y - 0.56) * 3.1, -0.35, 1.0);
+        vec4 meadowCloud = shadeRealisticCloud(
+          dMeadowC,
+          dMeadowLit,
+          mVbias,
+          0.18,
+          horizonTop,
+          vec3(1.0, 0.99, 0.94),
+          vec3(0.93, 0.96, 0.99),
+          vec3(0.52, 0.72, 0.93),
+          vec3(0.28, 0.50, 0.80)
+        );
+        float mCloudVis = smoothstep(0.18, 0.85, meadowSkyMix) * (1.0 - horizonMode);
+        color = mix(color, meadowCloud.rgb, meadowCloud.a * mCloudVis * 0.92);
+      }
     }
 
-    // Asymmetric dynamic sculpted anime cumulus horizon range rising into view and resting gently behind the green hill with a soft fade-out.
-    if (horizonBankReveal > 0.005) {
-      float groundSettle = clamp((camPos - 1.00) / 0.62, 0.0, 1.0) * 0.14;
-      float riseOffset = (1.0 - horizonBankReveal) * 0.58 - groundSettle;
+    // Panoramic contoured cumulus horizon sea strictly for /gallery (Cumulus Horizon realm).
+    if (horizonMode > 0.005) {
+      float riseOffset = (1.0 - horizonMode) * 0.58;
       vec2 footUv = vec2(uv.x + parallax.x * 0.6 + uWanderPan.x * 0.22 * horizonMode, uv.y + riseOffset + uWanderPan.y * 0.09 * horizonMode);
       float dBank = footerCumulusRange(footUv, uAspect, uTime);
-      float dBankLit = footerCumulusRange(footUv + vec2((0.44 - footUv.x) * 0.055, 0.032), uAspect, uTime);
-      vec4 footCloud = shadeAnimeCloud(
-        dBank,
-        dBankLit,
-        clamp(footUv.y * 1.8 - 0.05 + sunGlow * 0.35, -0.4, 1.0),
-        vec3(1.0, 0.97, 0.85),
-        vec3(0.94, 0.93, 0.90),
-        vec3(0.46, 0.63, 0.88),
-        vec3(0.21, 0.38, 0.72)
-      );
-      vec3 valleyGlow = mix(footCloud.rgb, vec3(1.0, 0.94, 0.76), (1.0 - smoothstep(0.0, 0.16, footUv.y)) * sunGlow * 0.72);
-      vec3 fadedCloudRgb = mix(valleyGlow, horizonTop, meadowSkyMix * 0.34);
-      float cloudBankAlpha = footCloud.a * smoothstep(0.0, 0.25, horizonBankReveal) * mix(1.0, 0.56, meadowSkyMix);
-      color = mix(color, fadedCloudRgb, cloudBankAlpha);
+      if (dBank > 0.41) {
+        vec2 bankSunDir = vec2((0.44 - footUv.x) * 0.048, 0.028);
+        float dBankLit = footerCumulusRange(footUv + bankSunDir, uAspect, uTime);
+        vec4 footCloud = shadeRealisticCloud(
+          dBank,
+          dBankLit,
+          clamp(footUv.y * 1.8 - 0.05 + sunGlow * 0.35, -0.4, 1.0),
+          0.10,
+          horizonTop,
+          vec3(1.0, 0.985, 0.91),
+          vec3(0.94, 0.95, 0.97),
+          vec3(0.48, 0.66, 0.89),
+          vec3(0.24, 0.42, 0.74)
+        );
+        vec3 valleyGlow = mix(footCloud.rgb, vec3(1.0, 0.95, 0.80), (1.0 - smoothstep(0.0, 0.16, footUv.y)) * sunGlow * 0.68);
+        float cloudBankAlpha = footCloud.a * smoothstep(0.0, 0.25, horizonMode);
+        color = mix(color, valleyGlow, cloudBankAlpha);
+      }
     }
 
     // Open field of rolling green hills with lone wind-swaying tree rising physically when panning down into /contact.
@@ -1538,10 +1702,16 @@ export function DitherSkyCanvas() {
   const {
     paused,
     reducedMotion,
+    webglFailed,
     auroraActive,
     leavingPath,
     notFoundActive,
+    isNotFoundActiveFor,
+    consumeInitialSkyPan,
     currentCamPosRef,
+    currentCamPagesRef,
+    currentSceneTimeRef,
+    currentDashboardSpanRef,
     wanderStateRef,
     meadowEffectRef,
     setCue,
@@ -1550,8 +1720,9 @@ export function DitherSkyCanvas() {
     setAuroraActive,
     setTransitionState,
   } = useSky();
+  const isNotFoundHere = isNotFoundActiveFor(pathname);
   const effectivePath =
-    notFoundActive && resolveRouteRealm(pathname) !== "atmosphere"
+    isNotFoundHere && resolveRouteRealm(pathname) !== "atmosphere"
       ? "/__404__"
       : pathname;
   const initialRealm = resolveRouteRealm(effectivePath);
@@ -1559,7 +1730,7 @@ export function DitherSkyCanvas() {
   const initialCamPages = getRealmCamPages(initialRealm, DEFAULT_DASHBOARD_PAGES);
   const initialHorizonTarget = initialRealm === "horizon" ? 1 : 0;
   const isDashboardRef = useRef(effectivePath === "/");
-  const notFoundRef = useRef(notFoundActive);
+  const notFoundRef = useRef(isNotFoundHere);
   const prevPathRef = useRef(effectivePath);
   const pendingOriginRef = useRef<PendingOrigin | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1594,7 +1765,7 @@ export function DitherSkyCanvas() {
   }, [auroraActive]);
 
   useEffect(() => {
-    notFoundRef.current = notFoundActive;
+    notFoundRef.current = isNotFoundHere;
     isDashboardRef.current = effectivePath === "/";
     if (!isDashboardRef.current) {
       document.body.classList.remove("cursor-imagination");
@@ -1625,6 +1796,14 @@ export function DitherSkyCanvas() {
         setTransitionState(plan.toRealm, 0, false, 0, 0);
       }
       return;
+    }
+
+    if (resolveRouteRealm(prevPath) !== "atmosphere") {
+      try {
+        window.sessionStorage.removeItem(PENDING_SKY_PAN_STORAGE_KEY);
+      } catch {
+        // Ignore storage restrictions.
+      }
     }
 
     const toHorizonTarget = plan.toRealm === "horizon" ? 1 : 0;
@@ -1673,6 +1852,14 @@ export function DitherSkyCanvas() {
       tState.camPagesCurrent = originCamPages;
       tState.panVelCurrent = 0;
       currentCamPosRef.current = originCamPos;
+      if (
+        plan.fromRealm === "atmosphere" &&
+        plan.toRealm === "dashboard" &&
+        !new URLSearchParams(window.location.search).has("aurora")
+      ) {
+        auroraTargetRef.current = 1;
+        setAuroraActive(true);
+      }
       setTransitionState(
         plan.toRealm,
         plan.direction,
@@ -1682,7 +1869,14 @@ export function DitherSkyCanvas() {
       );
     }
     window.dispatchEvent(new Event("sky-motion-sync"));
-  }, [effectivePath, notFoundActive, setTransitionState, currentCamPosRef]);
+  }, [
+    effectivePath,
+    isNotFoundHere,
+    notFoundActive,
+    setAuroraActive,
+    setTransitionState,
+    currentCamPosRef,
+  ]);
 
   useEffect(() => {
     motionRef.current = { paused, reducedMotion };
@@ -1692,7 +1886,81 @@ export function DitherSkyCanvas() {
     const container = containerRef.current;
     if (!container) return;
 
-    const auroraOn = resolveAuroraMode(window.location.search);
+    const mountPath = prevPathRef.current;
+    const handoff = consumeInitialSkyPan(mountPath);
+    const searchParams = new URLSearchParams(window.location.search);
+    const hasExplicitAuroraParam = searchParams.has("aurora");
+    let auroraOn = resolveAuroraMode(window.location.search);
+    let initialSceneTime = INITIAL_SCENE_TIME;
+    let pendingHandoffStart = false;
+
+    if (handoff) {
+      const elapsedSec = Math.max(0, Math.min(2.5, (Date.now() - handoff.ts) / 1000));
+      initialSceneTime = handoff.sceneTime + elapsedSec;
+      const fromRealmHandoff = resolveRouteRealm(handoff.fromPath);
+      if (
+        !hasExplicitAuroraParam &&
+        fromRealmHandoff === "atmosphere" &&
+        mountPath === "/"
+      ) {
+        // Panning down from 404 deep space into Dashboard reliably unveils the aurora horizon.
+        auroraOn = true;
+      } else if (!hasExplicitAuroraParam && typeof handoff.auroraActive === "boolean") {
+        auroraOn = handoff.auroraActive;
+      }
+
+      const prefersReducedAtMount =
+        motionRef.current.paused ||
+        motionRef.current.reducedMotion ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const handoffPlan = resolveCameraPanPlan(
+        handoff.fromPath,
+        mountPath,
+        handoff.fromCamPos,
+      );
+      if (!prefersReducedAtMount && handoffPlan.direction !== 0) {
+        const tState = transRef.current;
+        const toHorizonTarget = handoffPlan.toRealm === "horizon" ? 1 : 0;
+        const fromHorizonTarget = handoffPlan.fromRealm === "horizon" ? 1 : 0;
+        const toCamPages = getRealmCamPages(
+          handoffPlan.toRealm,
+          handoff.dashboardSpanPages,
+        );
+        tState.active = true;
+        // Defer pan start clock until after WebGL context init and shader compilation finish.
+        tState.startMs = Number.POSITIVE_INFINITY;
+        pendingHandoffStart = true;
+        tState.durationMs = handoffPlan.durationMs;
+        tState.dir = handoffPlan.direction;
+        tState.panDistance = handoffPlan.distance;
+        tState.fromRealm = handoffPlan.fromRealm;
+        tState.toRealm = handoffPlan.toRealm;
+        tState.fromCamPos = handoff.fromCamPos;
+        tState.toCamPos = handoffPlan.toCamPos;
+        tState.fromCamPages = handoff.fromCamPages;
+        tState.toCamPages = toCamPages;
+        tState.fromHorizonTarget = fromHorizonTarget;
+        tState.toHorizonTarget = toHorizonTarget;
+        tState.camPosCurrent = handoff.fromCamPos;
+        tState.camPagesCurrent = handoff.fromCamPages;
+        tState.horizonTargetCurrent = fromHorizonTarget;
+        tState.heroOpacityCurrent = 0;
+        tState.panVelCurrent = 0;
+        tState.dashboardSpanPages = handoff.dashboardSpanPages;
+        currentCamPosRef.current = handoff.fromCamPos;
+        currentCamPagesRef.current = handoff.fromCamPages;
+        currentSceneTimeRef.current = initialSceneTime;
+        currentDashboardSpanRef.current = handoff.dashboardSpanPages;
+        setTransitionState(
+          handoffPlan.toRealm,
+          handoffPlan.direction,
+          true,
+          handoffPlan.distance,
+          handoffPlan.durationMs,
+        );
+      }
+    }
+
     auroraTargetRef.current = auroraOn ? 1 : 0;
     setAuroraActive(auroraOn);
 
@@ -1704,6 +1972,12 @@ export function DitherSkyCanvas() {
         powerPreference: "low-power",
       });
     } catch {
+      document.documentElement.classList.remove("is-pan-handoff-space");
+      window.dispatchEvent(
+        new CustomEvent("sky-handoff-pan-started", {
+          detail: { durationMs: 0, delayMs: 0 },
+        }),
+      );
       setWebglFailed(true);
       return;
     }
@@ -1719,10 +1993,10 @@ export function DitherSkyCanvas() {
     renderer.domElement.className = "sky-canvas";
     renderer.domElement.dataset.renderer = "webgl";
     renderer.domElement.dataset.skyRealm = transRef.current.toRealm;
-    renderer.domElement.dataset.panActive = "false";
-    renderer.domElement.dataset.panDir = "0";
-    renderer.domElement.dataset.panDistance = "0.00";
-    renderer.domElement.dataset.panDuration = "0";
+    renderer.domElement.dataset.panActive = transRef.current.active ? "true" : "false";
+    renderer.domElement.dataset.panDir = String(transRef.current.active ? transRef.current.dir : 0);
+    renderer.domElement.dataset.panDistance = transRef.current.panDistance.toFixed(2);
+    renderer.domElement.dataset.panDuration = String(transRef.current.durationMs);
     renderer.domElement.dataset.camPos = transRef.current.camPosCurrent.toFixed(3);
     renderer.domElement.setAttribute("aria-hidden", "true");
     container.appendChild(renderer.domElement);
@@ -2072,7 +2346,7 @@ export function DitherSkyCanvas() {
     let currentAspect = aspect0;
     let viewportW = width0;
     let viewportH = height0;
-    let sceneTime = INITIAL_SCENE_TIME;
+    let sceneTime = initialSceneTime;
     let lastCueUpdate = -1;
     let lastCue = "";
     let lastAtmoAlt = -1;
@@ -2438,6 +2712,9 @@ export function DitherSkyCanvas() {
 
       const camPos = tState.camPosCurrent;
       currentCamPosRef.current = camPos;
+      currentCamPagesRef.current = tState.camPagesCurrent;
+      currentSceneTimeRef.current = t;
+      currentDashboardSpanRef.current = tState.dashboardSpanPages;
       const camClamped = Math.max(0, Math.min(1, camPos));
       const spaceMix = smoothstep(-0.02, -0.32, camPos);
       // Do not jump straight to wander.cloudDensity while panning into /gallery,
@@ -2893,6 +3170,30 @@ export function DitherSkyCanvas() {
     renderFrame();
     syncLoop();
 
+    let clearHandoffRaf = 0;
+    if (
+      pendingHandoffStart ||
+      document.documentElement.classList.contains("is-pan-handoff-space")
+    ) {
+      clearHandoffRaf = window.requestAnimationFrame(() => {
+        clearHandoffRaf = 0;
+        document.documentElement.classList.remove("is-pan-handoff-space");
+        if (pendingHandoffStart && transRef.current.active) {
+          pendingHandoffStart = false;
+          transRef.current.startMs =
+            performance.now() + HANDOFF_PAN_START_DELAY_MS;
+          window.dispatchEvent(
+            new CustomEvent("sky-handoff-pan-started", {
+              detail: {
+                durationMs: transRef.current.durationMs,
+                delayMs: HANDOFF_PAN_START_DELAY_MS,
+              },
+            }),
+          );
+        }
+      });
+    }
+
     if ("fonts" in document) {
       const rootStyle = getComputedStyle(document.documentElement);
       const primaryDisplay = rootStyle
@@ -3073,6 +3374,21 @@ export function DitherSkyCanvas() {
       ) {
         tState.seamlessHoldUntil = performance.now() + 1200;
       }
+      if (
+        notFoundRef.current ||
+        resolveRouteRealm(prevPathRef.current) === "atmosphere"
+      ) {
+        writePendingSkyPan({
+          fromPath: "/__404__",
+          toPath: cleanHref,
+          fromCamPos: tState.camPosCurrent,
+          fromCamPages: tState.camPagesCurrent,
+          dashboardSpanPages: tState.dashboardSpanPages,
+          sceneTime,
+          auroraActive: auroraTargetRef.current > 0.5,
+          ts: Date.now(),
+        });
+      }
       pendingOriginRef.current = {
         camPos: tState.camPosCurrent,
         camPages: tState.camPagesCurrent,
@@ -3103,6 +3419,8 @@ export function DitherSkyCanvas() {
     return () => {
       disposed = true;
       if (scrollRafId !== 0) window.cancelAnimationFrame(scrollRafId);
+      if (clearHandoffRaf !== 0) window.cancelAnimationFrame(clearHandoffRaf);
+      document.documentElement.classList.remove("is-pan-handoff-space");
       document.body.classList.remove("cursor-imagination");
       wanderStateRef.current.onManualMove = null;
       renderer.setAnimationLoop(null);
@@ -3134,9 +3452,13 @@ export function DitherSkyCanvas() {
     setAtmosphere,
     setAuroraActive,
     setTransitionState,
+    consumeInitialSkyPan,
     wanderStateRef,
     meadowEffectRef,
     currentCamPosRef,
+    currentCamPagesRef,
+    currentSceneTimeRef,
+    currentDashboardSpanRef,
   ]);
 
   useEffect(() => {
@@ -3144,15 +3466,18 @@ export function DitherSkyCanvas() {
   }, [paused, reducedMotion]);
 
   const staticRouteFading = (paused || reducedMotion) && leavingPath !== null;
+  const backdropClassName = [
+    "sky-backdrop",
+    webglFailed ? "is-webgl-fallback" : "",
+    staticRouteFading ? "is-static-route-fading" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div
       ref={containerRef}
-      className={
-        staticRouteFading
-          ? "sky-backdrop is-static-route-fading"
-          : "sky-backdrop"
-      }
+      className={backdropClassName}
       aria-hidden="true"
     />
   );

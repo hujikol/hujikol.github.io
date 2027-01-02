@@ -64,13 +64,16 @@ import {
   GROUND_CAM_POS,
   LAND_SEAMLESS_THRESHOLD,
   PAN_START_DELAY_MS,
+  PENDING_SKY_PAN_TTL_MS,
   computeContentRevealDelaySec,
   computeFooterLandingCamera,
   computePanEnvelope,
   getRealmCamPages,
   getRealmCamPos,
+  parsePendingSkyPan,
   resolveCameraPanPlan,
   resolveRouteRealm,
+  serializePendingSkyPan,
 } from "../lib/sky-transitions.ts";
 import {
   RESUME_GATE_HEADER_NAME,
@@ -837,8 +840,81 @@ test("OWASP resume auth validates input strictly, compares in constant time, enf
   assert.ok(Math.abs(visualCenterY - 900 * 0.35) < 1.5);
 });
 
+test("404 styling/scroll-lock, contoured cloud rework, and cross-reload 404 pan handoff work as expected", () => {
+  const now = 1_700_000_000_000;
+  const serialized = serializePendingSkyPan({
+    fromPath: "/__404__",
+    toPath: "/contact/",
+    fromCamPos: -0.38,
+    fromCamPages: -0.95,
+    dashboardSpanPages: 2.8,
+    sceneTime: 12.5,
+    auroraActive: true,
+    ts: now,
+  });
 
+  // Matches normalized target path within TTL
+  const parsed = parsePendingSkyPan(serialized, "/contact", now + 450);
+  assert.ok(parsed);
+  assert.equal(parsed.fromPath, "/__404__");
+  assert.equal(parsed.toPath, "/contact");
+  assert.equal(parsed.fromCamPos, -0.38);
+  assert.equal(parsed.fromCamPages, -0.95);
+  assert.equal(parsed.auroraActive, true);
 
+  // Rejects mismatched target route or expired payload
+  assert.equal(parsePendingSkyPan(serialized, "/", now + 450), null);
+  assert.equal(
+    parsePendingSkyPan(serialized, "/contact", now + PENDING_SKY_PAN_TTL_MS + 100),
+    null,
+  );
+  assert.equal(parsePendingSkyPan("not-json", "/contact", now), null);
 
+  // Verify 404 white sans-serif typography, smooth brush sprite, and vertical scroll lock
+  const globalsCss = fs.readFileSync(path.join("app", "globals.css"), "utf8");
+  const notFoundCodeBlock = globalsCss.match(/\.not-found-code\s*\{[\s\S]*?\}/);
+  assert.ok(
+    notFoundCodeBlock &&
+      notFoundCodeBlock[0].includes("font-family: var(--font-display);") &&
+      notFoundCodeBlock[0].includes("color: #ffffff;"),
+    ".not-found-code must use sans-serif display font and pure white color",
+  );
+  assert.ok(
+    globalsCss.includes("html.not-found-scroll-locked") &&
+      globalsCss.includes("overflow: hidden;"),
+    "404 page must enforce viewport vertical scroll lock",
+  );
+  assert.ok(
+    globalsCss.includes("html.is-pan-handoff-space"),
+    "404 pan handoff pre-paint CSS guard must exist",
+  );
+  const skyBackdropBlock = globalsCss.match(/\.sky-backdrop\s*\{[\s\S]*?\}/);
+  assert.ok(
+    skyBackdropBlock && !skyBackdropBlock[0].includes("sky-dither.png"),
+    ".sky-backdrop must not paint static sky-dither.png before WebGL mounts",
+  );
+  const skyFallbackBlock = globalsCss.match(/\.sky-backdrop\.is-webgl-fallback\s*\{[\s\S]*?\}/);
+  assert.ok(
+    skyFallbackBlock && skyFallbackBlock[0].includes("sky-dither.png"),
+    "static sky-dither.png fallback must be scoped to .sky-backdrop.is-webgl-fallback",
+  );
 
+  const notFoundSrc = fs.readFileSync(
+    path.join("components", "NotFoundExperience.tsx"),
+    "utf8",
+  );
+  assert.ok(notFoundSrc.includes("createErosionBrushCanvas"));
+  assert.ok(notFoundSrc.includes('gctx.fillStyle = "#ffffff"'));
+  assert.ok(notFoundSrc.includes("not-found-scroll-locked"));
 
+  // Verify reworked realistic contoured clouds & premultiplied compositing in DitherSkyCanvas
+  const skyCanvasSrc = fs.readFileSync(
+    path.join("components", "DitherSkyCanvas.tsx"),
+    "utf8",
+  );
+  assert.ok(skyCanvasSrc.includes("billowFbm"));
+  assert.ok(skyCanvasSrc.includes("shadeRealisticCloud"));
+  assert.ok(skyCanvasSrc.includes("meadowCumulusFormation"));
+  assert.ok(skyCanvasSrc.includes("consumeInitialSkyPan"));
+  assert.ok(skyCanvasSrc.includes("is-webgl-fallback"));
+});

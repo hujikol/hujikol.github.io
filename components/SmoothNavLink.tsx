@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, type MouseEvent, type ReactNode } from "react";
-import { LAND_SEAMLESS_THRESHOLD, normalizeRoutePath, resolveRouteRealm } from "@/lib/sky-transitions";
+import {
+  LAND_SEAMLESS_THRESHOLD,
+  normalizeRoutePath,
+  resolveRouteRealm,
+  writePendingSkyPan,
+} from "@/lib/sky-transitions";
 import { useSky } from "./SkyContext";
 
 interface SmoothNavLinkProps {
@@ -15,9 +20,21 @@ interface SmoothNavLinkProps {
 export function SmoothNavLink({ href, className, children }: SmoothNavLinkProps) {
   const router = useRouter();
   const pathname = normalizeRoutePath(usePathname() || "/");
-  const { paused, reducedMotion, notFoundActive, currentCamPosRef, setLeavingPath } = useSky();
+  const {
+    paused,
+    reducedMotion,
+    auroraActive,
+    notFoundActive,
+    isNotFoundActiveFor,
+    currentCamPosRef,
+    currentCamPagesRef,
+    currentSceneTimeRef,
+    currentDashboardSpanRef,
+    setLeavingPath,
+  } = useSky();
+  const isNotFoundHere = isNotFoundActiveFor(pathname);
   const effectivePath =
-    notFoundActive && resolveRouteRealm(pathname) !== "atmosphere"
+    isNotFoundHere && resolveRouteRealm(pathname) !== "atmosphere"
       ? "/__404__"
       : pathname;
   const timerRef = useRef<number | null>(null);
@@ -44,10 +61,10 @@ export function SmoothNavLink({ href, className, children }: SmoothNavLinkProps)
         return;
       }
       const target = normalizeRoutePath(href);
-      if (!notFoundActive && target === pathname) return;
+      if (!isNotFoundHere && target === pathname) return;
 
       const isSeamlessGroundNav =
-        !notFoundActive &&
+        !isNotFoundHere &&
         target === "/contact" &&
         currentCamPosRef.current >= LAND_SEAMLESS_THRESHOLD;
       if (isSeamlessGroundNav) {
@@ -63,10 +80,37 @@ export function SmoothNavLink({ href, className, children }: SmoothNavLinkProps)
       const exitDelayMs = paused || reducedMotion ? 220 : 210;
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
+        if (isNotFoundHere || notFoundActive) {
+          writePendingSkyPan({
+            fromPath: "/__404__",
+            toPath: target,
+            fromCamPos: currentCamPosRef.current,
+            fromCamPages: currentCamPagesRef.current,
+            dashboardSpanPages: currentDashboardSpanRef.current,
+            sceneTime: currentSceneTimeRef.current,
+            auroraActive,
+            ts: Date.now(),
+          });
+        }
         router.push(href);
       }, exitDelayMs);
     },
-    [currentCamPosRef, effectivePath, href, notFoundActive, pathname, paused, reducedMotion, router, setLeavingPath],
+    [
+      auroraActive,
+      currentCamPagesRef,
+      currentCamPosRef,
+      currentDashboardSpanRef,
+      currentSceneTimeRef,
+      effectivePath,
+      href,
+      isNotFoundHere,
+      notFoundActive,
+      pathname,
+      paused,
+      reducedMotion,
+      router,
+      setLeavingPath,
+    ],
   );
 
   return (
