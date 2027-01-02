@@ -207,3 +207,110 @@ export function computePanEnvelope(progress: number): {
   const velocity = Math.max(0, Math.min(1, Math.sin(Math.PI * p)));
   return { eased, velocity };
 }
+
+export const PENDING_SKY_PAN_STORAGE_KEY = "sky-pending-pan-v1";
+export const PENDING_SKY_PAN_TTL_MS = 20000;
+export const HANDOFF_PAN_START_DELAY_MS = 60;
+
+export interface PendingSkyPanPayload {
+  fromPath: string;
+  toPath: string;
+  fromCamPos: number;
+  fromCamPages: number;
+  dashboardSpanPages: number;
+  sceneTime: number;
+  auroraActive?: boolean;
+  ts: number;
+}
+
+export function serializePendingSkyPan(payload: PendingSkyPanPayload): string {
+  return JSON.stringify({
+    fromPath: normalizeRoutePath(payload.fromPath),
+    toPath: normalizeRoutePath(payload.toPath),
+    fromCamPos: payload.fromCamPos,
+    fromCamPages: payload.fromCamPages,
+    dashboardSpanPages: payload.dashboardSpanPages,
+    sceneTime: payload.sceneTime,
+    auroraActive: payload.auroraActive === true,
+    ts: payload.ts,
+  });
+}
+
+export function parsePendingSkyPan(
+  raw: string | null,
+  expectedToPath: string,
+  nowMs = Date.now(),
+): PendingSkyPanPayload | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<PendingSkyPanPayload> | null;
+    if (!parsed || typeof parsed !== "object") return null;
+    if (
+      typeof parsed.fromPath !== "string" ||
+      typeof parsed.toPath !== "string" ||
+      typeof parsed.fromCamPos !== "number" ||
+      typeof parsed.fromCamPages !== "number" ||
+      typeof parsed.dashboardSpanPages !== "number" ||
+      typeof parsed.sceneTime !== "number" ||
+      typeof parsed.ts !== "number"
+    ) {
+      return null;
+    }
+    if (
+      !Number.isFinite(parsed.fromCamPos) ||
+      !Number.isFinite(parsed.fromCamPages) ||
+      !Number.isFinite(parsed.dashboardSpanPages) ||
+      !Number.isFinite(parsed.sceneTime) ||
+      !Number.isFinite(parsed.ts)
+    ) {
+      return null;
+    }
+    const ageMs = nowMs - parsed.ts;
+    if (ageMs < -1000 || ageMs > PENDING_SKY_PAN_TTL_MS) {
+      return null;
+    }
+    const normExpected = normalizeRoutePath(expectedToPath);
+    const normTo = normalizeRoutePath(parsed.toPath);
+    if (normTo !== normExpected) {
+      return null;
+    }
+    return {
+      fromPath: normalizeRoutePath(parsed.fromPath),
+      toPath: normTo,
+      fromCamPos: Math.max(-0.5, Math.min(GROUND_CAM_POS, parsed.fromCamPos)),
+      fromCamPages: parsed.fromCamPages,
+      dashboardSpanPages: Math.max(1.8, Math.min(4.2, parsed.dashboardSpanPages)),
+      sceneTime: Math.max(0, parsed.sceneTime),
+      auroraActive: parsed.auroraActive === true,
+      ts: parsed.ts,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writePendingSkyPan(payload: PendingSkyPanPayload): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(
+      PENDING_SKY_PAN_STORAGE_KEY,
+      serializePendingSkyPan(payload),
+    );
+  } catch {
+    // Ignore storage quota or privacy-mode restrictions.
+  }
+}
+
+export function readAndConsumePendingSkyPan(
+  expectedToPath: string,
+): PendingSkyPanPayload | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_SKY_PAN_STORAGE_KEY);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(PENDING_SKY_PAN_STORAGE_KEY);
+    return parsePendingSkyPan(raw, expectedToPath, Date.now());
+  } catch {
+    return null;
+  }
+}

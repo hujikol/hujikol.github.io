@@ -59,6 +59,8 @@ export const metadata: Metadata = {
     "Portfolio of Nicholas Nanda Sulaksana, Information Technology Business Analyst and Systems Analyst in Jakarta, Indonesia.",
 };
 
+const PAN_HANDOFF_BOOTSTRAP_SCRIPT = `(function(){try{if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;var raw=window.sessionStorage.getItem("sky-pending-pan-v1");if(!raw)return;var d=JSON.parse(raw);if(!d||typeof d.ts!=="number"||Date.now()-d.ts>20000){window.sessionStorage.removeItem("sky-pending-pan-v1");return;}var p=(window.location.pathname||"/").replace(/\\.html$/,"").replace(/\\/+$/,"")||"/";if(d.toPath===p){document.documentElement.classList.add("is-pan-handoff-space");window.setTimeout(function(){document.documentElement.classList.remove("is-pan-handoff-space");},5000);}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: {
@@ -67,8 +69,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${plusJakartaSans.variable} ${editorialSerif.variable} ${roboto.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{ __html: PAN_HANDOFF_BOOTSTRAP_SCRIPT }}
+        />
+      </head>
       <body>
         <SkyProvider>
           <DitherSkyCanvas />

@@ -192,18 +192,30 @@ summary:focus-visible {
   z-index: 0;
   pointer-events: none;
   background-color: var(--sky-deep);
-  background-image: url("/sky-dither.png");
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
   image-rendering: pixelated;
   opacity: 1;
   transition: opacity 320ms cubic-bezier(0.42, 0, 0.58, 1);
 }
 
+.sky-backdrop.is-webgl-fallback {
+  background-image: url("/sky-dither.png");
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
 .sky-backdrop.is-static-route-fading {
   opacity: 0.12;
   transition-duration: 200ms;
+}
+
+html.is-pan-handoff-space .sky-backdrop {
+  background-image: none;
+  background-color: var(--sky-deep);
+}
+
+html.is-pan-handoff-space .route-motion-frame {
+  opacity: 0 !important;
 }
 
 .sky-canvas {
@@ -4066,22 +4078,50 @@ dialog.lightbox-dialog::backdrop {
   gap: 0.65rem;
 }
 
-/* Open floating 404 */
+/* Open floating 404 (strictly locked to single viewport with zero vertical scroll) */
+html.not-found-scroll-locked,
+body.not-found-scroll-locked {
+  overflow: hidden;
+  block-size: 100vh;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  overscroll-behavior: none;
+}
+
 .site-layer-not-found {
+  block-size: 100vh;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  min-block-size: 0;
+  overflow: hidden;
   overflow-x: clip;
   max-inline-size: 100%;
 }
 
 .site-layer-not-found .page-main {
+  flex: 1 1 0;
+  min-block-size: 0;
+  block-size: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
   overflow-x: clip;
   max-inline-size: 100%;
-  padding-block-end: clamp(4.25rem, 8dvh, 5.5rem);
+  padding-block: calc(var(--header-h) + 0.35rem) clamp(3.4rem, 6.5dvh, 4.75rem);
+}
+
+.site-layer-not-found .route-motion-frame {
+  block-size: 100%;
+  min-block-size: 0;
+  display: grid;
+  place-items: center;
 }
 
 .not-found-wrap {
   display: grid;
   place-items: center;
-  min-block-size: calc(100svh - var(--header-h) - var(--main-top-pad) - 5.25rem);
+  block-size: 100%;
+  min-block-size: 0;
   inline-size: 100%;
   max-inline-size: 100%;
   overflow-x: clip;
@@ -4089,7 +4129,7 @@ dialog.lightbox-dialog::backdrop {
 }
 
 .not-found-open {
-  max-inline-size: 40rem;
+  max-inline-size: 42rem;
   inline-size: 100%;
   display: flex;
   flex-direction: column;
@@ -4101,23 +4141,24 @@ dialog.lightbox-dialog::backdrop {
   position: relative;
   display: grid;
   place-items: center;
-  inline-size: min(26rem, 88vw);
-  block-size: clamp(7rem, 16vw, 10.75rem);
-  margin-block-end: 0.35rem;
+  inline-size: min(32rem, 92vw);
+  block-size: clamp(8.5rem, 19vw, 13.25rem);
+  margin-block-end: 0.3rem;
   user-select: none;
   overflow: visible;
 }
 
 .not-found-code {
   margin: 0;
-  font-family: var(--font-accent-serif);
+  font-family: var(--font-display);
   font-style: normal;
-  font-size: clamp(5.5rem, 3.6rem + 6.5vw, 9rem);
-  font-weight: 600;
+  font-size: clamp(6.75rem, 4.4rem + 7.5vw, 11.25rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
   line-height: 0.9;
-  color: var(--accent-sun);
+  color: #ffffff;
   text-shadow: 0 2px 24px rgba(3, 14, 46, 0.55);
-  transition: opacity 200ms ease;
+  transition: opacity 220ms ease;
 }
 
 .not-found-code-stage.is-webgl-ready .not-found-code,
@@ -4135,7 +4176,7 @@ dialog.lightbox-dialog::backdrop {
 }
 
 .not-found-heading {
-  margin: 0 0 0.7rem;
+  margin: 0 0 0.65rem;
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   font-size: clamp(1.55rem, 1.25rem + 1.15vw, 2.15rem);
   font-weight: 600;
@@ -4148,7 +4189,7 @@ dialog.lightbox-dialog::backdrop {
 .not-found-lead {
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   max-inline-size: 46ch;
-  margin-block-end: 1.45rem;
+  margin-block-end: 1.35rem;
 }
 
 .not-found-open .action-row {
@@ -4157,6 +4198,25 @@ dialog.lightbox-dialog::backdrop {
 
 .not-found-open .breeze-link {
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+}
+
+@media (max-height: 680px) {
+  .not-found-code-stage {
+    block-size: clamp(7.75rem, 23dvh, 10.5rem);
+    margin-block-end: 0.15rem;
+  }
+
+  .not-found-code {
+    font-size: clamp(5.75rem, 3.2rem + 11dvh, 8.75rem);
+  }
+
+  .not-found-heading {
+    margin-block-end: 0.45rem;
+  }
+
+  .not-found-lead {
+    margin-block-end: 0.95rem;
+  }
 }
 
 /* Minimalistic single-band editorial footer */

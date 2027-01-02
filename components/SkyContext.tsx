@@ -11,7 +11,14 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from "react";
-import type { SkyRouteRealm } from "@/lib/sky-transitions";
+import {
+  DEFAULT_DASHBOARD_PAGES,
+  normalizeRoutePath,
+  readAndConsumePendingSkyPan,
+  resolveRouteRealm,
+  type PendingSkyPanPayload,
+  type SkyRouteRealm,
+} from "@/lib/sky-transitions";
 
 export type WanderMode = "none" | "gallery" | "space";
 
@@ -48,7 +55,11 @@ export interface SkyState {
   isTransitioning: boolean;
   leavingPath: string | null;
   notFoundActive: boolean;
+  notFoundPath: string | null;
   currentCamPosRef: MutableRefObject<number>;
+  currentCamPagesRef: MutableRefObject<number>;
+  currentSceneTimeRef: MutableRefObject<number>;
+  currentDashboardSpanRef: MutableRefObject<number>;
   wanderStateRef: MutableRefObject<SkyWanderBridge>;
   meadowEffectRef: MutableRefObject<MeadowEffectBridge>;
   togglePaused: () => void;
@@ -59,6 +70,8 @@ export interface SkyState {
   setAuroraActive: (active: boolean) => void;
   setLeavingPath: (path: string | null) => void;
   setNotFoundActive: (active: boolean) => void;
+  isNotFoundActiveFor: (pathname: string) => boolean;
+  consumeInitialSkyPan: (expectedPath: string) => PendingSkyPanPayload | null;
   setMeadowSunBloom: (active: boolean) => void;
   pulseMeadowSeeds: () => void;
   triggerContactSend: () => void;
@@ -87,9 +100,15 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const [panDurationMs, setPanDurationMs] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [leavingPath, setLeavingPath] = useState<string | null>(null);
-  const [notFoundActive, setNotFoundActive] = useState(false);
+  const [notFoundActive, setNotFoundActiveState] = useState(false);
+  const [notFoundPath, setNotFoundPath] = useState<string | null>(null);
 
   const currentCamPosRef = useRef<number>(0);
+  const currentCamPagesRef = useRef<number>(0);
+  const currentSceneTimeRef = useRef<number>(4.2);
+  const currentDashboardSpanRef = useRef<number>(DEFAULT_DASHBOARD_PAGES);
+  const handoffLoadedRef = useRef<boolean>(false);
+  const handoffPanRef = useRef<PendingSkyPanPayload | null>(null);
   const lastSeedPulseMsRef = useRef<number>(0);
 
   const wanderStateRef = useRef<SkyWanderBridge>({
@@ -131,6 +150,36 @@ export function SkyProvider({ children }: { children: ReactNode }) {
   const setAtmosphere = useCallback((nextAlt: number, nextLayer: string) => {
     setAltitudeKm((prev) => (prev === nextAlt ? prev : nextAlt));
     setLayerName((prev) => (prev === nextLayer ? prev : nextLayer));
+  }, []);
+
+  const setNotFoundActive = useCallback((active: boolean) => {
+    setNotFoundActiveState(active);
+    if (active && typeof window !== "undefined") {
+      setNotFoundPath(normalizeRoutePath(window.location.pathname || "/"));
+    } else if (!active) {
+      setNotFoundPath(null);
+    }
+  }, []);
+
+  const isNotFoundActiveFor = useCallback(
+    (pathname: string) => {
+      const clean = normalizeRoutePath(pathname);
+      if (resolveRouteRealm(clean) === "atmosphere") return true;
+      return notFoundActive && notFoundPath !== null && notFoundPath === clean;
+    },
+    [notFoundActive, notFoundPath],
+  );
+
+  const consumeInitialSkyPan = useCallback((expectedPath: string) => {
+    if (!handoffLoadedRef.current) {
+      handoffLoadedRef.current = true;
+      handoffPanRef.current = readAndConsumePendingSkyPan(expectedPath);
+    }
+    const cached = handoffPanRef.current;
+    if (!cached) return null;
+    return normalizeRoutePath(cached.toPath) === normalizeRoutePath(expectedPath)
+      ? cached
+      : null;
   }, []);
 
   const setMeadowSunBloom = useCallback((active: boolean) => {
@@ -185,7 +234,11 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       isTransitioning,
       leavingPath,
       notFoundActive,
+      notFoundPath,
       currentCamPosRef,
+      currentCamPagesRef,
+      currentSceneTimeRef,
+      currentDashboardSpanRef,
       wanderStateRef,
       meadowEffectRef,
       togglePaused,
@@ -196,6 +249,8 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       setAuroraActive,
       setLeavingPath,
       setNotFoundActive,
+      isNotFoundActiveFor,
+      consumeInitialSkyPan,
       setMeadowSunBloom,
       pulseMeadowSeeds,
       triggerContactSend,
@@ -216,9 +271,13 @@ export function SkyProvider({ children }: { children: ReactNode }) {
       isTransitioning,
       leavingPath,
       notFoundActive,
+      notFoundPath,
       togglePaused,
       toggleAurora,
       setAtmosphere,
+      setNotFoundActive,
+      isNotFoundActiveFor,
+      consumeInitialSkyPan,
       setMeadowSunBloom,
       pulseMeadowSeeds,
       triggerContactSend,
